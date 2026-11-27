@@ -930,8 +930,8 @@ function apply_explicit_client_identity(ws, msg) {
 	}
 	const explicit_hostname = normalize_explicit_client_id(
 		msg?.hostname
-		|| panel_settings.hostname
 		|| msg?.device?.hostname
+		|| panel_settings.hostname
 	);
 	if (explicit_hostname) {
 		ws.hostname = explicit_hostname;
