@@ -62,6 +62,7 @@ function handle(mod, app, ws) {
 				ws.last_tournament_key = msg.tournament_key;
 			}
 
+			mod.observe_receipt?.(app, ws, msg);
 			const func = mod['handle_' + msg.type];
 			if (func) {
 				func(app, ws, msg);

@@ -309,6 +309,32 @@ function handle_message(ws_msg) {
 	}
 }
 
+let batterySession;
+function stopBattery() {
+	if (batterySession?.manager) {
+		for (const event of ['levelchange', 'chargingchange'])
+			batterySession.manager.removeEventListener(event, batterySession.report);
+	}
+	batterySession = null;
+}
+
+function watchBattery(key) {
+	if (batterySession?.key === key || typeof navigator === 'undefined' || !navigator.getBattery) return;
+	stopBattery();
+	const session = batterySession = {key};
+	const socket = ws;
+	Promise.resolve().then(() => navigator.getBattery()).then(manager => {
+		if (batterySession !== session || socket.readyState !== WebSocket.OPEN) return;
+		session.manager = manager;
+		session.report = () => {
+			if (batterySession === session && socket.readyState === WebSocket.OPEN)
+				send({type: 'notebook_battery', tournament_key: key, level: manager.level, charging: manager.charging});
+		};
+		for (const event of ['levelchange', 'chargingchange']) manager.addEventListener(event, session.report);
+		session.report();
+	}).catch(() => { if (batterySession === session) stopBattery(); });
+}
+
 function connect() {
 	on_status({
 		code: 'connecting',
@@ -316,6 +342,7 @@ function connect() {
 
 	ws = new WebSocket(_construct_url(WS_PATH), 'bts-admin');
 	ws.onopen = function() {
+		if (typeof curt !== 'undefined' && curt?.key) watchBattery(curt.key);
 		if (typeof btsUiBlocking !== 'undefined' && btsUiBlocking.enabled()) send({type:'debug_queue_stats'},(error,value)=>{
 			if(!error&&value.connection_id)btsUiBlocking.connection(value);
 		});
@@ -327,6 +354,7 @@ function connect() {
 	};
 	ws.onmessage = handle_message;
 	ws.onclose = function() {
+		stopBattery();
 		if (typeof btsUiBlocking !== 'undefined' && btsUiBlocking.enabled()) btsUiBlocking.connection({connection_id:null});
 		if (typeof btsAudioDevices !== 'undefined') btsAudioDevices.disconnected();
 		if (typeof emergency_announce === 'function') emergency_announce(false);
@@ -365,6 +393,7 @@ function send(msg, cb) {
 
 return {
 	connect,
+	watchBattery,
 	send,
 	cancel_request: rid => { delete callback_handlers[rid]; },
 	_test_handle_message: handle_message,

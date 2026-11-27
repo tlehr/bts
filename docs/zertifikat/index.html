@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>BTS - Zertifikat installieren</title>
+
+<style>
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    width: 100%;
+    margin: 0;
+  }
+
+  body {
+    background-color: #b64e4d;
+    padding: 40px 20px;
+
+    font-family: Arial, sans-serif;
+    color: white;
+
+    display: flex;
+    justify-content: center;
+
+    min-height: 100vh;
+  }
+
+  .container {
+    width: 100%;
+    max-width: 900px;
+
+    display: flex;
+    align-items: flex-start;
+
+    margin: auto;
+  }
+
+  .logo {
+    width: 27%;
+    max-width: 210px;
+    margin-right: 20px;
+    margin-top: 20px;
+  }
+
+  .divider {
+    width: 4px;
+    min-height: 500px;
+
+    background-color: white;
+
+    margin-right: 26px;
+
+    flex-shrink: 0;
+  }
+
+  .content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  h1 {
+    margin: 0 0 8px;
+    font-size: 26px;
+  }
+
+  h2 {
+    margin-top: 30px;
+    margin-bottom: 10px;
+    font-size: 18px;
+  }
+
+  p,
+  li {
+    line-height: 1.5;
+  }
+
+  .intro {
+    color: rgba(255,255,255,0.9);
+  }
+
+  .download-button,
+  .back-button,
+  .test-button {
+    min-height: 50px;
+    width: 100%;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    margin-top: 12px;
+
+    background-color: white;
+    color: #b64e4d;
+
+    border: none;
+    border-radius: 10px;
+
+    text-decoration: none;
+    font-weight: bold;
+
+    cursor: pointer;
+  }
+
+  .download-button:hover,
+  .back-button:hover,
+  .test-button:hover {
+    background-color: #404040;
+    color: white;
+  }
+
+  .instructions {
+    padding: 18px 20px;
+
+    background: rgba(255,255,255,0.10);
+
+    border: 1px solid rgba(255,255,255,0.25);
+    border-radius: 10px;
+  }
+
+  code {
+    padding: 2px 5px;
+
+    background: rgba(0,0,0,0.18);
+
+    border-radius: 4px;
+
+    color: white;
+  }
+
+  .warning {
+    margin-top: 24px;
+    padding: 14px 16px;
+
+    background: rgba(64,64,64,0.35);
+
+    border-radius: 10px;
+  }
+
+  .small {
+    font-size: 13px;
+    color: rgba(255,255,255,0.78);
+  }
+
+  @media (max-width: 700px) {
+    body {
+      padding: 24px 16px;
+    }
+
+    .container {
+      display: block;
+    }
+
+    .logo {
+      width: 160px;
+      display: block;
+      margin: 0 auto 20px;
+    }
+
+    .divider {
+      width: 100%;
+      height: 4px;
+      min-height: 0;
+
+      margin: 0 0 24px;
+    }
+  }
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+  <img
+    class="logo"
+    src="/bbv_weiss.png"
+    alt="Bremer Badminton-Verband Logo"
+  >
+
+  <div class="divider"></div>
+
+  <main class="content">
+
+    <h1>BTS-Zertifikat installieren</h1>
+
+    <p class="intro">
+      Für den verschlüsselten Zugriff auf den BTS-Webserver muss
+      die interne BTS-Zertifizierungsstelle einmal auf diesem
+      Rechner als vertrauenswürdig installiert werden.
+    </p>
+
+    <a
+      class="download-button"
+      href="/zertifikat/BTS-Root-CA.crt"
+      download
+    >
+      BTS Root-CA herunterladen
+    </a>
+
+
+    <h2>Windows 10 und Windows 11 · Chrome, Chromium und Edge</h2>
+
+    <div class="instructions">
+      <p>Auf beiden Windows-Versionen ist der Ablauf gleich. Für die Turnierleitung
+        genügt die Installation im eigenen Windows-Benutzerkonto.</p>
+      <ol>
+        <li>Oben auf <strong>„BTS Root-CA herunterladen“</strong> klicken.
+          Im Ordner <strong>Downloads</strong> die Datei <code>BTS-Root-CA.crt</code>
+          per Doppelklick öffnen und <strong>„Zertifikat installieren…“</strong> wählen.</li>
+        <li>Als Speicherort <strong>„Aktueller Benutzer“</strong> wählen
+          und auf <strong>„Weiter“</strong> klicken.</li>
+        <li>Im Schritt <strong>„Zertifikatspeicher“</strong> die Option
+          <strong>„Alle Zertifikate in folgendem Speicher speichern“</strong> auswählen.
+          Auf <strong>„Durchsuchen…“</strong> klicken,
+          <strong>„Vertrauenswürdige Stammzertifizierungsstellen“</strong> markieren
+          und mit <strong>„OK“</strong> bestätigen.</li>
+        <li>Auf <strong>„Weiter“</strong> und <strong>„Fertig stellen“</strong> klicken.
+          Die Sicherheitsabfrage für die BTS-Stammzertifizierungsstelle bestätigen.</li>
+        <li>Den Browser vollständig schließen, neu öffnen und unten auf
+          <strong>„HTTPS-Verbindung testen“</strong> klicken.</li>
+      </ol>
+      <p>Wenn alle Windows-Benutzer dieses Rechners BTS verwenden sollen,
+        bei Schritt 2 <strong>„Lokaler Computer“</strong> wählen.
+        Dafür sind Administratorrechte erforderlich. Der Zertifikatspeicher in Schritt 3 ist derselbe.</p>
+    </div>
+
+
+    <h2>Linux · Chrome / Chromium</h2>
+
+    <div class="instructions">
+
+      <p>
+        Chromium verwendet unter Linux eine NSS-Zertifikatsdatenbank.
+        Am einfachsten erfolgt der Import über die Zertifikatsverwaltung
+        des Browsers. :contentReference[oaicite:0]{index=0}
+      </p>
+
+      <ol>
+        <li>
+          <strong>„BTS Root-CA herunterladen“</strong> anklicken.
+        </li>
+
+        <li>
+          In Chrome bzw. Chromium folgende Adresse öffnen:
+          <br>
+          <code>chrome://settings/certificates</code>
+        </li>
+
+        <li>
+          <strong>„Zertifikate verwalten“</strong> öffnen.
+        </li>
+
+        <li>
+          Unter den vertrauenswürdigen Zertifizierungsstellen /
+          Authorities die Datei
+          <code>BTS-Root-CA.crt</code>
+          importieren.
+        </li>
+
+        <li>
+          Das Zertifikat für die Identifikation von
+          <strong>Websites / SSL-Servern</strong> als vertrauenswürdig
+          markieren.
+        </li>
+
+        <li>
+          Chrome bzw. Chromium vollständig schließen und neu starten.
+        </li>
+      </ol>
+
+      <p class="small">
+        Falls die grafische Zertifikatsverwaltung nicht funktioniert,
+        kann das Zertifikat alternativ mit
+        <code>certutil</code>
+        in die NSS-Datenbank importiert werden.
+      </p>
+
+    </div>
+
+
+    <h2>Linux · Alternative über Terminal</h2>
+
+    <div class="instructions">
+
+      <p>
+        Unter Debian/Ubuntu zunächst:
+      </p>
+
+      <p>
+        <code>sudo apt install libnss3-tools</code>
+      </p>
+
+      <p>
+        Aktuelle Chromium-Versionen verwenden standardmäßig
+        <code>$HOME/.local/share/pki/nssdb</code>.
+        Existiert bereits
+        <code>$HOME/.pki/nssdb</code>,
+        kann weiterhin diese ältere Datenbank verwendet werden.
+        :contentReference[oaicite:1]{index=1}
+      </p>
+
+      <p>
+        Beispiel für die aktuelle Datenbank:
+      </p>
+
+      <p>
+        <code>
+          certutil -d sql:$HOME/.local/share/pki/nssdb
+          -A -t "C,," -n "BTS Internal CA"
+          -i BTS-Root-CA.crt
+        </code>
+      </p>
+
+      <p>
+        Danach Chrome bzw. Chromium vollständig neu starten.
+      </p>
+
+    </div>
+
+
+    <div class="warning">
+
+      <strong>Wichtig:</strong>
+
+      <p>
+        Installiert wird ausschließlich das öffentliche
+        Stammzertifikat der BTS-CA.
+        Dadurch vertraut der Rechner Serverzertifikaten,
+        die von dieser internen Zertifizierungsstelle ausgestellt wurden.
+      </p>
+
+      <p>
+        Diese Installation sollte nur auf Rechnern durchgeführt werden,
+        die für das BTS-/Badminton-Netz vorgesehen sind.
+      </p>
+
+    </div>
+
+
+    <h2>Installation prüfen</h2>
+
+    <p>
+      Nach der Installation sollte die folgende Seite ohne
+      Zertifikatswarnung geöffnet werden:
+    </p>
+
+    <a
+      class="test-button"
+      href="https://192.168.178.9/"
+    >
+      HTTPS-Verbindung testen
+    </a>
+
+
+    <a
+      class="back-button"
+      href="/"
+    >
+      Zurück zur Startseite
+    </a>
+
+  </main>
+
+</div>
+
+</body>
+</html>

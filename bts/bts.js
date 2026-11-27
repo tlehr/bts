@@ -168,7 +168,11 @@ function create_app(config, db, {configFile = null} = {}) {
 	app.wss = wss;
 	wss.on('connection', function connection(ws, req) {
 		const location = url.parse(req.url, true);
-		if (location.path === '/ws/diagnostics') {
+		if (location.pathname === '/ws/monitor/panels') {
+			const key = location.query.tournament || 'default';
+			if (typeof key !== 'string' || key.length > 128) return ws.close(1008, 'Invalid tournament');
+			return require('./monitor_feed').connect(app, key, ws);
+		} else if (location.path === '/ws/diagnostics') {
 			let sameOrigin = !req.headers.origin;
 			try { if (req.headers.origin) sameOrigin = new URL(req.headers.origin).host === req.headers.host; } catch (_) { /* Reject malformed origins. */ }
 			if (!app.diagnostics || !sameOrigin) return ws.close(1008, 'diagnostics unavailable');
@@ -176,8 +180,10 @@ function create_app(config, db, {configFile = null} = {}) {
 		} else if (location.path === '/ws/admin') {
 			return wshandler.handle(admin, app, ws);
 		} else if (location.path === '/ws/bup') {
+			require('./panel_liveness')(ws);
 			return wshandler.handle(bupws, app, ws);
 		} else if (location.path === '/ws/bup_v2') {
+			require('./panel_liveness')(ws);
 			return wshandler.handle(bupws_v2, app, ws);
 		} else {
 			ws.send(JSON.stringify({

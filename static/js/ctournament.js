@@ -86,6 +86,7 @@ var ctournament = (function() {
 				cancelAnnouncementPlayback();
 			}
 			curt = response.tournament;
+			if (typeof conn_ui !== 'undefined') conn_ui.watchBattery?.(curt.key);
 			if (typeof subscribeEmergencyAudio === 'function') subscribeEmergencyAudio(curt.key);
 			if (typeof btsAudioDevices !== 'undefined') void btsAudioDevices.connect(curt).catch(cerror.net);
 			invalidate_match_lookup_index();
@@ -3710,7 +3711,6 @@ var ctournament = (function() {
 			input.upcoming_animation_pause = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_animation_pause', 1, 20, 4, 1);
 			btsDurationInput.attach(input.upcoming_animation_pause, {value: curt.upcoming_matches_animation_pause ?? 4, min: 1, max: 20});
 			input.upcoming_matches_max_count = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_max_count', 10, 50, 15, 1);
-			input.upcoming_matches_today_only_enabled = create_checkbox(curt, upcoming_fieldset, 'upcoming_matches_today_only_enabled');
 			input.self_check_in_called_overlay_duration_ms = create_duration_seconds_input(curt, upcoming_fieldset, 'self_check_in_called_overlay_duration_ms', 1, 60, 12, 0.5);
 		}
 

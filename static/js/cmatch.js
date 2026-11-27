@@ -282,25 +282,6 @@ function get_effective_test_clock_now_ms() {
 	return Date.now();
 }
 
-function get_bts_today_scheduled_date() {
-	const time_zone = (curt && curt.system_timezone) || 'Europe/Berlin';
-	return new Intl.DateTimeFormat('sv-SE', {
-		timeZone: time_zone,
-		year: 'numeric',
-		month: '2-digit',
-		day: '2-digit',
-	}).format(new Date(get_effective_test_clock_now_ms()));
-}
-
-function is_match_scheduled_for_bts_today(match) {
-	return !!(match && match.setup && match.setup.scheduled_date)
-		&& match.setup.scheduled_date === get_bts_today_scheduled_date();
-}
-
-function should_limit_upcoming_matches_to_bts_today() {
-	return !!(curt && curt.upcoming_matches_today_only_enabled);
-}
-
 function resolve_match_court(match, court) {
 	if (court) {
 		return court;
@@ -4649,15 +4630,7 @@ function render_unassigned(container, {initialRows = Infinity} = {}) {
 
 	render_preparation_debug_header(container);
 
-	const unassigned_matches = curt.matches.filter((m) => {
-		if (calc_section(m) !== 'unassigned') {
-			return false;
-		}
-		if (should_limit_upcoming_matches_to_bts_today() && !is_match_scheduled_for_bts_today(m)) {
-			return false;
-		}
-		return true;
-	});
+	const unassigned_matches = curt.matches.filter(m => calc_section(m) === 'unassigned');
 	const show_preparation_debug_icons = preparation_call_debug_icons_enabled();
 	const show_preparation_status = preparation_call_status_enabled();
 	const callable_match_ids = show_preparation_status ? get_preparation_callable_match_ids() : new Set();
@@ -4743,7 +4716,6 @@ function render_upcoming_matches(container) {
 
 	const unassigned_matches = curt.matches.filter(m => {
 		if (calc_section(m) !== 'unassigned') return false;
-		if (should_limit_upcoming_matches_to_bts_today() && !is_match_scheduled_for_bts_today(m)) return false;
 		if (!param_location) return true;
 
 		const loc = locationById[m.setup.location_id];

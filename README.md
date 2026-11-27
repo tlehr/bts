@@ -162,3 +162,9 @@ Hintergrund vorbereitet; eine Generierung löst keine Wiedergabe aus.
 Einrichtung, Aktivierung und Betrieb: [Lokale TTS-Integration](docs/local-tts-integration.md).
 Für einen lokalen Checkout verbindet ./scripts/configure-local-tts.sh ../bts-sprachserver
 die beiden Dienste, ohne Geheimnisse ins Git oder ins Browser-JavaScript zu übernehmen.
+
+### Netzwerkmonitor
+
+Der lesende WebSocket `/ws/monitor/panels?tournament=default` liefert sofort einen vollständigen Gerätestand und aktualisiert ihn bei Akku-, Verbindungs- und Render-ACK-Änderungen. Gleichzeitig eintreffende Änderungen können in einem Stand zusammenlaufen. Alle 30 Sekunden wird der Stand auch bei ruhenden Geräten neu berechnet. Nach einem Verbindungsabbruch genügt ein erneutes Abonnement derselben URL. Der Client sendet keine Nachrichten.
+
+Die Nachricht enthält `type: "panels"` und ein Array `panels` mit `client_id`, `hostname`, `online`, `court_id`, `court_num` (Feldnummer im abonnierten Turnier oder `null`) und, soweit bekannt, `battery` (level von 0 bis 1, charging) und `display_render_stats` (ack_count, avg_roundtrip_ms). Die Daten entsprechen der BTS-Geräteübersicht.

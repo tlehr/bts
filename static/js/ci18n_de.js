@@ -484,7 +484,6 @@ var ci18n_de = Object.assign(
 		'tournament:edit:upcoming_matches_animation_speed': 'Animationsgeschwindigkeit beim Scrollen der Spielübersichten',
 	'tournament:edit:upcoming_matches_animation_pause': 'Animationsunterbrechung am Anfang und Ende der Seite',
 		'tournament:edit:upcoming_matches_max_count': 'Maximale Anzahl von Spielen in der Spielübersicht',
-		'tournament:edit:upcoming_matches_today_only_enabled': 'Nur für heute angesetzte Spiele anzeigen (nach BTS-Zeit)',
 		'tournament:edit:self_check_in_called_overlay_duration_ms': 'Einblenddauer der aufgerufenen Self-Check-In-Kachel',
 		'tournament:edit:call_preparation_matches_automatically_enabled': 'Automatik für Spiele in Vorbereitung aktivieren',
 		'tournament:edit:call_next_possible_scheduled_match_in_preparation': 'Automatik für Spiele aufrufen aktivieren',

@@ -179,7 +179,6 @@ function handle_tournament_edit_props(app, ws, msg) {
 		'is_team', 'is_nation_competition',
 		'warmup', 'warmup_ready', 'warmup_start',
 		'upcoming_matches_animation_speed', 'upcoming_matches_max_count','upcoming_matches_animation_pause',
-		'upcoming_matches_today_only_enabled',
 		'self_check_in_called_overlay_duration_ms',
 		'ticker_enabled', 'ticker_url', 'ticker_password',
 		'language', 'dm_style', 'displaysettings_general', 'displaysettings_general_tablet',
@@ -413,7 +412,6 @@ function handle_tournament_edit_prop(app, ws, msg) {
 		'is_team', 'is_nation_competition',
 		'warmup', 'warmup_ready', 'warmup_start',
 		'upcoming_matches_animation_speed', 'upcoming_matches_max_count', 'upcoming_matches_animation_pause',
-		'upcoming_matches_today_only_enabled',
 		'self_check_in_called_overlay_duration_ms',
 		'ticker_enabled', 'ticker_url', 'ticker_password',
 		'language', 'dm_style', 'displaysettings_general', 'displaysettings_general_tablet',
@@ -6902,6 +6900,9 @@ function notify_change(app, tournament_key, ctype, val) {
 		});
 		return;
 	}
+	if (ctype === 'display_status_changed' || ctype === 'delete_display' || ctype === 'display_render_stats') {
+		require('./monitor_feed').changed(app, tournament_key);
+	}
 	let payload = val;
 	app.speech?.changed(tournament_key, ctype, val);
 
@@ -7164,6 +7165,7 @@ async function async_handle_tournament_upload_location_logo(app, ws, msg) {
 }
 
 module.exports = {
+	handle_notebook_battery: require('./monitor_feed').reportBattery,
 	handle_diagnostics_snapshot: require('./diagnostics').handle,
 	handle_diagnostics_logs: require('./diagnostics').handle,
 	handle_diagnostics_reload: require('./diagnostics').handle,

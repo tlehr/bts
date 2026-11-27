@@ -483,7 +483,6 @@ var ci18n_en = Object.assign(
 		'tournament:edit:upcoming_matches_animation_speed': 'Animationspeed for scroll on game overviews',
 	'tournament:edit:upcoming_matches_animation_pause': 'Animation interruption at the beginning and end of the page',
 		'tournament:edit:upcoming_matches_max_count': 'Maximum number of games in the game overview',
-		'tournament:edit:upcoming_matches_today_only_enabled': 'Show only matches scheduled for today (based on BTS time)',
 		'tournament:edit:self_check_in_called_overlay_duration_ms': 'Display duration of the called self check-in card',
 		'tournament:edit:call_preparation_matches_automatically_enabled': 'Enable automation for matches in preparation',
 		'tournament:edit:call_next_possible_scheduled_match_in_preparation': 'Enable automation for calling matches',

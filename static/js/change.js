@@ -132,7 +132,6 @@ var change = (function() {
 			'preparation_call_time_ahead_of_frontier_minutes',
 			'preparation_call_matches_ahead_of_frontier_enabled',
 			'preparation_call_matches_ahead_of_frontier_limit',
-			'upcoming_matches_today_only_enabled',
 		]);
 
 		if (current_view === 'edit') {
@@ -148,9 +147,6 @@ var change = (function() {
 			ctournament.refresh_current_view();
 		}
 		if (field === 'tabletoperator_enabled' && current_view !== 'edit') {
-			ctournament.refresh_current_view();
-		}
-		if (field === 'upcoming_matches_today_only_enabled') {
 			ctournament.refresh_current_view();
 		}
 		if (

@@ -43,6 +43,7 @@ function send(msg, cb) {
 
 return {
 	ui_connect: ui_connect,
+	watchBattery: c.watchBattery,
 	send: send,
 	cancel_request: rid => c.cancel_request(rid),
 };

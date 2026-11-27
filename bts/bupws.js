@@ -1546,6 +1546,7 @@ async function add_display_status(app, tournament, displays, callback) {
 			const ws_client_id = determine_client_id(panel_ws);
 			if (d.client_id == ws_client_id) {
 				d.online = true;
+				d.tablet_receipt_stats = require('./tablet_receipts').stats(panel_ws);
 				d.battery = panel_ws.battery;
 				d.hostname = await determine_client_hostname(panel_ws);
 				break;
@@ -1571,6 +1572,7 @@ async function add_display_status(app, tournament, displays, callback) {
 				panel_ws.panel_devicemode,
 			);
 			client_court_displaysetting.online = true;
+			client_court_displaysetting.tablet_receipt_stats = require('./tablet_receipts').stats(panel_ws);
 			client_court_displaysetting.battery = panel_ws.battery;
 			displays[displays.length] = client_court_displaysetting;
 
@@ -1581,6 +1583,7 @@ async function add_display_status(app, tournament, displays, callback) {
 }
 
 module.exports = {
+	observe_receipt: require('./tablet_receipts').observe,
 	on_close,
 	on_connect,
 	notify_change,

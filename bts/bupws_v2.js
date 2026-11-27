@@ -501,6 +501,7 @@ function record_v2_render_ack_sample(ws, pending, ack) {
 		render_ms,
 		payload_type: pending?.payload_meta?.type || ack.payload_type || null,
 	});
+	require('./monitor_feed').changed(ws.app, ws.last_tournament_key);
 	const threshold_ms = display_render_slow_threshold_ms();
 	if (threshold_ms && (roundtrip_ms >= threshold_ms || (render_ms != null && render_ms >= threshold_ms))) {
 		require('./server_diagnostics').log(ws.app, ws.last_tournament_key, '[bup v2] render ack slow', {
@@ -3849,6 +3850,7 @@ async function add_display_status(app, tournament, displays) {
 		display.hostname = await determine_client_hostname(panel_ws);
 		if (panel_ws.battery) display.battery = { ...panel_ws.battery };
 		display.display_render_stats = get_v2_render_stats(panel_ws);
+		display.tablet_receipt_stats = require('./tablet_receipts').stats(panel_ws);
 	}
 	for (const contact of get_panel_contacts(app)) {
 		if (contact.tournament_key !== tournament_key) continue;
@@ -3858,6 +3860,7 @@ async function add_display_status(app, tournament, displays) {
 }
 
 module.exports = {
+	observe_receipt: require('./tablet_receipts').observe,
 	on_connect,
 	on_close,
 	handle_command_done,
