@@ -2439,7 +2439,7 @@ var cleitstand = (function() {
       const multipleLocations=(model.locations?.length||0)>1,signature=JSON.stringify([device.id,device.hostname,device.ip,device.courtNumber,device.location,device.locationShort,multipleLocations]);
       if(tabletSignatures.get(row)!==signature) {
         row.replaceChildren();
-        const field=el(row,'td','ls-tablet-court');field.title=device.courtNumber==null?'Keinem Feld zugeordnet':[device.location,'Feld '+device.courtNumber].filter(Boolean).join(' · ');
+        const field=el(row,'td','ls-tablet-court');field.title=device.courtNumber==null?'Keinem Feld zugeordnet':['Feld '+device.courtNumber,device.location].filter(Boolean).join(' · ');
         if(device.courtNumber==null)el(field,'span','','—');
         else {
           const graphic=el(field,'span','ls-tablet-field',device.courtNumber);graphic.setAttribute('role','img');graphic.setAttribute('aria-label',field.title);

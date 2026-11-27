@@ -199,7 +199,14 @@ module.exports = async function({c,open,metrics,check,capture,previews,key}) {
  await run(()=>{__deviceChange('[name=displaysettings_client_with_underscores]','tablet-profile');__deviceReply('change_display_mode');});
  await verify('Client IDs containing underscores reach the existing assignment command intact', () => __deviceWrites.filter(item=>item.type==='change_display_mode').at(-1).display_setting_id==='client_with_underscores'&&curt.displays.find(item=>item.client_id==='client_with_underscores').displaysetting_id==='tablet-profile');
  await run(()=>{__deviceChange('[name=court_21]','OT_1');__deviceReply('relocate_display');});
- await verify('Court selection identifies the hall and preserves fields with duplicate numbers', () => document.querySelector('[name=court_21]').selectedOptions[0].textContent==='Andere Halle · Feld 1'&&__deviceWrites.filter(item=>item.type==='relocate_display').at(-1).new_court_id==='OT_1');
+ await verify('Court selection identifies the hall and preserves fields with duplicate numbers', () => document.querySelector('[name=court_21]').selectedOptions[0].textContent==='Feld 1 – Andere Halle'&&__deviceWrites.filter(item=>item.type==='relocate_display').at(-1).new_court_id==='OT_1');
+ await run(()=>{
+  const hall=curt.locations.find(item=>item._id==='OT');hall.name='Sehr lange Sporthalle am Schulzentrum mit zusätzlichem Gebäudenamen';hall.short_name='SZ';
+  ctournament.update_display(curt.displays.find(item=>item.client_id==='21'),{tablets:false});
+ });
+ await verify('Court number precedes the hall abbreviation and the full hall remains in the tooltip', () => {
+  const select=document.querySelector('[name=court_21]');return select.selectedOptions[0].textContent==='Feld 1 – SZ'&&select.title==='Feld 1 – Sehr lange Sporthalle am Schulzentrum mit zusätzlichem Gebäudenamen';
+ });
  await run(()=>{
   __deviceChange('[name=displaysettings_30]','multi');
   crouting.on_change({ctype:'display_status_changed',tournament_key:'preview',val:{display_court_displaysetting:{client_id:'30',displaysetting_id:'multi',court_id:'__multi__',panel_devicemode:'display'}}});

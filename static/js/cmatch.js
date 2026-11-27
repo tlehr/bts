@@ -5310,7 +5310,8 @@ function render_edit(form, match) {
 		'data-kind': 'court',
 		'data-court-number': court.num,
 		'data-level': location ? '1' : '0',
-		'data-context': location ? location.name || location._id : '',
+		'data-context': location ? String(location.short_name || '').trim() || location.name || location._id : '',
+		title: [ci18n('match:edit:court', {number: court.num}), location?.name].filter(Boolean).join(' – '),
 		...(String(court._id) === String(setup.court_id) ? {selected: 'selected'} : {}),
 	}, ci18n('match:edit:court', {number: court.num}));
 	const courts = curt?.courts || [];

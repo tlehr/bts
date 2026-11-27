@@ -95,6 +95,7 @@ var btsChoicePicker = (() => {
    if (text.textContent !== (selected?.textContent || '')) text.textContent = selected?.textContent || '';
    if (context.textContent !== (selected?.dataset.context || '')) context.textContent = selected?.dataset.context || '';
    if (context.hidden !== !context.textContent) context.hidden = !context.textContent;drawSymbol(symbol, selected);
+   attr(trigger, 'title', selected?.title || '');
    attr(trigger, 'aria-label', [caption?.textContent, text.textContent, context.textContent].filter(Boolean).join(' '));
    if (trigger.disabled !== select.disabled) trigger.disabled = select.disabled;refreshValidity();
    if (select.disabled) close();

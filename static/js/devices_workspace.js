@@ -168,16 +168,17 @@ var btsDevicesWorkspace = (() => {
     .sort((a,b) => Number(b.online) - Number(a.online) || b.last_seen - a.last_seen);
   }
   function profileFor(panel) {return (tournament().displaysettings || []).find(item => item.id === panel.displaysetting_id);}
-  function courtName(court) {
-   const location = (tournament().locations || []).find(item => item._id === court.location_id);
-   return (location?.name ? location.name + ' · ' : '') + 'Feld ' + court.num;
+  function courtName(courts, full = false) {
+   const places = courts.map(court => (tournament().locations || []).find(item => item._id === court.location_id));
+   const names = [...new Set(places.map(location => (full ? location?.name : '') || String(location?.short_name || '').trim() || location?.name).filter(Boolean))];
+   return courts.map(court => 'Feld ' + court.num).join(' & ') + (names.length ? ' – ' + names.join(' / ') : '');
   }
-  function courtOptions(panel) {
+  function courtOptions(panel, full = false) {
    const profile = profileFor(panel), courts = tournament().courts || [], list = [['--','Kein Feld zugewiesen']];
    if (profile?.devicemode === 'display' && displaymode.FIELDLESS_MULTI_COURT_STYLES.includes(profile.displaymode_style)) list.push(['__multi__','Mehrere Felder · Auswahl im Profil']);
    else if (profile?.devicemode === 'display' && ['2court','castall','stream'].includes(profile.displaymode_style)) {
-    for (let i = 0; i + 1 < courts.length; i++) list.push([courts[i]._id, courtName(courts[i]) + ' & ' + courtName(courts[i + 1])]);
-   } else for (const court of courts) list.push([court._id, courtName(court)]);
+    for (let i = 0; i + 1 < courts.length; i++) list.push([courts[i]._id, courtName([courts[i], courts[i + 1]], full)]);
+   } else for (const court of courts) list.push([court._id, courtName([court], full)]);
    if (panel.court_id && !list.some(([id]) => id === panel.court_id)) list.push([panel.court_id, panel.court_id === '__multi__' ? 'Mehrere Felder' : 'Bisherige Zuordnung: ' + panel.court_id]);
    return list;
   }
@@ -275,13 +276,16 @@ var btsDevicesWorkspace = (() => {
     if (!pending) {
      const entries = [...profiles];if (!entries.some(([key]) => key === panel.displaysetting_id)) entries.unshift([panel.displaysetting_id || '', panel.displaysetting_id ? 'Fehlendes Profil: ' + panel.displaysetting_id : 'Noch kein Profil zugewiesen']);
      options(node.profile, entries, panel.displaysetting_id);options(node.court, courtOptions(panel), panel.court_id || '--');
+     const titles = new Map(courtOptions(panel, true));
+     for (const option of node.court.options) option.title = titles.get(option.value) || option.textContent;
+     node.court.title = node.court.selectedOptions[0]?.title || '';
     }
     node.profile.disabled = pending;node.court.disabled = pending;
     node.reload.disabled = pending || !panel.online || !freshness;node.remove.disabled = pending || !!panel.online || !freshness;node.logs.disabled = !pages.length;
     const guarded = pages.some(item => item.online);text(node.reload.querySelector('span'), guarded ? 'Neu laden' : 'Verbindung erneuern');
     node.reload.title = guarded ? 'Diese Browserseite kontrolliert neu laden' : 'Die bestehende Verbindung neu initialisieren';
     node.logs.title = pages.length ? 'Logs der Browserseite öffnen' : 'Noch keine zugehörige Browserdiagnose erfasst';
-    node.row.hidden = !matches([panel.hostname, id, purpose(profile), ...courtOptions(panel).filter(([key]) => key === panel.court_id).map(([,label]) => label)].join(' '), panel.online);
+    node.row.hidden = !matches([panel.hostname, id, purpose(profile), ...[...courtOptions(panel), ...courtOptions(panel, true)].filter(([key]) => key === panel.court_id).map(([,label]) => label)].join(' '), panel.online);
     if (!node.row.hidden) visible++;
    }
    for (const [id, node] of panelRows) if (!panelsById.has(id)) {node.row.remove();panelRows.delete(id);}
