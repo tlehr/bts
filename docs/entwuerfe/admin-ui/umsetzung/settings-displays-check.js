@@ -51,6 +51,20 @@ module.exports = async function({c, open, metrics, check, capture}) {
   __profilePanel().querySelectorAll('[role=tab]').length===2&&document.querySelector('.settings-area-link[href$="/edit/devices"]').textContent==='Oberflächen & Profile'&&
   !document.querySelector('.settings-area-link[href$="/edit/upcoming"]')&&!document.querySelector('.page-settings .display_tbody')&&
   __profilePanel().querySelectorAll('.settings-display-profile').length===4&&__profilePanel().querySelector('[role=tab][aria-selected=true]').textContent==='Anzeigen');
+ await run(() => __profileAction('display-profile','Bearbeiten').click());
+ await verify('Timer displays expose negative countdowns as an initially disabled option', () => {
+  const input=__profileForm().querySelector('[name=negative_timers]');return input.getClientRects().length>0&&!input.checked;
+ });
+ await run(() => {
+  const input=__profileForm().querySelector('[name=negative_timers]');input.click();__profileForm().requestSubmit();
+ });
+ await verify('Display profiles save the enabled negative countdown preference', () => __profileWrites.at(-1).displaysetting.negative_timers===true);
+ await run(() => {__profileReply('edit_display_setting');__profileAction('display-profile','Bearbeiten').click();});
+ await verify('Reopening the display profile retains negative countdowns', () => __profileForm().querySelector('[name=negative_timers]').checked);
+ await run(() => {
+  __profileForm().querySelector('[name=negative_timers]').click();__profileForm().requestSubmit();__profileReply('edit_display_setting');__profileWrites.length=0;
+ });
+ if (process.argv.includes('--negative-timers-only')) return;
  await verify('Standards filter the device type, protect used profiles and show assignment counts', () =>
   __profilePanel().querySelector('[name=displaysettings_general]').options.length===2&&__profilePanel().querySelector('[name=displaysettings_general_tablet]').options.length===2&&
   __profileAction('display-profile','Löschen').disabled&&__profileAction('tablet-profile','Löschen').disabled&&!__profileAction('other-profile','Löschen').disabled&&

@@ -192,7 +192,7 @@ var ci18n_de = Object.assign(
 	'display_setting:click_mode': 'Touch-Erkennung: ',
 	'display_setting:double_click_timeout': 'Doppel-Touch-Sperre (ms): ',
 	'display_setting:button_block_timeout': 'Doppel-Touch-Sperre: ',
-	'display_setting:negative_timers': 'Stoppuhr läuft bis zum nächsten Punkt (auch negative Werte anzeigen)',
+	'display_setting:negative_timers': 'Timer nach Ablauf ins Negative weiterlaufen lassen',
 	'display_setting:shuttle_counter': 'Federballzähler anzeigen',
 	'display_setting:editmode_doubleclick': 'Manuelles bearbeiten mit Doppelklick auf Feld',
 	'display_setting:settings_style': 'Oberfläche: ',

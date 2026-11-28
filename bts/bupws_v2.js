@@ -1340,6 +1340,7 @@ function build_display_settings_v2(display_settings) {
 		show_second_given_name: !!settings.show_second_given_name,
 		show_club_name: !!settings.show_club_name,
 		fullscreen_ask: settings.fullscreen_ask || 'never',
+		negative_timers: settings.negative_timers === true,
 	};
 	[
 		'd_c0',

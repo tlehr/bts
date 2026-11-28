@@ -86,6 +86,19 @@ _describe('bupws v2 display state', () => {
 		});
 	}
 
+	_it('transmits the negative timer preference including false for old display profiles', () => {
+		for (const value of [true, false, undefined]) {
+			const result = bupws_v2.build_display_state_v2({}, {
+				tournament: { key: 'default' }, court: { _id: 'default_6', num: 6 },
+				display: { client_id: 'display-1' },
+				display_settings: { displaymode_style: 'tournamentcourt', negative_timers: value },
+				match: build_match('call-down'),
+			});
+			assert.strictEqual(result.display_settings.negative_timers, value === true);
+			assert(result.timers.active_timer);
+		}
+	});
+
 	_it('includes call-down warmup timer before the first tablet press', () => {
 		const state = build_state('call-down');
 

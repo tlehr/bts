@@ -330,7 +330,7 @@ class CDP {
   if(process.argv.includes('--settings-profile-previews-only')) {
    await require('./settings-profile-previews-check')({c,open,metrics,capture:snap,check});return;
   }
-  if(process.argv.includes('--settings-displays-only')) {
+  if(process.argv.includes('--settings-displays-only')||process.argv.includes('--negative-timers-only')) {
    await require('./settings-displays-check')({c,open,metrics,capture:snap,check});return;
   }
   if(process.argv.includes('--settings-advertisements-only')) {

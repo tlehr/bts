@@ -7081,7 +7081,6 @@ var ctournament = (function() {
 		}
 		const umpirePanelOnlyTabletFields = {
 			show_announcements: true,
-			negative_timers: true,
 			shuttle_counter: true,
 			editmode_doubleclick: true,
 		};
@@ -7130,6 +7129,8 @@ var ctournament = (function() {
 				isVisible = !isDisplayMode;
 			} else if (isRegistrationTabletMode && registrationHiddenFields[field_name]) {
 				isVisible = false;
+			} else if (field_name === 'negative_timers') {
+				isVisible = isDisplayMode ? displaymode.option_applies(displaystyle, 'negative_timers') : !isScorecardTabletMode;
 			} else if (umpirePanelOnlyTabletFields[field_name]) {
 				isVisible = !isDisplayMode && !isScorecardTabletMode;
 			}
