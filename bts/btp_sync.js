@@ -1260,6 +1260,19 @@ function preserveLocalLiveScoreFields(current_match, match) {
 }
 
 function mergeLocalMatchIntoBtpMatch(current_match, match) {
+	if (current_match.btp_correction_history) match.btp_correction_history = current_match.btp_correction_history;
+	if (current_match.btp_correction_hold && current_match.setup.now_on_court !== true) {
+		// A corrected pairing must be deliberately recalled. An old BTP court
+		// assignment must not put the replacement players straight onto court.
+		match.btp_correction_hold = true;
+		match.btp_correction_history = current_match.btp_correction_history;
+		match.setup.now_on_court = false;
+		match.setup.state = typeof match.team1_won === 'boolean' || match.btp_winner || match.score_status === 'no_match' ? 'finished' : 'scheduled';
+		delete match.setup.court_id;
+		delete match.setup.called_timestamp;
+		match.setup.preparation_call_deferred = true;
+	}
+
 	const conflict = participant_guard.conflict(current_match, participant_guard.setup_ids(match.setup));
 	if (conflict) {
 		return { ...require('nedb/lib/model').deepCopy(current_match), btp_participant_conflict: conflict,
@@ -2731,6 +2744,12 @@ async function integrate_matches(app, tkey, btp_state, scoring_formats, location
 							return;
 						}
 						current_match = guarded.current;
+						if (guarded.accepted) {
+							now_on_court_state_changes = true;
+							const index = matches_on_court.indexOf(match);
+							if (index !== -1) matches_on_court.splice(index,1);
+						}
+
 
 						const btp_clears_local_special_result = btp_match_clears_local_special_result(current_match, bm);
 						const btp_clears_local_normal_result = btp_match_clears_local_normal_result(current_match, bm);

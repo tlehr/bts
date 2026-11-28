@@ -1422,3 +1422,128 @@ body.leitstand-view .has-stacked-navigation .leitstand-nav { grid-column:1 / -1;
 @media screen {
   .leitstand :is(.board-games,.board-controls,.board-sidebar,.table-wrap) { will-change:transform; }
 }
+
+/* Accounting uses the same quiet cards, petrol actions and row separators as
+   the other administration workspaces. Keep the account tree's status colors. */
+.main_accounting { padding:24px var(--admin-page-gutter,20px); background:#f3f6f5; min-height:calc(100vh - 44px); }
+.page-accounting { --ink:#213235; --muted:#6d7d80; --line:#dce5e3; --brand:#315b65; color:var(--ink); font:13px/1.4 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; gap:20px; text-align:left; }
+.page-accounting .accounting_header { display:block; padding:0; }
+.page-accounting .accounting_title h1 { font-size:20px; color:var(--ink); }
+.page-accounting .accounting-intro { margin:6px 0 16px; color:var(--muted); }
+.page-accounting .accounting_summary { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:0; font-weight:400; }
+.page-accounting .accounting_summary_item { display:flex; flex-direction:column; gap:8px; padding:18px 20px; background:white; border:1px solid var(--line); border-radius:9px; }
+.page-accounting .accounting-summary-label { color:var(--muted); font-size:12px; }
+.page-accounting .accounting_summary_value { font-size:clamp(16px,2.1cqw,26px); font-weight:650; font-variant-numeric:tabular-nums; color:var(--ink); }
+.page-accounting .accounting_header_actions { justify-content:flex-end; margin-top:12px; }
+.page-accounting :is(.accounting-card,.accounting_letterhead,.accounting_items) { min-width:0; padding:0; margin:0; gap:0; border:1px solid var(--line); border-radius:9px; background:#fff; }
+.page-accounting :is(.accounting-card-heading,.accounting_letterhead_header,.accounting_items_header) { padding:18px 20px; border-bottom:1px solid var(--line); }
+.page-accounting :is(.accounting-card-heading,.accounting_letterhead_header,.accounting_items_header) h2 { text-align:left; padding:0; color:var(--ink); font-size:15px; }
+.page-accounting .accounting-card-heading p { margin:5px 0 0; font-size:12px; color:var(--muted); }
+.page-accounting :is(.accounting-card-body,.accounting_letterhead_rows) { padding:20px; }
+.page-accounting :is(.accounting_item_form,.accounting_item_list) { margin:20px; }
+.page-accounting .accounting_filters { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
+.page-accounting .accounting_search { flex:1 1 220px; }
+.page-accounting :is(button,input,select) { font:inherit; box-sizing:border-box; accent-color:var(--brand); }
+.page-accounting :is(button,input,select):not([type=checkbox],[type=file]) { min-height:36px; border:1px solid #d1dcda; border-radius:6px; padding:7px 10px; background:#fff; color:var(--ink); }
+.page-accounting button { cursor:pointer; font-weight:500; white-space:normal; }
+.page-accounting button:hover { background:#edf4f0; border-color:#9bb8aa; }
+.page-accounting :is(button,input,select):focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
+.page-accounting button:disabled { opacity:.5; cursor:default; }
+.page-accounting button[type=submit] { background:var(--brand); border-color:var(--brand); color:#fff; }
+.page-accounting button[type=submit]:hover { background:#254a53; }
+.page-accounting :is(.accounting_fee_mode,.accounting_invoice_treatment,.accounting_document_code_control) { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:12px; align-items:center; margin:0; padding:16px 0; border-bottom:1px solid var(--line); font-weight:400; }
+.page-accounting .accounting_document_code_control { grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; }
+.page-accounting .accounting_payment_settings { margin:20px 0 0; padding:0; background:transparent; border:0; }
+.page-accounting .accounting_payment_settings h2 { text-align:left; padding:0; font-size:14px; margin-bottom:16px; }
+.page-accounting .accounting_payment_settings_fields { gap:16px; }
+.page-accounting .accounting_payment_settings_field { gap:6px; font-weight:400; color:var(--ink); }
+.page-accounting .accounting_payment_settings_actions { margin-top:20px; }
+.page-accounting .accounting_table_wrap { border-color:var(--line); }
+.page-accounting .accounting_table th { background:#f5f8f6; color:var(--muted); padding:12px 10px; }
+.page-accounting .accounting_table td { padding-top:12px; padding-bottom:12px; border-bottom-color:var(--line); }
+.page-accounting .accounting_table tbody tr { background:#fff; }
+.page-accounting .accounting_table tbody tr.accounting_row_open { background:#fcf0eb; }
+.page-accounting .accounting_table tbody tr.accounting_row_done { background:#edf4ef; }
+.page-accounting .accounting_table tbody tr:hover { box-shadow:inset 3px 0 var(--brand); }
+.page-accounting button.accounting_tree_toggle { min-height:22px; height:22px; width:22px; padding:0; flex-basis:22px; }
+.page-accounting .accounting_item_form { gap:12px; }
+.page-accounting .accounting_item_row { padding:12px; border-color:var(--line); gap:12px; }
+@container accounting-page (max-width:760px) {
+ .page-accounting .accounting_summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .page-accounting .accounting_payment_settings_fields { grid-template-columns:minmax(0,1fr); }
+ .page-accounting :is(.accounting_fee_mode,.accounting_invoice_treatment,.accounting_document_code_control) { grid-template-columns:minmax(0,1fr); }
+ .page-accounting :is(.accounting-card-body,.accounting_letterhead_rows,.accounting-card-heading,.accounting_letterhead_header,.accounting_items_header) { padding:14px; }
+ .page-accounting :is(.accounting_item_form,.accounting_item_list) { margin:14px; }
+ .page-accounting .accounting_summary_item { padding:12px; }
+ .page-accounting .accounting_filters>* { width:100%; flex-basis:100%; min-width:0; }
+}
+
+body:has(.page-accounting) .dialog_bg { background:rgba(31,51,49,.38); backdrop-filter:blur(4px); }
+body:has(.page-accounting) .dialog_bg .dialog { border:1px solid #315b65; border-radius:10px; background:#f3f6f5; color:#213235; box-shadow:0 14px 40px #183b3030; text-align:left; }
+body:has(.page-accounting) .dialog :is(h2,h3) { color:#315b65; text-align:left; }
+body:has(.page-accounting) .dialog button { border:1px solid #d1dcda; border-radius:6px; background:#fff; color:#213235; padding:7px 10px; cursor:pointer; }
+body:has(.page-accounting) .dialog button[type=submit] { background:#315b65; border-color:#315b65; color:#fff; }
+body:has(.page-accounting) .dialog :is(button,input,select,textarea):focus-visible { outline:2px solid #315b65; outline-offset:2px; }
+body:has(.page-accounting) .accounting_position_list_table tbody tr:nth-child(even) { background:transparent; }
+
+.registration_payment_form .registration_item_actions { flex-wrap:wrap; }
+.registration_payment_form .registration_item_actions button { max-width:100%; white-space:normal; }
+
+.dialog_bg.registration_payment_dialog { display:flex; align-items:center; justify-content:center; padding:16px; overflow:hidden; background:rgba(31,51,49,.38); backdrop-filter:blur(4px); }
+body .registration_payment_dialog > .dialog.registration_payment_box { display:flex; flex-direction:column; width:min(32rem,100%); max-height:calc(100dvh - 32px); margin:0; padding:0; overflow:hidden; border:1px solid #315b65; border-radius:10px; background:#f3f6f5; color:#213235; text-align:left; box-shadow:0 14px 40px #183b3030; }
+.registration-payment-heading { display:flex; flex-shrink:0; align-items:center; justify-content:space-between; gap:12px; padding:16px 20px; background:#315b65; color:#fff; }
+body .registration_payment_dialog .registration-payment-heading h3 { margin:0; padding:0; color:inherit; text-align:left; font-size:17px; line-height:1.4; }
+body .registration_payment_dialog .registration-payment-heading button { flex-shrink:0; display:flex; align-items:center; justify-content:center; width:32px; height:32px; padding:0; border:0; border-radius:4px; background:transparent; color:#fff; font-size:24px; cursor:pointer; }
+body .registration_payment_dialog .registration-payment-heading button:hover { background:#ffffff20; }
+body .registration_payment_dialog .registration-payment-heading button:focus-visible { outline:2px solid white; outline-offset:2px; }
+.registration-payment-body { min-height:0; padding:20px; overflow:auto; overscroll-behavior:contain; }
+body:has(> .registration_payment_dialog) { overflow:hidden; }
+.accounting-free-fields { padding:12px; display:grid; gap:12px; }
+.accounting-free-fields[hidden] { display:none; }
+
+.registration_payment_buyer .ls-official-picker { width:100%; }
+.registration_payment_buyer .ls-official-input { box-sizing:border-box; width:100%; padding-left:32px; padding-right:32px; }
+.registration_payment_buyer .ls-official-toggle { min-width:0; margin:0; padding:3px; }
+.registration_payment_buyer .ico { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; }
+
+.page-accounting .accounting-tabs { display:flex; gap:4px; margin-bottom:20px; border-bottom:1px solid var(--line); overflow-x:auto; }
+.page-accounting .accounting-tabs button { flex:0 0 auto; padding:12px 16px; border:0; border-bottom:2px solid transparent; border-radius:0; background:transparent; color:var(--muted); }
+.page-accounting .accounting-tabs button[aria-selected=true] { color:var(--brand); border-bottom-color:var(--brand); font-weight:600; }
+.page-accounting .accounting-tabs button:focus-visible { outline:2px solid var(--brand); outline-offset:-3px; }
+.page-accounting .accounting-tab-panel[hidden] { display:none!important; }
+@media (max-width:480px) { .page-accounting .accounting-tabs { gap:0; } .page-accounting .accounting-tabs button { padding:12px 10px; } }
+
+:is(.accounting-expense-form,.accounting-deposit-form) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+:is(.accounting-expense-form,.accounting-deposit-form) label,.accounting-expense-actions label { display:flex; flex-direction:column; gap:6px; min-width:0; }
+:is(.accounting-expense-form,.accounting-deposit-form) input,:is(.accounting-expense-form,.accounting-deposit-form) select,.accounting-expense-actions input { box-sizing:border-box; width:100%; min-width:0; padding:10px; border:1px solid #cbd8d4; border-radius:5px; background:white; }
+:is(.accounting-expense-form,.accounting-deposit-form) button { justify-self:start; }
+.accounting-expense-row { padding:16px 0; border-bottom:1px solid #dce5e2; overflow-wrap:anywhere; }
+.accounting-expense-row h3 { margin:0 0 8px; }
+.accounting-expense-actions { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin-top:12px; }
+.accounting-expense-actions label { max-width:100%; }
+.accounting-expense-receipts { display:flex; flex-wrap:wrap; gap:12px; }
+.accounting-expense-status { font-weight:600; }
+@media(max-width:600px) { :is(.accounting-expense-form,.accounting-deposit-form) { grid-template-columns:1fr; } }
+.accounting-expenses-panel { display:flex; flex-direction:column; gap:20px; }
+.accounting-expense-receipts a { color:var(--brand); }
+:is(.accounting-expense-form,.accounting-deposit-form) label[hidden] { display:none; }
+#accounting-panel-cash { display:flex; flex-direction:column; gap:20px; }
+
+/* Compact number steppers must not inherit full-size accounting buttons. */
+.page-accounting .number-input-wrap > input.number-input { padding-right:30px; }
+.page-accounting .number-input-wrap > .number-input-stepper > button {
+ min-height:0; min-width:0; height:100%; width:100%; margin:0; padding:0;
+ border:0; border-radius:0; background:var(--brand,#315b65); color:#fff;
+}
+.page-accounting .number-input-wrap > .number-input-stepper > button + button { border-top:1px solid #ffffff50; }
+.page-accounting .number-input-wrap > .number-input-stepper > button::before { flex:0 0 5px; width:5px; height:5px; }
+.page-accounting .number-input-wrap > .number-input-stepper > button:hover:not(:disabled) { background:#254a53; }
+
+.page-accounting .cash-count-heading button[type=button] {
+ display:inline-flex; align-items:center; justify-content:center;
+ width:32px; height:32px; min-height:32px; padding:0; margin:0;
+ border:0; background:transparent; color:white; font-size:26px; line-height:1;
+ box-shadow:none;
+}
+.page-accounting .cash-count-heading button[type=button]:hover { background:#ffffff26; }
+.page-accounting .cash-count-heading button[type=button]:focus-visible { outline-color:white; }

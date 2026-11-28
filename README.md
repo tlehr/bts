@@ -168,3 +168,156 @@ die beiden Dienste, ohne Geheimnisse ins Git oder ins Browser-JavaScript zu übe
 Der lesende WebSocket `/ws/monitor/panels?tournament=default` liefert sofort einen vollständigen Gerätestand und aktualisiert ihn bei Akku-, Verbindungs- und Render-ACK-Änderungen. Gleichzeitig eintreffende Änderungen können in einem Stand zusammenlaufen. Alle 30 Sekunden wird der Stand auch bei ruhenden Geräten neu berechnet. Nach einem Verbindungsabbruch genügt ein erneutes Abonnement derselben URL. Der Client sendet keine Nachrichten.
 
 Die Nachricht enthält `type: "panels"` und ein Array `panels` mit `client_id`, `hostname`, `online`, `court_id`, `court_num` (Feldnummer im abonnierten Turnier oder `null`) und, soweit bekannt, `battery` (level von 0 bis 1, charging) und `display_render_stats` (ack_count, avg_roundtrip_ms). Die Daten entsprechen der BTS-Geräteübersicht.
+
+
+## Barkasse und Geld zählen
+
+Unter **Buchhaltung → Barkasse → Geld zählen** werden die Anzahlen aller
+Euro-Münzen und -Scheine eingegeben. Teilsummen und Gesamtsumme erscheinen
+sofort mit zwei Nachkommastellen in EUR. Der Kassensturz speichert Stückelung,
+Person, Datum und optionale Notiz. Er erzeugt keine Geldbewegung.
+
+Für den rechnerischen Bestand wird der Anfangsbestand vor der ersten
+Turnierbuchung erfasst. Barzahlungen, private Einlagen und Rückzahlungen sowie
+bekannte Barerstattungen gehen automatisch ein. Geldtransfers von oder an die
+Vereinskasse/Bank können zusätzlich dokumentiert werden; sie sind keine
+Turniereinnahmen oder -ausgaben. Für Entnahmen zur sicheren Verwahrung werden
+verantwortliche Person und Ziel/Aufbewahrungsort erfasst. Private Einlagen werden
+im selben Formular gebucht; ihre Rückzahlung bleibt bei der jeweiligen Einlage
+im Abschnitt „Private Kasseneinlagen“. Unklare Zahlungswege, Stornierungen ohne
+bestätigte Bargeldrückgabe und möglicherweise doppelte BTP-Importe müssen
+mit Begründung zugeordnet werden. Bis dahin bleibt der Bestand vorläufig.
+Kassenstürze können trotzdem gespeichert werden, dann ohne Kassendifferenz.
+
+Bei geklärtem Bestand wird die Differenz zum gezählten Geld mitgespeichert.
+Spätere Buchungen verändern diese historischen Werte nicht. Der Server prüft
+Stückzahlen, Cent-Summen und gleichzeitige Buchungsänderungen. Mehrfaches
+Absenden derselben Buchung erzeugt keinen weiteren Eintrag.
+Die Daten liegen im Turnierfeld `accounting_cash`; das Kassenbuch lässt sich
+als CSV exportieren. Ein vollständiges lokales Turnier-Zurücksetzen löscht
+auch diese Daten.
+
+## Private Kasseneinlagen
+
+Unter **Buchhaltung → Barkasse → Einlage / Entnahme erfassen** können mit
+„Private Einlage (rückzahlbar)“ privates
+Wechselgeld und andere Bareinlagen mit Person, Einzahlungsdatum, Betrag in EUR
+und optionaler Notiz erfasst werden. Diese Buchungen liegen getrennt unter
+`accounting_cash_deposits` im Turnier und verändern weder Turniereinnahmen noch
+Ausgaben oder das Turnierergebnis. Die Übersicht weist ihre Summe separat aus;
+ein CSV-Export enthält auch mit Begründung stornierte Einlagen. Eine Stornierung
+korrigiert eine fehlerhafte Erfassung und dokumentiert keine Rückzahlung.
+„Als zurückgezahlt buchen“ dokumentiert die vollständige Rückzahlung mit Datum.
+Unter „Offene Auszahlungen“ werden noch nicht zurückgezahlte Einlagen gemeinsam
+mit offenen Auslagenerstattungen summiert. Teilrückzahlungen sind derzeit nicht
+vorgesehen. Die Summe der Einlagen ist kein aktueller Kassenbestand.
+
+## Ausgaben und private Auslagen
+
+Unter **Buchhaltung → Ausgaben** werden Belegdatum, Verwendungszweck, Kategorie,
+Betrag in EUR und optional eine Notiz erfasst. Bei privaten Auslagen ist die
+auslegende Person erforderlich. Direkte Vereinszahlungen und noch zu erstattende
+Auslagen werden getrennt ausgewiesen. „Als erstattet buchen“ dokumentiert eine
+bereits erfolgte Erstattung mit Datum; es löst keine Überweisung aus.
+„Privat ausgelegt – aus Kasse entnommen“ erfasst eine bereits aus der Kasse
+erstattete Auslage direkt mit Person und Entnahmedatum. Sie zählt zu den
+Ausgaben, aber nicht mehr zu den offenen Erstattungen; der CSV-Export
+kennzeichnet diese Zahlungsart gesondert.
+
+Pro Ausgabe lassen sich bis zu 20 Belegfotos (JPG, PNG, WebP) oder PDFs mit jeweils
+maximal 15 MB ablegen, auch nachträglich. Die Beträge werden manuell eingetragen;
+es erfolgt keine automatische Texterkennung. Stornierungen erfordern einen Grund
+und erhalten Originalbuchung, Belege und Änderungshistorie. Korrekturen erfolgen
+über Stornierung und neue Erfassung.
+
+Die Übersicht zeigt Ausgaben, offene Erstattungen und Einnahmen abzüglich aller
+aktiven Ausgaben, einschließlich noch nicht erstatteter Auslagen. Diese Differenz
+ist daher kein Kassenbestand. Der CSV-Export enthält sämtliche Ausgaben samt
+Erstattungsstatus, Stornierungsgrund und Belegnamen; stornierte Ausgaben werden
+nicht in die angezeigten Summen eingerechnet. Es handelt sich noch nicht um einen
+vollständigen Abschlussbericht mit eingebetteten Belegen.
+
+Die Buchungsdaten liegen im Turnierfeld `accounting_expenses`, die Originalbelege
+separat unter `data/accounting_receipts/`. Für eine vollständige Sicherung müssen
+**Turnierdaten und dieser Ordner gemeinsam** gesichert werden. Ein alleiniger
+Turnier-JSON-Export enthält die Belegdateien nicht. Bilder und PDFs werden nicht
+in Spielstands-Updates eingebettet. Andere geöffnete Buchhaltungsseiten können
+den aktuellen Ausgabenstand über „Aktualisieren“ abrufen.
+
+## Zahlungen und Ergebniskorrekturen
+
+Unter **Beleg → Dokument auswählen → Beleg stornieren** lassen sich Rechnungen
+und Quittungen mit Begründung stornieren. Der Originalbeleg bleibt mit seinen
+ursprünglichen Positionen, Beträgen und seiner Nummer erhalten und wird als
+storniert gekennzeichnet. Ein eigener Stornobeleg mit negativer Summe, eigener
+Nummer, Datum und Verweis auf den Originalbeleg kann als PDF ausgegeben werden.
+Ein Belegstorno verändert keine Leistungsbuchungen oder Zahlungseingänge und
+bestätigt keine Rückzahlung. Fehlerhafte Zahlungen müssen separat storniert
+werden. Stornierte Rechnungen werden nicht mehr zur Zahlung angeboten.
+
+Unter **Zahlung → Gebuchte Zahlungen → Einzelne Posten entfernen** können
+zugeordnete Posten gezielt aus einer Zahlungsbuchung entfernt werden. Der Dialog
+zeigt ursprüngliche Einzelbeträge, den zu entfernenden Betrag und den Restbetrag.
+Die ausgewählten Posten werden wieder offen; die zugrunde liegenden Leistungen
+bleiben bestehen. Die alte Zahlung wird nachvollziehbar aufgehoben und der
+Restbetrag neu zugeordnet. Zugehörige eindeutige Quittungen werden zusammen mit
+der Zahlungskorrektur atomar storniert; eine neue konsolidierte Quittung über den
+Restbetrag wird gespeichert. Der Abschlussdialog bietet diese Quittung und die
+Stornobelege direkt zum Drucken an. Bei vollständiger Aufhebung entsteht keine
+Null-Euro-Quittung. Eine reale Rückzahlung erfolgt nicht automatisch.
+
+Für den BTP-Abgleich werden Gegenbuchung und verbleibende Zahlung mit eigenen,
+bei Wiederholungen stabilen GUIDs übertragen. Die verbleibende Zahlung wartet
+auf die bestätigte Gegenbuchung. Historische Buchungen ohne eindeutige
+Einzelbeträge oder mit nicht trennbaren gemischten Quittungen werden mit einer
+Begründung abgewiesen, statt Beträge zu schätzen.
+
+Beim Buchen wird der **Zahler** ausdrücklich ausgewählt; die vorausgewählte
+Person bzw. Organisation entspricht der geöffneten Käuferzeile. Die Auswahl der
+bezahlten Posten ändert den Zahler nicht. Die Zahlungsbuchung und ihre neue
+Quittung übernehmen den ausgewählten Zahler. Unter **Zahlung → Gebuchte Zahlungen
+→ Zahler korrigieren** kann eine falsche Zuordnung mit Grund berichtigt werden;
+die vorherige Zuordnung bleibt in der Änderungshistorie gespeichert. Betrag,
+Spielerzuordnungen und BTP-Übertragungen bleiben dabei unverändert. Bereits
+ausgestellte Belege müssen bei Bedarf separat storniert werden.
+
+Im Vereinsdialog erscheinen auch zugehörige Sammelzahlungen eines Landesverbands,
+selbst wenn sie vollständig auf Spieler verteilt und bereits vom BTP bestätigt
+wurden. Der Dialog zeigt den ursprünglichen Zahler und den Gesamtbetrag. Ein
+Storno betrifft immer die ganze ursprüngliche Zahlung, auch bei Anteilen für
+andere Vereine; darauf weisen Dialog und Bestätigung ausdrücklich hin.
+
+Unter **Zahlung → Gebuchte Zahlungen → Zahlung stornieren** wird eine Zahlung mit
+Begründung rückgängig gemacht. Die ursprüngliche Buchung bleibt erhalten;
+zugeordnete Rechnungen und Positionen werden wieder offen. Zugehörige Quittungen
+werden als storniert angezeigt. Das gilt auch für einzelne importierte
+BTP-Zahlungen. Ein zweiter Storno derselben Zahlung erzeugt keine weitere Buchung.
+
+Für den BTP-Abgleich erhält die Gegenbuchung einen negativen Betrag und eine
+eigene GUID. Sie wird erst gesendet, wenn die ursprüngliche Zahlung in BTP
+bestätigt ist. Unterbrochene Übertragungen verwenden dieselbe GUID erneut;
+solange die Bestätigung fehlt, zeigt der Zahlungsdialog dies an. Die Annahme
+negativer Zahlungsbuchungen muss mit der eingesetzten BTP-Version im Testturnier
+geprüft werden; die automatischen Tests verwenden simulierte Protokollantworten.
+
+Ein falsches abgeschlossenes Ergebnis lässt sich im Spiel-Dialog über
+**Spiel wieder öffnen** korrigieren. Werden danach in BTP die Folgerunden geändert,
+BTP erneut synchronisieren. Meldet BTP andere Teilnehmer für ein bereits
+vorbereitetes oder aufgerufenes Spiel, zeigt dessen Dialog den Konflikt und
+**BTP-Korrektur übernehmen**. Die Bestätigung nennt alte und neue Teilnehmer sowie
+den bisherigen und den von BTP gemeldeten Spielstand. Jedes betroffene Spiel wird
+gezielt freigegeben; andere Konflikte bleiben geschützt.
+
+Die nächste Synchronisierung übernimmt die freigegebene Paarung nur bei weiterhin
+unverändertem lokalem und BTP-Stand. Der alte lokale Stand wird am Spiel unter
+`btp_correction_history` archiviert, die bisherige Feldbelegung freigegeben und
+zugeteilte Tabletbediener zurück in die Warteliste gestellt. Die korrigierte
+Paarung bleibt zurückgestellt und muss ausdrücklich neu aufgerufen werden.
+Neue Punkte oder weitere BTP-Änderungen erfordern eine erneute Prüfung/Freigabe.
+
+Isolierte Prüfungen ohne echte Turnierdaten:
+
+```sh
+node_modules/.bin/mocha test/test_payment_cancel.js test/test_btp_participant_guard.js
+BTS_PREVIEWS_DIR=/tmp/bts-corrections-check node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --corrections-only
+```

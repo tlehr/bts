@@ -233,7 +233,7 @@ function accounting_reconstructed_btp_payment_transfers(tournament, entry) {
 	if (existing.length > 0) {
 		return existing
 			.map((transfer, index) => accounting_normalize_btp_payment_transfer(tournament, entry, transfer, index))
-			.filter((transfer) => /^\d+$/.test(transfer.player_id) && transfer.amount > 0);
+			.filter((transfer) => /^\d+$/.test(transfer.player_id) && (transfer.amount > 0 || (entry.is_cancellation === true && transfer.amount < 0)));
 	}
 	const position_targets = accounting_position_targets(tournament);
 	const shares_by_player = new Map();
@@ -385,7 +385,7 @@ function count_pending_local_btp_sync(app, tkey) {
 			return;
 		}
 		const query = { ...(tkey ? { tournament_key: tkey } : {}),
-			$or: [{ btp_needsync: true }, { btp_call_pending: true }] };
+			$or: [{ btp_needsync: true }, { btp_call_pending: true }, { btp_correction_approval: {$exists:true} }] };
 		if (typeof matches.count === 'function') {
 			matches.count(query, (err, count) => {
 				if (err) {
@@ -916,8 +916,7 @@ class BTPConn {
 				.filter(Boolean));
 			(tournament.accounting_entries || [])
 				.filter((entry) => entry && entry.kind === 'payment')
-				.filter((entry) => entry.btp_payment_needsync === true)
-				.filter((entry) => entry.btp_payment_sync_status === 'pending')
+				.filter((entry) => ['pending', 'sent', 'sending'].includes(entry.btp_payment_sync_status))
 				.filter((entry) => !this.active_payment_entry_ids.has(String(entry.id || '')))
 				.forEach((entry) => {
 					const all_transfers = accounting_reconstructed_btp_payment_transfers(tournament, entry);
@@ -928,9 +927,6 @@ class BTPConn {
 						.filter((transfer) => !imported_guids.has(String(transfer?.guid || '').trim()));
 					if (transfers.length === 0) {
 						this.mark_payment_synced(entry.id);
-						return;
-					}
-					if (entry.btp_payment_sync_status === 'sent' || entry.btp_payment_sync_status === 'sending') {
 						return;
 					}
 					this.update_payments(transfers, entry.id);
@@ -959,22 +955,15 @@ class BTPConn {
 				if (callback) callback();
 				return;
 			}
-			const next_entries = entries.slice();
-			next_entries[entry_index] = {
-				...next_entries[entry_index],
-				...fields,
-			};
+			const patch = Object.fromEntries(Object.entries(fields).map(([field,value]) => ['accounting_entries.' + entry_index + '.' + field,value]));
 			this.app.db.tournaments.update(
-				{ key: this.tkey },
-				{ $set: { accounting_entries: next_entries } },
-				{},
-				(err) => {
-					if (err) {
-						serror.silent(error_prefix + ': ' + err.message);
-					}
+				{key: this.tkey, ['accounting_entries.' + entry_index + '.id']: entry_id},
+				{$set: patch}, {}, (err, count) => {
+					if (err) serror.silent(error_prefix + ': ' + err.message);
+					if (!err && count !== 1) return this.update_payment_entry_fields(entry_id, fields, error_prefix, callback);
+					if (!err) require('./admin').notify_change(this.app,this.tkey,'registration_accounting_entry',{entry: {...entries[entry_index],...fields}});
 					if (callback) callback();
-				}
-			);
+				});
 		});
 	}
 
@@ -1008,7 +997,7 @@ class BTPConn {
 		this.update_payment_entry_fields(
 			entry_id,
 			{
-				btp_payment_needsync: false,
+				btp_payment_needsync: true,
 				btp_payment_sync_status: 'sent',
 				btp_payment_sent_at: new Date().toISOString(),
 			},
@@ -1410,8 +1399,22 @@ class BTPConn {
 		this.app.db.tournaments.findOne({ key: this.tkey }, (err, tournament) => {
 			if (err) {
 				serror.silent('Failed to query BTP payments before update: ' + err.message);
-				send_payments(payments_to_send);
+				release_entry();
 				return;
+			}
+			const entry = (tournament?.accounting_entries || []).find(item => item.id === entry_id);
+			if (entry?.btp_payment_after_entry_id) {
+				const preceding = tournament.accounting_entries.find(item => item.id === entry.btp_payment_after_entry_id);
+				if (!preceding || preceding.btp_payment_sync_status !== 'synced') { release_entry(); return; }
+			}
+			if (entry?.is_cancellation) {
+				const original = tournament.accounting_entries.find(item => item.id === entry.voids_entry_id);
+				if (original && original.btp_payment_sync_status !== 'synced') {
+					const imported = new Set((tournament.btp_payments?.payments || []).map(payment => payment.guid));
+					if (accounting_reconstructed_btp_payment_transfers(tournament,original).some(transfer => !imported.has(transfer.guid))) {
+						release_entry(); return; // Send the inverse only after the original exists in BTP.
+					}
+				}
 			}
 			const imported_guids = new Set((tournament?.btp_payments?.payments || [])
 				.map((payment) => String(payment?.guid ?? payment?.GUID ?? '').trim())
@@ -1427,6 +1430,7 @@ class BTPConn {
 
 module.exports = {
 	BTPConn,
+	accounting_reconstructed_btp_payment_transfers,
 	send_raw_request,
 	BTP_PORT,
 	BLP_PORT,

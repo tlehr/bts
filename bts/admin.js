@@ -132,6 +132,15 @@ function handle_confirm_match_finished(app, ws, msg) {
 		});
 }
 
+async function handle_match_btp_correction(app, ws, msg) {
+	if (!_require_msg(ws,msg,['tournament_key','match_id'])) return;
+	try {
+		const result = await require('./btp_correction').request(app,msg.tournament_key,msg.match_id,msg.token);
+		ws.respond(msg,null,result);
+		if (result.pending) btp_manager.fetch(msg.tournament_key);
+	} catch (error) { ws.respond(msg,{message:error.message}); }
+}
+
 async function handle_match_reopen(app, ws, msg) {
 	if (!_require_msg(ws, msg, ['tournament_key', 'match_id'])) return;
 	try {
@@ -1204,7 +1213,7 @@ async function reset_tournament_to_empty_default(app, tournament_key) {
 
 	const [, updated_tournament] = await app.db.tournaments.update_async(
 		{ key: tournament_key },
-		{ $set: tournament_patch, $unset: { tguid: true, btp_payments: true, accounting_entries: true, accounting_items: true, accounting_documents: true, accounting_payment_recipient: true, accounting_payment_bank: true, accounting_payment_iban: true, accounting_payment_bic: true, accounting_invoice_due_days: true, accounting_document_stamp_enabled: true, accounting_document_signature_mode: true, accounting_event_period_enabled: true, accounting_event_period_text: true, accounting_letterhead_first_pdf: true, accounting_letterhead_follow_pdf: true, accounting_letterhead_first_page_number_enabled: true, accounting_letterhead_layout: true } },
+		{ $set: tournament_patch, $unset: { tguid: true, registration_player_statuses: true, btp_payments: true, accounting_entries: true, accounting_items: true, accounting_documents: true, accounting_expenses: true, accounting_cash_deposits: true, accounting_cash: true, accounting_payment_recipient: true, accounting_payment_bank: true, accounting_payment_iban: true, accounting_payment_bic: true, accounting_invoice_due_days: true, accounting_document_stamp_enabled: true, accounting_document_signature_mode: true, accounting_event_period_enabled: true, accounting_event_period_text: true, accounting_letterhead_first_pdf: true, accounting_letterhead_follow_pdf: true, accounting_letterhead_first_page_number_enabled: true, accounting_letterhead_layout: true } },
 		{ returnUpdatedDocs: true },
 	);
 
@@ -5289,9 +5298,12 @@ function handle_registration_player_status(app, ws, msg) {
 		return ws.respond(msg, { message: 'Unsupported registration player status ' + status });
 	}
 
+	app.db.tournaments.findOne({key:tournament_key}, function(find_err,tournament) {
+		if(find_err || !tournament) return ws.respond(msg,find_err || {message:'No tournament '+tournament_key});
 	const saved_status = status
 		? _registration_player_status_payload(app, key, status, msg.registration_status)
 		: null;
+	if(saved_status) saved_status.tournament_guid=tournament.tguid || null;
 	const field = 'registration_player_statuses.' + key;
 	const update = saved_status
 		? { $set: { [field]: saved_status } }
@@ -5311,6 +5323,7 @@ function handle_registration_player_status(app, ws, msg) {
 			return ws.respond(msg, null, { key, status: saved_status });
 		}
 	);
+	});
 }
 
 function handle_registration_player_status_reset(app, ws, msg) {
@@ -6140,6 +6153,92 @@ function handle_registration_accounting_entry(app, ws, msg) {
 	});
 }
 
+// Store the unplanned charge and its settlement together: a failed write must
+// never leave either an unpaid charge or a payment without its position.
+async function handle_registration_accounting_income(app, ws, msg) {
+	if (!_require_msg(ws, msg, ['tournament_key', 'request_id', 'entry'])) return;
+	try {
+		if (!/^[a-zA-Z0-9_-]{16,100}$/.test(String(msg.request_id))) throw new Error('Ungültige Buchungskennung.');
+		const raw = msg.entry || {};
+		const description = String(raw.description || '').trim();
+		if (!description || description.length > 240) throw new Error('Bitte eine Beschreibung mit höchstens 240 Zeichen eingeben.');
+		if (!['cash', 'transfer', 'card', 'other'].includes(raw.payment_method)) throw new Error('Bitte eine gültige Zahlungsart wählen.');
+		if (!/^\d+(?:[.,]\d{1,2})?$/.test(String(raw.amount ?? '').trim())) throw new Error('Bitte einen Betrag mit höchstens zwei Nachkommastellen eingeben.');
+		const amount = _registration_accounting_number(raw.amount);
+		if (!Number.isSafeInteger(Math.round(amount * 100)) || amount <= 0) throw new Error('Bitte einen gültigen Betrag größer als null eingeben.');
+		const tournament = await app.db.tournaments.findOne_async({key: msg.tournament_key});
+		if (!tournament) throw new Error('Turnier nicht gefunden.');
+		const payload = _registration_accounting_entry_payload(app, {
+			tournament_key: msg.tournament_key,
+			entry: {
+				buyer_type: raw.buyer_type || 'none', buyer_id: raw.buyer_id,
+				buyer_name: raw.buyer_name, player_id: raw.player_id, player_name: raw.player_name,
+				club: raw.club, state: raw.state,
+				kind: 'charge', type: 'other', description, amount, quantity: 1, unit_price: amount,
+				payment_method: raw.payment_method, note: raw.note,
+			},
+		}, tournament);
+		if (payload.error) throw new Error(payload.error.message);
+		const charge = payload.entry;
+		charge.id = 'income_' + msg.request_id;
+		charge.sale_id = charge.id;
+		const existing_allocations = _registration_accounting_payment_allocations(msg.payment?.payment_allocations);
+		const existing_amount = _registration_accounting_number(existing_allocations.reduce((sum, allocation) => sum + allocation.amount, 0));
+		const position_ids = ['local:' + charge.id];
+		const allocations = [...existing_allocations, {target_type: 'open', position_ids, amount}];
+		const total = _registration_accounting_number(existing_amount + amount);
+		if (!Number.isSafeInteger(Math.round(total * 100))) throw new Error('Ungültiger Gesamtbetrag.');
+		const payment_payload = _registration_accounting_entry_payload(app, {tournament_key: msg.tournament_key, entry: {
+			...charge, kind: 'payment', amount: total, unit_price: total,
+			description: existing_amount ? 'Zahlung mit freier Einnahme' : description,
+			payment_target_type: allocations.length > 1 ? 'mixed' : 'open',
+			paid_position_ids: allocations.flatMap(allocation => allocation.position_ids), payment_allocations: allocations,
+			btp_payment_transfers: existing_amount ? msg.payment?.btp_payment_transfers : [],
+		}}, tournament);
+		if (payment_payload.error) throw new Error(payment_payload.error.message);
+		const payment = {...payment_payload.entry, id: charge.id + '_payment', sale_id: charge.id};
+		const signature = JSON.stringify([charge.buyer_type, charge.buyer_id, charge.buyer_name,
+			charge.player_id, charge.player_name, charge.club, charge.state, description, amount, charge.payment_method, charge.note, existing_allocations]);
+		charge.income_signature = payment.income_signature = signature;
+		const [updated] = await app.db.tournaments.update_async(
+			{key: msg.tournament_key, $where: function() {
+				return !(this.accounting_entries || []).some(entry => entry.id === charge.id);
+			}},
+			{$push: {accounting_entries: {$each: [charge, payment]}}});
+		if (!updated) {
+			const current = await app.db.tournaments.findOne_async({key: msg.tournament_key});
+			const entries = (current?.accounting_entries || []).filter(entry => entry.id === charge.id || entry.id === payment.id);
+			if (entries.length !== 2 || entries.some(entry => entry.income_signature !== signature)) {
+				throw new Error('Diese Buchungskennung wurde bereits anders verwendet. Bitte die Buchhaltung neu öffnen.');
+			}
+			return ws.respond(msg, null, {entries});
+		}
+		if (payment.btp_payment_transfers.length) btp_manager.update_payments(app, msg.tournament_key, payment.btp_payment_transfers, payment.id);
+		for (const entry of [charge, payment]) notify_change(app, msg.tournament_key, 'registration_accounting_entry', {entry});
+		ws.respond(msg, null, {entries: [charge, payment]});
+	} catch (error) {
+		ws.respond(msg, {message: error.message});
+	}
+}
+
+async function handle_registration_payment_cancel(app, ws, msg) {
+	if (!_require_msg(ws, msg, ['tournament_key', 'entry_id', 'reason', 'expected_amount'])) return;
+	try { ws.respond(msg, null, await require('./payment_cancel')(app, msg.tournament_key, msg.entry_id, msg.reason, msg.expected_amount)); }
+	catch (error) { ws.respond(msg, {message: error.message}); }
+}
+
+async function handle_registration_payment_adjust(app, ws, msg) {
+	if (!_require_msg(ws, msg, ['tournament_key', 'entry_id'])) return;
+	try { ws.respond(msg, null, await require('./payment_adjust')(app, msg.tournament_key, msg.entry_id, msg)); }
+	catch (error) { ws.respond(msg, {message:error.message}); }
+}
+
+async function handle_registration_payment_buyer(app, ws, msg) {
+	if (!_require_msg(ws, msg, ['tournament_key', 'entry_id', 'buyer', 'expected', 'reason'])) return;
+	try { ws.respond(msg, null, await require('./payment_buyer')(app, msg.tournament_key, msg.entry_id, msg.buyer, msg.expected, msg.reason)); }
+	catch (error) { ws.respond(msg, {message:error.message}); }
+}
+
 function handle_registration_accounting_entry_remove(app, ws, msg) {
 	if (!_require_msg(ws, msg, ['tournament_key', 'entry_id'])) {
 		return;
@@ -6156,12 +6255,13 @@ function handle_registration_accounting_entry_remove(app, ws, msg) {
 		const entries = Array.isArray(tournament.accounting_entries)
 			? tournament.accounting_entries
 			: [];
+		if (entries.some(entry => entry.id === entry_id && entry.kind === 'payment')) return ws.respond(msg,{message:'Zahlungen bitte stornieren statt entfernen.'});
 		const next_entries = entries.filter((entry) => entry && entry.id !== entry_id);
 		if (next_entries.length === entries.length) {
 			return ws.respond(msg, { message: 'No accounting entry ' + entry_id });
 		}
 		app.db.tournaments.update(
-			{ key: tournament_key },
+			{ key: tournament_key, $where: function() { return require('util').isDeepStrictEqual(this.accounting_entries || [],entries); } },
 			{ $set: { accounting_entries: next_entries } },
 			{ returnUpdatedDocs: true },
 			function(update_err, num) {
@@ -6169,7 +6269,7 @@ function handle_registration_accounting_entry_remove(app, ws, msg) {
 					return ws.respond(msg, update_err);
 				}
 				if (num !== 1) {
-					return ws.respond(msg, { message: 'No tournament ' + tournament_key });
+					return ws.respond(msg, { message: 'Buchungen wurden inzwischen geändert. Bitte erneut versuchen.' });
 				}
 				notify_change(app, tournament_key, 'registration_accounting_entry_remove', { entry_id });
 				return ws.respond(msg, null, { entry_id });
@@ -6199,6 +6299,7 @@ function handle_registration_accounting_entry_update(app, ws, msg) {
 			return ws.respond(msg, { message: 'No accounting entry ' + entry_id });
 		}
 		const existing_entry = entries[entry_index];
+		if (existing_entry.kind === 'payment') return ws.respond(msg,{message:'Zahlungen bitte stornieren und neu buchen statt ändern.'});
 		const payload = _registration_accounting_entry_payload(app, {
 			tournament_key,
 			entry: {
@@ -6232,7 +6333,7 @@ function handle_registration_accounting_entry_update(app, ws, msg) {
 		const next_entries = entries.slice();
 		next_entries[entry_index] = updated_entry;
 		app.db.tournaments.update(
-			{ key: tournament_key },
+			{ key: tournament_key, $where: function() { return require('util').isDeepStrictEqual(this.accounting_entries || [],entries); } },
 			{ $set: { accounting_entries: next_entries } },
 			{ returnUpdatedDocs: true },
 			function(update_err, num) {
@@ -6240,7 +6341,7 @@ function handle_registration_accounting_entry_update(app, ws, msg) {
 					return ws.respond(msg, update_err);
 				}
 				if (num !== 1) {
-					return ws.respond(msg, { message: 'No tournament ' + tournament_key });
+					return ws.respond(msg, { message: 'Buchungen wurden inzwischen geändert. Bitte erneut versuchen.' });
 				}
 				notify_change(app, tournament_key, 'registration_accounting_entry', { entry: updated_entry });
 				return ws.respond(msg, null, { entry: updated_entry });
@@ -6436,7 +6537,7 @@ function _registration_accounting_document_payload(app, msg, tournament) {
 	}
 	const used_position_ids = new Set();
 	(Array.isArray(tournament?.accounting_documents) ? tournament.accounting_documents : [])
-		.filter((document) => document && document.document_type === document_type)
+		.filter((document) => document && document.document_type === document_type && document.status !== 'cancelled')
 		.forEach((document) => {
 			_registration_accounting_document_position_ids(document).forEach((id) => used_position_ids.add(id));
 		});
@@ -6493,6 +6594,12 @@ function _registration_accounting_document_payload(app, msg, tournament) {
 	};
 }
 
+async function handle_registration_accounting_document_cancel(app, ws, msg) {
+	if (!_require_msg(ws, msg, ['tournament_key', 'document_id', 'reason'])) return;
+	try { ws.respond(msg, null, await require('./document_cancel')(app, msg.tournament_key, msg.document_id, msg.reason)); }
+	catch (error) { ws.respond(msg, {message:error.message}); }
+}
+
 function handle_registration_accounting_document(app, ws, msg) {
 	if (!_require_msg(ws, msg, ['tournament_key', 'document'])) {
 		return;
@@ -6507,7 +6614,7 @@ function handle_registration_accounting_document(app, ws, msg) {
 			return ws.respond(msg, payload.error);
 		}
 		app.db.tournaments.update(
-			{ key: tournament_key },
+			{ key: tournament_key, $where: function() { return require('util').isDeepStrictEqual(this.accounting_documents || [], tournament.accounting_documents || []); } },
 			{ $push: { accounting_documents: payload.document } },
 			{ returnUpdatedDocs: true },
 			function(update_err, num) {
@@ -6515,7 +6622,7 @@ function handle_registration_accounting_document(app, ws, msg) {
 					return ws.respond(msg, update_err);
 				}
 				if (num !== 1) {
-					return ws.respond(msg, { message: 'No tournament ' + tournament_key });
+					return ws.respond(msg, { message: 'Belege wurden gleichzeitig geändert. Bitte erneut versuchen.' });
 				}
 				notify_change(app, tournament_key, 'registration_accounting_document', { document: payload.document });
 				return ws.respond(msg, null, { document: payload.document });
@@ -6543,6 +6650,12 @@ function _registration_accounting_item_payload(app, msg, existing_item) {
 	if (unit_price === null || unit_price < 0) {
 		return { error: { message: 'Invalid accounting item unit_price' } };
 	}
+	const stock_raw = raw.initial_stock === undefined ? existing_item?.initial_stock : raw.initial_stock;
+	const stock_text = stock_raw == null ? '' : String(stock_raw).trim().replace(',', '.');
+	const initial_stock = stock_text === '' ? null : Number(stock_text);
+	if (initial_stock !== null && (!/^\d+(\.\d+)?$/.test(stock_text) || !Number.isFinite(initial_stock) || initial_stock > Number.MAX_SAFE_INTEGER)) {
+		return { error: { message: 'Bitte einen gültigen, nicht negativen Anfangsbestand angeben.' } };
+	}
 	const sale_unit = _registration_accounting_text(raw.sale_unit || raw.unit || 'Stk.', 80) || 'Stk.';
 	const id = existing_item ? existing_item.id : now_ms(app) + '_' + uuidv4();
 	const item = {
@@ -6553,6 +6666,7 @@ function _registration_accounting_item_payload(app, msg, existing_item) {
 		overview_category,
 		unit_price,
 		sale_unit,
+		initial_stock,
 		default_quantity: 1,
 		note: _registration_accounting_text(raw.note, 500),
 		required: billing_type !== 'optional',
@@ -7165,6 +7279,7 @@ async function async_handle_tournament_upload_location_logo(app, ws, msg) {
 }
 
 module.exports = {
+	registration_accounting_document_number: _registration_accounting_document_number,
 	handle_notebook_battery: require('./monitor_feed').reportBattery,
 	handle_diagnostics_snapshot: require('./diagnostics').handle,
 	handle_diagnostics_logs: require('./diagnostics').handle,
@@ -7202,6 +7317,7 @@ module.exports = {
 	handle_btp_fetch,
 	handle_confirm_match_finished,
 	handle_match_reopen,
+	handle_match_btp_correction,
 	handle_normalization_add,
 	handle_normalization_remove,
 	handle_advertisement_add,
@@ -7241,9 +7357,14 @@ module.exports = {
 	handle_registration_stage_comment_read,
 	handle_registration_open_event,
 	handle_registration_accounting_entry,
+	handle_registration_accounting_income,
 	handle_registration_accounting_entry_update,
 	handle_registration_accounting_entry_remove,
+	handle_registration_payment_cancel,
+	handle_registration_payment_buyer,
+	handle_registration_payment_adjust,
 	handle_registration_accounting_document,
+	handle_registration_accounting_document_cancel,
 	handle_registration_accounting_item,
 	handle_registration_accounting_item_update,
 	handle_registration_accounting_item_remove,

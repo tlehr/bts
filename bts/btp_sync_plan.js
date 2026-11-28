@@ -47,7 +47,7 @@ function dependency_projection(match, locked_matches, ignore_successor = false) 
 	}
 	return {
 		_id: match._id, btp_id: match.btp_id, btp_match_ids: match.btp_match_ids, btp_player_ids: match.btp_player_ids,
-		team1_won: match.team1_won, btp_winner: match.btp_winner, btp_participant_conflict: match.btp_participant_conflict,
+		team1_won: match.team1_won, btp_winner: match.btp_winner, btp_participant_conflict: match.btp_participant_conflict, btp_correction_approval: match.btp_correction_approval,
 		end_ts: match.end_ts, score_status: match.score_status, btp_needsync: match.btp_needsync, btp_call_pending: match.btp_call_pending,
 		match_order: match.match_order, forward_loser: match.forward_loser, no_match_losing_team: match.no_match_losing_team,
 		// Fewer locks must not hide a completed dependency change while planning

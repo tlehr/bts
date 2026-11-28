@@ -1714,6 +1714,10 @@ function update_match_db (app, match, callback) {
 	const setup = match.setup;
 	const match_q = {_id: match._id};
 	const set_obj = {setup};
+	if (setup.now_on_court === true && match.btp_correction_hold) {
+		match.btp_correction_hold = false;
+		set_obj.btp_correction_hold = false;
+	}
 	if (match.btp_match_ids?.length) {
 		// Store this with the call itself, including calls committed by a worker.
 		// A crash/offline connection before the external send must not lose it.

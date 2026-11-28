@@ -3407,6 +3407,45 @@ function ui_edit(match_id) {
 		value: match_id,
 	});
 	render_edit(form, match);
+	if (source_match.btp_correction_history?.length) {
+		const history = uiu.el(form,'details','match_btp_correction_history');
+		uiu.el(history,'summary',{},'Spielstände vor BTP-Korrekturen');
+		for (const previous of source_match.btp_correction_history) {
+			const names = (previous.setup?.teams || []).map(team => (team.players || []).map(player => player.name || [player.firstname,player.lastname].filter(Boolean).join(' ')).join(' / ')).join(' gegen ');
+			uiu.el(history,'p',{},new Date(previous.at).toLocaleString('de-DE') + ' · ' + names + ' · ' + ((previous.network_score || []).map(set=>set.join(':')).join(', ') || 'ohne Spielstand'));
+		}
+	}
+	if (source_match.btp_participant_conflict) {
+		const notice = uiu.el(form,'section','match_btp_conflict');
+		if (source_match.btp_correction_notice) uiu.el(notice,'p',{},source_match.btp_correction_notice);
+		uiu.el(notice,'p',{},'BTP meldet andere Teilnehmer. Die Übernahme ist gesperrt, damit ein laufender Spielstand nicht auf andere Spieler übertragen wird.');
+		const accept = uiu.el(notice,'button',{type:'button'},'BTP-Korrektur übernehmen');
+		accept.addEventListener('click', () => {
+			const tournament_key = curt.key;
+			const actions = btsDialogActions.get(form);
+			if (actions?.state().dirty || actions?.state().busy) return;
+			accept.disabled = true;
+			send({type:'match_btp_correction',tournament_key,match_id},async (err,preview) => {
+				if (err) { accept.disabled = false; return cerror.net(err); }
+				const description = 'Spiel ' + preview.match_num + ': ' + preview.current.map(team => team.join(' / ')).join(' gegen ') +
+					' → BTP: ' + (preview.received_names || preview.received).map(team => team.join(' / ') || 'noch offen').join(' gegen ') +
+					'. Vorhandener Spielstand: ' + (preview.score.map(set => set.join(':')).join(', ') || 'keiner') +
+					'. BTP-Spielstand: ' + (preview.remote_result?.score?.map(set=>set.join(':')).join(', ') || 'keiner') + '. Der bisherige Aufruf wird zurückgenommen. Der alte Spielstand wird archiviert und für die neue Paarung entfernt. Das Spiel muss anschließend neu aufgerufen werden.';
+				const ok = await btsDialogActions.confirm({owner:form,title:'BTP-Korrektur übernehmen?',message:description,
+					confirmLabel:'Korrektur übernehmen',cancelLabel:'Abbrechen',danger:true});
+				if (!ok || !accept.isConnected || curt.key !== tournament_key || actions?.state().dirty) { accept.disabled = false; return; }
+				if (actions && !actions.begin('btp-correction')) { accept.disabled = false; return; }
+				send({type:'match_btp_correction',tournament_key,match_id,token:preview.token},(error) => {
+					actions?.end();
+					if (!accept.isConnected || curt.key !== tournament_key) return;
+					accept.disabled = false;
+					if (error) return cerror.net(error);
+					uiu.el(notice,'p',{},'Freigabe gespeichert. Die nächste BTP-Synchronisierung übernimmt genau diese Paarung, sofern der Spielstand unverändert bleibt.');
+				});
+			});
+		});
+	}
+
 
 	const buttons = uiu.el(form, 'div', 'match_edit_actions');
 

@@ -30,7 +30,7 @@ describe('admin registration statuses', function() {
 	it('stores and clears a per-player registration status', async function() {
 		const db = await database.init_test();
 		const app = { db, clock: { now_ms: () => 1234567890 } };
-		await insert(db, 'tournaments', { key: 'default', name: 'Default' });
+		await insert(db, 'tournaments', { key: 'default', name: 'Default', tguid: 'current-tournament' });
 
 		const key = 'stage-1:player-7';
 		let result = await call_handler(admin.handle_registration_player_status, app, {
@@ -56,6 +56,7 @@ describe('admin registration statuses', function() {
 		});
 		assert.ifError(result.err);
 		assert.strictEqual(result.response.status.status, 'absent');
+		assert.strictEqual(result.response.status.tournament_guid, 'current-tournament');
 
 		let tournament = await db.tournaments.findOne_async({ key: 'default' });
 		assert.strictEqual(tournament.registration_player_statuses[key].player_name, 'B');

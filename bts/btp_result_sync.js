@@ -8,7 +8,7 @@ const call_sync = require('./btp_call_sync');
 // an earlier court/status update must not acknowledge a newer result.
 const fields = ['btp_match_ids', 'setup', 'team1_won', 'btp_winner', 'network_score',
 	'score_status_network_score', 'score_status', 'btp_score_status', 'forward_loser',
-	'no_match_losing_team', 'end_ts', 'duration_ms', 'shuttle_count', 'match_order', 'btp_participant_conflict', 'btp_call_pending'];
+	'no_match_losing_team', 'end_ts', 'duration_ms', 'shuttle_count', 'match_order', 'btp_participant_conflict', 'btp_call_pending', 'btp_correction_approval'];
 
 function version_query(match, tkey) {
 	const expected = Object.fromEntries(fields.map(field => [field, deepCopy(match[field])]));

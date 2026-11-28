@@ -21,11 +21,14 @@ class CDP {
  let server,chrome,ws,profile,c,advertisementDirectory,advertisementUploadApp,profiling=false;
  const report={checks:[]};
  try{
-  if(process.argv.includes('--settings-advertisements-upload-only')||process.argv.includes('--settings-advertisements-library-only')) {
+  if(process.argv.includes('--settings-advertisements-upload-only')||process.argv.includes('--settings-advertisements-library-only')||process.argv.some(arg=>['--accounting-only','--accounting-responsive-only','--accounting-expenses-only'].includes(arg))) {
    advertisementDirectory=fs.mkdtempSync(path.join(os.tmpdir(),'bts-advertisement-browser-'));
    advertisementUploadApp=require('express')();advertisementUploadApp.db=await require('../../../../bts/database').init_test();
    await new Promise((resolve,reject)=>advertisementUploadApp.db.tournaments.insert({key:'preview'},error=>error?reject(error):resolve()));
    require('../../../../bts/advertisement_assets').create({directory:advertisementDirectory}).register(advertisementUploadApp);
+   require('../../../../bts/accounting_deposits').register(advertisementUploadApp);
+   require('../../../../bts/accounting_cash').register(advertisementUploadApp);
+   require('../../../../bts/accounting_expenses').create({directory:path.join(advertisementDirectory,'receipts')}).register(advertisementUploadApp);
   }
   const statusBenchmark=process.argv.includes('--call-status-benchmark-only');
   const assetCache=!statusBenchmark&&process.env.BTS_STARTUP_VERSIONED!=='0'?require('../../../../bts/admin_asset_cache')(root):null;
@@ -33,6 +36,7 @@ class CDP {
    if(assetCache&&req.url.includes('bts_asset=')){assetCache.serve(req,res,error=>{res.writeHead(error?500:404);res.end();});return;}
 
    const url=new URL(req.url,'http://localhost');
+   if(advertisementUploadApp&&(url.pathname.startsWith('/h/preview/accounting/expenses')||url.pathname.startsWith('/h/preview/accounting/deposits')||url.pathname.startsWith('/h/preview/accounting/cash'))) return advertisementUploadApp(req,res);
    if(advertisementUploadApp&&(/^\/h\/preview\/advertisements\/(upload|library(?:\/select)?)$/.test(url.pathname)||url.pathname.startsWith('/media/advertisements/'))) return advertisementUploadApp(req,res);
    let filename=path.resolve(root,'.'+decodeURIComponent(url.pathname));
    if(process.env.BTS_STARTUP_NETWORK==='1'&&url.pathname==='/__startup-snapshot.json') {res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});fs.createReadStream(process.env.BTS_STARTUP_SNAPSHOT).pipe(res);return;}
@@ -386,8 +390,20 @@ class CDP {
   if(process.argv.includes('--accounting-responsive-only')) {
    await require('./accounting-responsive-check')({c,open,check,click,metrics,key});return;
   }
+  if(process.argv.includes('--payment-readback-only')) {
+   await require('./payment-readback-check')({c,open,check,click});return;
+  }
+  if(process.argv.includes('--payment-adjust-only')) {
+   await require('./payment-adjust-check')({c,open,check,click});return;
+  }
+  if(process.argv.includes('--corrections-only')) {
+   await require('./corrections-check')({c,open,check,click});return;
+  }
+  if(process.argv.includes('--accounting-expenses-only')) {
+   await require('./accounting-expenses-check')({c,open,check,click,metrics,capture:snap});return;
+  }
   if(process.argv.includes('--accounting-only')) {
-   await require('./accounting-check')({c,open,check,click,metrics});return;
+   await require('./accounting-check')({c,open,check,click,metrics,capture:snap});return;
   }
   if(process.argv.includes('--compact-name-stability-only')) {
    await require('./compact-name-stability-check')({c,open,check,metrics});return;

@@ -75,6 +75,71 @@ describe('BTP participant safety', function() {
 		assert.deepStrictEqual(current, before);
 		assert.strictEqual(merged.team1_won, undefined);
 	});
+	it('explicitly accepts corrected opponents, archives points and waits for a new call', async function() {
+		const f = await fixture(), before = await f.read();
+		await f.db.courts.update_async({_id:'court7'},{$set:{match_id:before._id}},{});
+		await promisify(f.db.tabletoperators.insert.bind(f.db.tabletoperators))({_id:'tablet',tournament_key:'default',court:'court7',assigned_match_id:before._id,tabletoperator:[{btp_id:8}]});
+		f.input.state.courts.set(7,{ID:[7],MatchID:[1]});
+		f.input.state.matches[0].CourtID=[7];
+		f.input.state.matches[0].bts_players[1] = [{ID:[4],Firstname:['New']}];
+		await f.integrate();
+		const correction = require('../bts/btp_correction');
+		const view = await correction.request(f.app,'default',before._id);
+		await correction.request(f.app,'default',before._id,view.token);
+		await f.integrate();
+		let after = await f.read();
+		assert.strictEqual(after.btp_participant_conflict,undefined);
+		assert.strictEqual(after.setup.teams[1].players[0].btp_id,4);
+		assert.strictEqual(after.setup.now_on_court,false);
+		assert.strictEqual(after.setup.state,'scheduled');
+		assert.strictEqual(after.setup.preparation_call_deferred,true);
+		assert.strictEqual(after.setup.court_id,undefined);
+		assert.strictEqual(after.network_score,undefined);
+		assert.deepStrictEqual(after.presses,[]);
+		assert.deepStrictEqual(after.btp_correction_history[0].network_score,before.network_score);
+		await f.integrate();
+		after = await f.read();
+		assert.strictEqual(after.setup.now_on_court,false);
+		assert.strictEqual(after.btp_correction_history.length,1);
+		assert.strictEqual((await f.db.courts.findOne_async({_id:'court7'})).match_id,null);
+		assert.strictEqual((await f.db.tabletoperators.findOne_async({_id:'tablet'})).court,null);
+		assert(f.app._btp_sync_effects.some(effect=>effect.command?.method==='update_courts'));
+	});
+
+	it('reprocesses an unchanged BTP response when a correction has been approved',async function() {
+		const f=await fixture(), correction=require('../bts/btp_correction');
+		f.input.state.matches[0].bts_players[1]=[{ID:[4]}];await f.integrate();
+		const match=await f.read(),view=await correction.request(f.app,'default',match._id);
+		await correction.request(f.app,'default',match._id,view.token);
+		const check=await require('../bts/btp_conn')._should_skip_fetch_sync({app:f.app,tkey:'default',last_applied_fetch_response_hash:'same'},'same');
+		assert.strictEqual(check.skip,false);
+	});
+
+	it('requires a fresh approval if the remote result changes',async function() {
+		const f=await fixture(), correction=require('../bts/btp_correction');
+		f.input.state.matches[0].bts_players[1]=[{ID:[4]}];await f.integrate();
+		const match=await f.read(),view=await correction.request(f.app,'default',match._id);
+		await correction.request(f.app,'default',match._id,view.token);
+		Object.assign(f.input.state.matches[0],result);await f.integrate();
+		assert((await f.read()).btp_participant_conflict);
+		assert.deepStrictEqual((await f.read()).network_score,match.network_score);
+	});
+
+	it('rejects stale correction previews and does not discard points after approval', async function() {
+		const f = await fixture(), correction = require('../bts/btp_correction');
+		f.input.state.matches[0].bts_players[1] = [{ID:[4]}];
+		await f.integrate();
+		const before = await f.read(), view = await correction.request(f.app,'default',before._id);
+		await f.update({$set:{network_score:[[9,5]]}});
+		await assert.rejects(correction.request(f.app,'default',before._id,view.token),/inzwischen/);
+		const fresh = await correction.request(f.app,'default',before._id);
+		await correction.request(f.app,'default',before._id,fresh.token);
+		await f.update({$set:{network_score:[[10,5]]}});
+		await f.integrate();
+		assert.deepStrictEqual((await f.read()).network_score,[[10,5]]);
+		assert((await f.read()).btp_participant_conflict);
+	});
+
 	it('accepts names and check-in updates for unchanged participant identities', async function() {
 		const f = await fixture();
 		f.input.state.matches[0].bts_players[0][0].Firstname = ['Updated'];
@@ -258,6 +323,15 @@ describe('BTP participant safety', function() {
 			assert.strictEqual(records.filter(record => record.message.includes('BTP_PARTICIPANT_CONFLICT')).length, 1);
 			await sync.sync_btp_data(app, tkey, wire, { expected_reset_ts: 1 });
 			assert.strictEqual(records.filter(record => record.message.includes('BTP_PARTICIPANT_CONFLICT')).length, 1);
+			const correction = require('../bts/btp_correction');
+			const view = await correction.request(app,tkey,first._id);
+			await correction.request(app,tkey,first._id,view.token);
+			await sync.sync_btp_data(app,tkey,wire,{expected_reset_ts:1});
+			const corrected = await db.matches.findOne_async({_id:first._id});
+			assert.strictEqual(corrected.btp_participant_conflict,undefined);
+			assert.strictEqual(corrected.setup.now_on_court,false);
+			assert.deepStrictEqual(corrected.btp_correction_history[0].network_score,[[8,6]]);
+
 		} finally {
 			worker.client.run = run; worker.client.close(); console.error = original;
 			if (previous === undefined) delete process.env.BTS_SYNC_PLAN_WORKER; else process.env.BTS_SYNC_PLAN_WORKER = previous;

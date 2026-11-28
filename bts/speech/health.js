@@ -38,9 +38,16 @@ class SpeechHealth {
     }
 
     fail(source, error, retrying = true, context = {}) {
-        const code = String(error?.response?.error?.code || error?.code || error?.message || 'speech_unavailable').slice(0, 240);
+        const serviceMessages = {
+            worker_failed: 'Die Sprachverarbeitung auf dem Sprachserver ist ausgefallen.',
+            model_load_failed: 'Das Sprachmodell konnte auf dem Sprachserver nicht geladen werden.',
+            runtime_start_failed: 'Die gespeicherte Sprachlaufzeit konnte nicht gestartet werden.',
+        };
+        const serviceCode = source === 'upstream_health' && error?.response?.status === 'error' &&
+            Object.hasOwn(serviceMessages, error.response.last_error) ? error.response.last_error : null;
+        const code = String(serviceCode || error?.response?.error?.code || error?.code || error?.message || 'speech_unavailable').slice(0, 240);
         const connection = connectionIssue(source, code, context.endpoint);
-        const message = connection?.message || String(error?.message || error || 'speech_unavailable').slice(0, 240);
+        const message = serviceMessages[serviceCode] || connection?.message || String(error?.message || error || 'speech_unavailable').slice(0, 240);
         const signature = JSON.stringify([code, message, error?.status]);
         const key = logKey({ source, ...connection });
         const previous = this.logged.get(key), now = this.now();
@@ -49,6 +56,8 @@ class SpeechHealth {
             if (connection) {
                 console.error('[bts speech] Sprachserver nicht erreichbar' + (connection.endpoint ? ' (' + connection.endpoint + ')' : '') + // eslint-disable-line no-console
                     ': ' + message + ' ' + connection.action + (retrying ? ' BTS versucht die Verbindung automatisch erneut.' : '') + ' [' + code + ']');
+            } else if (serviceCode) {
+                console.error('[bts speech] ' + source + ': ' + code + (error?.status ? ' (HTTP ' + error.status + ')' : '') + ': ' + message); // eslint-disable-line no-console
             } else {
                 console.error('[bts speech] ' + source + ': ' + code + (error?.status ? ' (HTTP ' + error.status + ')' : ''), error?.stack || message); // eslint-disable-line no-console
             }

@@ -223,7 +223,12 @@ describe('Speech failure containment and admin notification', function() {
         let starting = false;
         const broker = new SpeechBroker(configuration({ enabled: true, api_key: KEY }, {}), {
             request: async (_base, _key, _method, route) => {
-                if (route === '/v1/voices') return { voices: [] };
+                if (route === '/v1/voices') {
+                    if (starting) throw Object.assign(new Error('speech_http_error'), {
+                        status: 503, response: { error: { code: 'runtime_starting' } },
+                    });
+                    return { voices: [] };
+                }
                 const health = { status: starting ? 'starting' : 'ready', model_revision: 'a'.repeat(40) };
                 if (starting) throw Object.assign(new Error('speech_http_error'), { status: 503, response: health });
                 return health;
@@ -231,6 +236,7 @@ describe('Speech failure containment and admin notification', function() {
         });
         await broker.refresh(); assert.strictEqual(broker.metadata_verified, true);
         starting = true; await broker.refresh();
+        await broker.refresh();
         assert.strictEqual(broker.metadata_verified, false, 'a restarted model must become ready before any new generation');
         assert.strictEqual(broker.health.snapshot().state, 'ok');
         assert.strictEqual(broker.last_error, 'speech_unavailable', 'local speech is still unavailable while loading');
@@ -238,6 +244,26 @@ describe('Speech failure containment and admin notification', function() {
         starting = false; await broker.refresh();
         assert.strictEqual(broker.metadata_verified, true);
         assert.strictEqual(broker.last_error, null);
+    });
+
+    it('does not hide unrelated voice failures during startup or a contradictory ready response', async function() {
+        let state = 'starting', code = 'runtime_unavailable';
+        const broker = new SpeechBroker(configuration({ enabled: true, api_key: KEY }, {}), {
+            request: async (_base, _key, _method, route) => {
+                if (route === '/v1/voices') throw Object.assign(new Error('speech_http_error'), {
+                    status: 503, response: { error: { code } },
+                });
+                return { status: state, model_revision: 'a'.repeat(40) };
+            },
+        });
+        await broker.refresh();
+        assert.strictEqual(broker.health.issues.get('upstream_voices').code, 'runtime_unavailable');
+        code = 'runtime_starting';
+        await broker.refresh();
+        assert.strictEqual(broker.health.snapshot().state, 'ok');
+        state = 'ready';
+        await broker.refresh();
+        assert.strictEqual(broker.health.issues.get('upstream_voices').code, 'runtime_starting');
     });
 
     it('still reports a genuine HTTP 503 and an explicit model error state', async function() {
@@ -254,5 +280,30 @@ describe('Speech failure containment and admin notification', function() {
         error = Object.assign(new Error('speech_http_error'), { status: 503, response: { status: 'error', last_error: 'model_load_failed' } });
         await broker.refresh();
         assert(broker.health.snapshot().issues.some(issue => issue.source === 'upstream_health'));
+    });
+
+    it('reports an inference failure precisely, pauses submissions and clears the error after recovery', async function() {
+        let failed = false;
+        const broker = new SpeechBroker(configuration({ enabled: true, api_key: KEY }, {}), {
+            request: async (_base, _key, _method, route) => {
+                if (route === '/v1/voices') return { voices: [] };
+                const state = { status: failed ? 'error' : 'ready', last_error: failed ? 'worker_failed' : null,
+                    model_revision: 'a'.repeat(40), private_details: KEY };
+                if (failed) throw Object.assign(new Error('speech_http_error'), { status: 503, response: state });
+                return state;
+            },
+        });
+        await broker.refresh(); assert.strictEqual(broker.metadata_verified, true);
+        failed = true; await broker.refresh();
+        assert.strictEqual(broker.metadata_verified, false);
+        const issue = broker.health.snapshot().issues.find(row => row.source === 'upstream_health');
+        assert.strictEqual(issue.code, 'worker_failed');
+        assert(issue.message.includes('Sprachverarbeitung'));
+        assert(messages[0][0].includes('worker_failed (HTTP 503)'));
+        assert(!JSON.stringify(messages).includes('IncomingMessage'));
+        assert(!JSON.stringify(broker.health.snapshot()).includes(KEY));
+        failed = false; await broker.refresh();
+        assert.strictEqual(broker.metadata_verified, true);
+        assert.strictEqual(broker.health.snapshot().state, 'ok');
     });
 });

@@ -2696,6 +2696,20 @@ td.battery-status-charging {
 
 .registration_payment_box {
 	width: min(32rem, calc(100vw - 2rem));
+	max-height: calc(100vh - 2rem);
+	overflow: auto;
+}
+
+.registration_payment_adjust form {
+	display: grid;
+	gap: 0.65rem;
+}
+
+.registration_payment_adjust_position {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	text-align: left;
 }
 
 .registration_item_bookings_box {
@@ -6418,3 +6432,50 @@ h2.edit {
 	.registration_item_booking_row { grid-template-columns:repeat(2,minmax(0,1fr)); }
 	.registration_item_booking_row > :is(select, .registration_item_booking_time, .registration_item_booking_actions) { grid-column:1 / -1; }
 }
+
+/* Cash register and denomination counting */
+.cash-toolbar { display:flex; flex-wrap:wrap; gap:10px; margin:12px 0; }
+.cash-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:16px; margin:20px 0; }
+.cash-summary > div { display:flex; flex-direction:column; gap:6px; }
+.cash-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; padding:16px 0; }
+.cash-form label, .cash-classification label { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.cash-form input, .cash-form select, .cash-classification input, .cash-classification select,
+.cash-count-row input { box-sizing:border-box; width:100%; min-width:0; padding:9px; border:1px solid #cbd6d6; border-radius:5px; background:#fff; color:#26353a; font:inherit; }
+.cash-form-note { grid-column:1/-1; }
+.cash-register details { margin:12px 0; }
+.cash-register summary { cursor:pointer; }
+.cash-classification { border-top:1px solid #dce4e4; padding:14px 0; display:grid; gap:10px; }
+.cash-movement { display:flex; align-items:center; flex-wrap:wrap; gap:12px; border-top:1px solid #dce4e4; padding:12px 0; }
+.cash-movement span { flex:1; min-width:160px; overflow-wrap:anywhere; }
+.cash-movement strong { white-space:nowrap; }
+.cash-count-dialog { box-sizing:border-box; width:min(780px,calc(100vw - 24px)); max-height:calc(100dvh - 32px); margin:auto; padding:0; border:2px solid #305761; border-radius:12px; color:#26353a; background:#f3f6f5; }
+.cash-count-dialog::backdrop { background:rgb(20 38 38 / 40%); backdrop-filter:blur(4px); }
+.cash-count-heading { display:flex; align-items:center; justify-content:space-between; padding:18px 22px; color:white; background:#305761; }
+.cash-count-heading h2 { margin:0; color:inherit; font-size:21px; }
+.cash-count-heading button { color:white; background:transparent; border:0; font-size:28px; padding:0 6px; }
+.cash-count-form { padding:20px; }
+.cash-count-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:20px; }
+.cash-count-columns fieldset { min-width:0; margin:0; padding:12px; border:1px solid #dce4e4; border-radius:8px; background:white; }
+.cash-count-columns legend { font-weight:700; padding:0 6px; }
+.cash-count-row { display:grid; grid-template-columns:1fr 75px 1fr; align-items:center; gap:8px; padding:5px 0; font-size:14px; }
+.cash-count-row > span:last-child { text-align:right; overflow-wrap:anywhere; }
+.cash-count-total { font-size:22px; font-weight:700; color:#305761; }
+.cash-count-form button[type=submit] { color:white; background:#305761; }
+@media(max-width:600px) {
+ .cash-form, .cash-count-columns { grid-template-columns:1fr; }
+ .cash-count-form { padding:12px; }
+ .cash-count-heading { padding:14px; }
+ .cash-count-row { grid-template-columns:1fr 65px 1fr; }
+}
+.cash-count-dialog[open] { display:flex; flex-direction:column; overflow:hidden; }
+.cash-count-heading { flex-shrink:0; }
+.cash-count-form { min-height:0; overflow-y:auto; }
+.cash-count-form > .cash-toolbar { position:sticky; bottom:-20px; margin-bottom:-20px; padding:12px 0 20px; background:#f3f6f5; }
+.cash-register .cash-count-heading button { background:transparent; color:white; border:0; }
+@media(max-width:600px) {
+ .cash-count-form > .cash-toolbar { bottom:-12px; margin-bottom:-12px; padding-bottom:12px; }
+}
+.cash-count-form .cash-form[hidden] { display:none; }
+.accounting_item_stock { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.accounting_item_stock small { color:#687c7e; }
+.accounting_item_stock .number-input-wrap { width:100%; }

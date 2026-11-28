@@ -757,9 +757,13 @@ class SpeechBroker {
         // an explicit lifecycle state, unlike an unqualified HTTP 503 error.
         const starting = state?.status === 'starting' && (health.status === 'fulfilled' || health.reason.status === 503);
         for (const [source, result] of [['upstream_health', health], ['upstream_voices', voices]]) {
-            if (source === 'upstream_health' && starting) this.health.clear(source);
+            const expectedStartup = starting && (source === 'upstream_health' ||
+                result.status === 'rejected' && result.reason.status === 503 &&
+                result.reason.response?.error?.code === 'runtime_starting');
+            if (expectedStartup) this.health.clear(source);
             else if (result.status === 'rejected') this.health.fail(source, result.reason, true, { endpoint: this.config.base_url });
-            else if (source === 'upstream_health' && result.value?.status === 'error') this.health.fail(source, new Error('speech_server_error'));
+            else if (source === 'upstream_health' && result.value?.status === 'error') this.health.fail(source,
+                Object.assign(new Error('speech_server_error'), { response: result.value }));
             else this.health.clear(source);
         }
         if (health.status === 'fulfilled' && state?.status === 'ready' && voices.status === 'fulfilled' &&
@@ -768,7 +772,7 @@ class SpeechBroker {
             this.voices = voices.value.voices.filter(voice =>
                 ['hallensprecherin', 'hallensprecher'].includes(voice.voice_id) && voice.languages?.includes('de-DE'));
         }
-        if (starting) this.metadata_verified = false;
+        if (['starting', 'error', 'stopping'].includes(state?.status)) this.metadata_verified = false;
         else if (health.status === 'fulfilled' && state?.model_revision) this.metadata_verified = true;
         if (state?.model_revision) {
             const next_context = context.SUPPORTED.includes(state.context_version) ? state.context_version : null;

@@ -161,7 +161,7 @@ describe('btp_conn', function() {
 				db: {
 					matches: {
 						count: (query, cb) => {
-							assert.deepStrictEqual(query, { tournament_key: 'default', $or: [{ btp_needsync: true }, { btp_call_pending: true }] });
+							assert.deepStrictEqual(query, { tournament_key: 'default', $or: [{ btp_needsync: true }, { btp_call_pending: true }, { btp_correction_approval: {$exists:true} }] });
 							cb(null, 0);
 						},
 					},

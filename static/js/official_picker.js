@@ -98,7 +98,7 @@ var btsOfficialPicker = (() => {
   }
   function close() {
    stopTick();
-   popup.hidden = true;input.value = select.value;
+   popup.hidden = true;input.value = select.value ? (select.selectedOptions[0]?.textContent || '') : '';
    input.placeholder = items.find(row => !row.value)?.text || '';
    setAttribute(input, 'aria-expanded', false);setAttribute(toggle, 'aria-expanded', false);activate(null);
   }
@@ -168,12 +168,13 @@ var btsOfficialPicker = (() => {
     if (!row.value) nodes.push(empty);
     nodes.push(row.node);
    }
+   if (!nodes.includes(empty)) nodes.push(empty);
    for (const [value, row] of rows) if (!seen.has(value)) {row.node.remove();rows.delete(value);}
    for (const [name, node] of headers) if (!wanted.has(name)) {node.remove();headers.delete(name);}
    nodes.forEach((node, index) => {if (popup.children[index] !== node) popup.insertBefore(node, popup.children[index] || null);});
    input.placeholder = popup.hidden ? next.find(row => !row.value)?.text || '' : searchPlaceholder;
    input.disabled = select.disabled;toggle.disabled = select.disabled;
-   if (popup.hidden) input.value = select.value;
+   if (popup.hidden) input.value = select.value ? (select.selectedOptions[0]?.textContent || '') : '';
    refreshDetails();
    if (select.disabled) close();else {render();if (popup.hidden) activate(null);else position();}
   }

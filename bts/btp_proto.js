@@ -463,7 +463,7 @@ function update_payments_request(payments, key_unicode, password) {
 	for (const payment of payments) {
 		const player_id = Number(payment.player_id ?? payment.PlayerID);
 		const amount = Number(payment.amount ?? payment.Amount);
-		if (!Number.isFinite(player_id) || player_id <= 0 || !Number.isFinite(amount) || amount <= 0) {
+		if (!Number.isFinite(player_id) || player_id <= 0 || !Number.isFinite(amount) || amount === 0 || (amount < 0 && payment.is_cancellation !== true)) {
 			continue;
 		}
 		const p = {

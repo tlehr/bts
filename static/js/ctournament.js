@@ -1,4 +1,5 @@
-/* global btsLibraries, btsCertificateManual */
+/* global btsCashRegister, btsAccountingStock, btsRegistrationStatusIdentity */
+/* global btsLibraries, btsCertificateManual, btsOfficialPicker */
 /* global btsSpeechReadiness, cleitstand, btsAdminUpdates, btsScoresheetRemarks, btsAudioDevices, btsDurationInput, btsScoringSettings, btsDisplaySettings, btsDevicesWorkspace, btsLogoPicker, btsAdvertisementSettings, btsTickerSettings, btsMaintenanceSettings, btsRandomResultsSettings, btsLocationSettings, btsSpeechWorkspace, btsSpeechInfrastructure */
 'use strict';
 /* global btsSpeechService, btsSpeechHealth, btsServiceStatus, cancelAnnouncementPlayback, createSpeechQueue, createFreeAnnouncementForm, btsDialogActions, subscribeEmergencyAudio, btsCertificates, btsCertificateSelection, btsSettingsWorkspace, btsCallStatusUpdates */
@@ -9388,14 +9389,16 @@ function update_officials() {
 		return String(entry?.stage_entry_id || entry?.entry_id || 'entry') + ':' + String(player_id);
 	}
 
-	function registration_status_matches_player(status, player) {
-		if (player?.btp_id != null && status?.player_id != null && status.player_id !== '') {
-			if (String(status.player_id) === String(player.btp_id)) {
-				return true;
+	let registration_status_events_source, registration_status_members = new Map();
+	function current_registration_status_member(key) {
+		const source=curt?.events?.events;
+		if(source!==registration_status_events_source) {
+			registration_status_events_source=source;registration_status_members=new Map();
+			for(const event of source || []) for(const stage of event.stages || []) for(const entry of stage.entries || []) {
+				(entry.team?.players || []).forEach((player,index)=>registration_status_members.set(registration_player_status_key(entry,player,index),{event,entry,player}));
 			}
 		}
-		const player_name = registration_filter_text(person_display_name(player));
-		return !!player_name && registration_filter_text(status?.player_name || '') === player_name;
+		return registration_status_members.get(key);
 	}
 
 	function registration_other_present_events(event, entry, player, player_index) {
@@ -9406,7 +9409,8 @@ function update_officials() {
 			if (!status || status.status !== 'present' || key === current_key) {
 				return;
 			}
-			if (!registration_status_matches_player(status, player)) {
+			const member=current_registration_status_member(key);
+			if (!member || !btsRegistrationStatusIdentity(status,curt,member.entry,member.player,member.event.name) || !btsRegistrationStatusIdentity(status,curt,member.entry,player,member.event.name)) {
 				return;
 			}
 			const event_name = String(status.event_name || '');
@@ -9449,13 +9453,15 @@ function update_officials() {
 	function get_registration_player_status(entry, player, player_index) {
 		const key = registration_player_status_key(entry, player, player_index);
 		const saved = curt?.registration_player_statuses?.[key];
-		const status = saved && saved.status;
+		const member=current_registration_status_member(key);
+		const status = member && btsRegistrationStatusIdentity(saved,curt,entry,player,member.event.name) ? saved.status : '';
 		return ['present', 'absent'].includes(status) ? status : '';
 	}
 
 	function registration_player_status_payload(event, stage, entry, player, player_index, status) {
 		const player_id = player?.btp_id != null ? player.btp_id : player_index;
 		return {
+			tournament_guid: curt?.tguid || null,
 			stage_entry_id: entry?.stage_entry_id || null,
 			entry_id: entry?.entry_id || null,
 			entry_name: registration_entry_name(entry),
@@ -9693,8 +9699,11 @@ function update_officials() {
 		return 'local_' + registration_key_part(person_display_name(player) || fallback || 'player');
 	}
 
-	function registration_accounting_entries() {
-		return Array.isArray(curt?.accounting_entries) ? curt.accounting_entries : [];
+	function registration_accounting_entries(include_cancelled = false) {
+		const entries = Array.isArray(curt?.accounting_entries) ? curt.accounting_entries : [];
+		if (include_cancelled) return entries;
+		const cancelled = new Set(entries.filter(entry => entry.kind === 'payment' && entry.is_cancellation).map(entry => entry.voids_entry_id));
+		return entries.filter(entry => entry.kind !== 'payment' || (!entry.is_cancellation && !cancelled.has(entry.id)));
 	}
 
 	function registration_accounting_items() {
@@ -9706,7 +9715,50 @@ function update_officials() {
 	}
 
 	function registration_btp_payments() {
-		return Array.isArray(curt?.btp_payments?.payments) ? curt.btp_payments.payments : [];
+		const entries = registration_accounting_entries(true);
+		const cancelled = new Set(entries.filter(entry => entry.kind === 'payment' && entry.is_cancellation).map(entry => entry.voids_entry_id));
+		const suppressed = entries.filter(entry => entry.kind === 'payment' && (entry.is_cancellation || cancelled.has(entry.id)));
+		const ignored = new Set(suppressed.flatMap(entry => [...(entry.btp_payment_transfers || []),...(entry.original_btp_payment_transfers || [])].map(transfer => transfer.guid)).filter(Boolean));
+		const ignored_ids = new Set(entries.filter(entry => entry.is_cancellation && entry.btp_source_payment).map(entry => String(entry.btp_source_payment.id)));
+		const payments = curt?.btp_payments?.payments || [];
+		// Some BTP versions omit GUIDs on readback. Match only unique original
+		// records, including date, amount, payment method and player, never totals.
+		const allTransfers = new Map();
+		entries.filter(entry=>entry.kind==='payment').forEach(entry=>{
+			[...(entry.btp_payment_transfers || []),...(entry.original_btp_payment_transfers || [])].forEach(transfer=>{
+				if (transfer.guid) allTransfers.set(transfer.guid,transfer);
+			});
+		});
+		const dateCache = new Map();
+		const dateKeys = (value, omitSeconds) => {
+			const text=String(value || '');
+			const cacheKey=text+'|'+omitSeconds;
+			if(dateCache.has(cacheKey)) return dateCache.get(cacheKey);
+			// Older BTS imports omitted seconds from the BTP date object.
+			const legacy=text.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})\.(\d{3})$/);
+			if(legacy) return [legacy[1]+' '+legacy[2]+'.'+legacy[3]];
+			const date=new Date(value);
+			if(!Number.isFinite(date.getTime())) return [];
+			const zones=['UTC','Europe/Berlin'];
+			const keys=zones.map(timeZone=>{
+				const parts=Object.fromEntries(new Intl.DateTimeFormat('sv-SE',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(date).map(p=>[p.type,p.value]));
+				return parts.year+'-'+parts.month+'-'+parts.day+' '+parts.hour+':'+parts.minute+(omitSeconds?'':':'+parts.second)+'.'+String(date.getUTCMilliseconds()).padStart(3,'0');
+			});
+			dateCache.set(cacheKey,keys);return keys;
+		};
+		const matches=(payment,transfer)=>String(payment.player_id)===String(transfer.player_id) &&
+			registration_money_number(payment.amount)===registration_money_number(transfer.amount) &&
+			Number(payment.payment_type)===Number(transfer.payment_type) &&
+			dateKeys(payment.payment_date).some(date=>dateKeys(transfer.payment_date,/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}\.\d{3}$/.test(String(payment.payment_date))).includes(date));
+		const fallbackIgnored=new Set();
+		for(const [guid,transfer] of allTransfers) {
+			if(!ignored.has(guid)) continue;
+			const candidates=payments.filter(payment=>!(payment.guid || payment.GUID) && matches(payment,transfer));
+			if(candidates.length!==1) continue;
+			const candidate=candidates[0];
+			if([...allTransfers.values()].filter(other=>matches(candidate,other)).length===1) fallbackIgnored.add(candidate);
+		}
+		return payments.filter(payment => !ignored.has(payment.guid || payment.GUID) && !ignored_ids.has(String(payment.id)) && !fallbackIgnored.has(payment));
 	}
 
 	function registration_money_number(value) {
@@ -10247,6 +10299,17 @@ function update_officials() {
 				});
 			});
 		});
+		// A club payment can be distributed entirely to player accounts (or
+		// already imported by BTP). Keep its buyer available for payment history
+		// even when no amount remains directly on the club account.
+		registration_accounting_entries(true)
+			.filter(entry => entry.kind === 'payment' && !entry.is_cancellation && accounting_entry_buyer_type(entry) === 'club')
+			.forEach(entry => ensure_account('club', accounting_entry_buyer_id(entry), {
+				display_name: entry.buyer_name || entry.club || entry.player_name || '',
+				buyer_name: entry.buyer_name || entry.club || entry.player_name || '',
+				club: entry.club || entry.buyer_name || entry.player_name || '',
+				state: entry.state || '',
+			}));
 		clubs.forEach((club, id) => ensure_account('club', id, club));
 		states.forEach((state, id) => ensure_account('state', id, state));
 		ensure_account('none', 'none', {
@@ -10886,7 +10949,7 @@ function update_officials() {
 	function accounting_document_used_position_ids(document_type) {
 		const used = new Set();
 		registration_accounting_documents()
-			.filter((document) => document && document.document_type === document_type)
+			.filter((document) => document && document.document_type === document_type && document.status !== 'cancelled')
 			.forEach((document) => {
 				(document.lines || []).forEach((line) => {
 					(Array.isArray(line.position_ids) ? line.position_ids : [line.position_id || line.entry_id])
@@ -11129,9 +11192,12 @@ function update_officials() {
 	}
 
 	function accounting_document_with_payment_status(document) {
-		if (!document || document.document_type !== 'invoice') {
-			return document;
+		if (document?.status === 'cancelled') return {...document, open_total:0, note:'BELEG STORNIERT: ' + (document.cancellation_document_number || '') + ' · ' + (document.cancellation_reason || '') + '\n' + (document.note || '')};
+		if (document?.document_type === 'receipt') {
+			const cancellation = registration_accounting_entries(true).find(entry => entry.kind === 'payment' && entry.is_cancellation && entry.voids_entry_id === document.payment_entry_id);
+			if (cancellation && document.status !== 'cancelled') return {...document,status:'cancelled',note:'ZAHLUNG STORNIERT: ' + cancellation.note + '\n' + (document.note || '')};
 		}
+		if (!document || document.document_type !== 'invoice') return document;
 		const total = registration_money_number(document.total || 0);
 		const paid_total = accounting_invoice_paid_total(document);
 		const open_total = Math.max(0, registration_money_number(total - paid_total));
@@ -11181,7 +11247,7 @@ function update_officials() {
 
 	function accounting_account_open_invoices(account) {
 		return accounting_documents_for_account(account)
-			.filter((document) => document && document.document_type === 'invoice')
+			.filter((document) => document && document.document_type === 'invoice' && document.status !== 'cancelled')
 			.map(accounting_document_with_payment_status)
 			.filter((document) => registration_money_number(document.open_total || 0) > 0);
 	}
@@ -11273,6 +11339,26 @@ function update_officials() {
 		const merged = [];
 		const by_key = new Map();
 		(lines || []).forEach((line) => {
+			// Older correction receipts accidentally used the internal fee ID as their title.
+			// Repair presentation only; keep their stored numbers, amounts and allocations.
+			const position_ids = line?.position_ids || [line?.position_id].filter(Boolean);
+			if (position_ids.length && position_ids.every(id => String(id).startsWith('fee:')) &&
+				position_ids.some(id => String(line.description || '').includes(id))) {
+				line = {...line, description:'Meldegeld', sale_unit:'Meldung'};
+			}
+			// A legacy receipt can reference the payment itself, including after cancellation.
+			// Only call it a fee when the complete payment unambiguously covers fees.
+			if (String(line?.description || '').trim() === 'Zahlung' && position_ids.length === 1) {
+				const payment = (curt?.accounting_entries || []).find(entry =>
+					entry.kind === 'payment' && 'local:' + entry.id === position_ids[0]);
+				const allocations = accounting_payment_allocations(payment);
+				if (payment && Math.abs(registration_money_number(payment.amount)) === Math.abs(registration_money_number(line.amount)) &&
+					allocations.length && registration_money_number(allocations.reduce((sum, allocation) => sum + allocation.amount, 0)) === Math.abs(registration_money_number(payment.amount)) &&
+					allocations.every(allocation => allocation.position_ids.length &&
+						allocation.position_ids.every(id => String(id).startsWith('fee:')))) {
+					line = {...line, description:'Meldegeld', sale_unit:'Meldung'};
+				}
+			}
 			const quantity = registration_money_number(line?.quantity || 1);
 			const amount = registration_money_number(line?.amount || 0);
 			const unit_price = registration_money_number(line?.unit_price || (quantity ? amount / quantity : amount));
@@ -11628,10 +11714,28 @@ function update_officials() {
 		}
 	}
 
+	function create_registration_payment_dialog(background, title) {
+		const dialog = uiu.el(background, 'div', {
+			'class': 'dialog registration_payment_box', role: 'dialog',
+			'aria-modal': 'true', 'aria-labelledby': 'registration-payment-title',
+		});
+		const heading = uiu.el(dialog, 'div', 'registration-payment-heading');
+		uiu.el(heading, 'h3', {id: 'registration-payment-title'}, title);
+		const close = uiu.el(heading, 'button', {type: 'button', 'aria-label': 'Dialog schließen'}, '×');
+		close.addEventListener('click', close_registration_payment_dialog);
+		dialog.addEventListener('keydown', event => {
+			if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); close_registration_payment_dialog();}
+		});
+		return uiu.el(dialog, 'div', 'registration-payment-body');
+	}
+
 	function close_registration_payment_dialog() {
 		const dialog = document.querySelector('.registration_payment_dialog');
 		if (!dialog) {
 			return;
+		}
+		for (const picker of payment_buyer_pickers) if (dialog.contains(picker.select)) {
+			picker.api.destroy(); payment_buyer_pickers.delete(picker);
 		}
 		uiu.remove(dialog);
 		cbts_utils.esc_stack_pop();
@@ -11725,9 +11829,199 @@ function update_officials() {
 		}, callback);
 	}
 
+	const payment_buyer_pickers = new Set();
+	function payment_buyer_select(parent, account) {
+		for (const picker of payment_buyer_pickers) if (!picker.select.isConnected) {
+			picker.api.destroy(); payment_buyer_pickers.delete(picker);
+		}
+		const choices = [...collect_registration_accounting_accounts().values()].filter(item => !item.accounting_group_only);
+		const key = item => accounting_account_key(item.account_type || 'player', item.account_id || item.player_id);
+		const known = new Set(choices.map(key));
+		for (const event of curt?.events?.events || []) for (const stage of sorted_registration_stages(event)) {
+			for (const entry of stage.entries || []) (entry?.team?.players || []).forEach((player, index) => {
+				const item = {account_type:'player', account_id:registration_accounting_player_id(player,index),
+					player_name:person_display_name(player), club:player.club || '', state:player.state || ''};
+				item.player_id = item.account_id;
+				if (item.account_id && !known.has(key(item))) {known.add(key(item));choices.push(item);}
+			});
+		}
+
+		if (!choices.some(item => key(item) === key(account))) choices.push(account);
+		if (!choices.some(item => item.account_type === 'none')) choices.push({account_type:'none', account_id:'none'});
+		const label = uiu.el(parent, 'label', 'registration_payment_buyer');
+		uiu.el(label, 'span', 'match_edit_field_label', 'Zahler');
+		const select = uiu.el(label, 'select', {name:'payment_buyer'});
+		for (const [type, title] of [['none',''], ['state','Landesverbände'], ['club','Vereine'], ['player','Spieler']]) {
+			const entries = choices.filter(item => (item.account_type || 'player') === type)
+				.sort((a,b) => accounting_account_label(a).localeCompare(accounting_account_label(b), 'de'));
+			if (!entries.length) continue;
+			if (title) uiu.el(select, 'option', {value:'', disabled:true}, title);
+			for (const item of entries) uiu.el(select, 'option', {value:String(choices.indexOf(item))},
+				type === 'none' ? 'Unbekannte Person' : accounting_account_label(item) +
+				(type === 'player' && item.club ? ' · ' + item.club : ''));
+		}
+		select.value = String(choices.findIndex(item => key(item) === key(account)));
+		const api = btsOfficialPicker.create(select, {
+			icon:cleitstand.icon, role:'people', getTournament:() => ({}),
+			emptyText:'Keine passenden Zahler gefunden', toggleLabel:'Zahler auswählen',
+			searchPlaceholder:'Landesverband, Verein oder Spieler suchen …',
+		});
+		payment_buyer_pickers.add({select,api});
+		return () => choices[Number(select.value)];
+	}
+
+	function accounting_payments_for_account(account) {
+		const keys = new Set(account.accounting_member_keys || [accounting_account_key(account.account_type || 'player', account.account_id || account.player_id)]);
+		const distributed_ids = new Set((account.summary_local_entries || account.local_entries || []).map(entry => entry.payment_distributed_from_id || entry.id));
+		return registration_accounting_entries(true).filter(entry => entry.kind === 'payment' && !entry.is_cancellation && (
+			keys.has(accounting_account_key(accounting_entry_buyer_type(entry), accounting_entry_buyer_id(entry))) ||
+			distributed_ids.has(entry.id) ||
+			(entry.btp_payment_transfers || []).some(transfer => keys.has(accounting_account_key('player', String(transfer.player_id))))));
+	}
+
+	function edit_payment_positions(dialog, entry) {
+		const tournament_key = curt.key;
+		const panel = uiu.el(dialog, 'section', 'registration_payment_adjust');
+		uiu.el(panel, 'h4', {}, 'Posten aus Zahlung entfernen');
+		uiu.el(panel, 'p', {}, 'Entfernte Posten werden wieder offen. Leistungen werden nicht storniert und es erfolgt keine Rückzahlung. Die bisherige Quittung wird durch einen Stornobeleg und eine korrigierte Quittung ersetzt.');
+		const status = uiu.el(panel, 'p', {}, 'Posten werden geladen …');
+		send({type:'registration_payment_adjust',tournament_key,entry_id:entry.id}, (err,preview) => {
+			if (curt.key !== tournament_key || !panel.isConnected) return;
+			if (err) { status.textContent = err.message || 'Posten konnten nicht geladen werden.'; return; }
+			status.textContent = 'Zahler: ' + (preview.buyer_name || '') + ' · Bisher ' + registration_money_label(preview.amount);
+			const form = uiu.el(panel, 'form');
+			const checks = preview.positions.map(position => {
+				const label = uiu.el(form, 'label', 'registration_payment_adjust_position');
+				const input = uiu.el(label, 'input', {type:'checkbox',value:position.id});
+				uiu.el(label, 'span', {}, position.label + ' · ' + registration_money_label(position.amount));
+				return {input,position};
+			});
+			const sum = uiu.el(form, 'p');
+			const reasonLabel = uiu.el(form, 'label');
+			uiu.el(reasonLabel, 'span', {}, 'Korrekturgrund');
+			const reason = uiu.el(reasonLabel, 'input', {type:'text',required:'required',maxlength:'500',name:'reason'});
+			const submit = uiu.el(form, 'button', {type:'submit'}, 'Ausgewählte Posten entfernen');
+			const update = () => {
+				const removed = checks.filter(item=>item.input.checked).reduce((amount,item)=>amount+item.position.amount,0);
+				sum.textContent = 'Entfernen: ' + registration_money_label(removed) + ' · Verbleibende Zahlung: ' + registration_money_label(preview.amount-removed);
+				submit.disabled = removed <= 0;
+			};
+			checks.forEach(item=>item.input.addEventListener('change',update));update();
+			form.addEventListener('submit', event => {
+				event.preventDefault();
+				if (submit.disabled || !reason.value.trim()) return;
+				submit.disabled = true;
+				send({type:'registration_payment_adjust',tournament_key,entry_id:entry.id,token:preview.token,position_ids:checks.filter(item=>item.input.checked).map(item=>item.position.id),reason:reason.value}, (error,result) => {
+					if (curt.key !== tournament_key) return;
+					if (error) { update(); status.textContent=error.message || 'Korrektur fehlgeschlagen.'; return; }
+					result.entries.forEach(remember_registration_accounting_entry);
+					result.documents.forEach(remember_registration_accounting_document);
+					ui_accounting();
+					uiu.empty(dialog);
+					uiu.el(dialog, 'h3', {}, 'Zahlung korrigiert');
+					uiu.el(dialog, 'p', {}, 'Die ausgewählten Posten sind wieder offen. Die ursprünglichen Belege bleiben in der Historie erhalten.');
+					result.documents.filter(document=>document.status!=='cancelled').forEach(document => {
+						const row=uiu.el(dialog,'p');
+						uiu.el(row,'span',{},accounting_document_type_label(document.document_type)+' '+document.document_number+' · '+registration_money_label(document.total)+' ');
+						const print=uiu.el(row,'button',{type:'button','class':'registration_corrected_receipt_print'},document.document_type==='receipt'?'Korrigierte Quittung drucken':'Stornobeleg drucken');
+						print.addEventListener('click',async()=>{print.disabled=true;try {await print_accounting_document_pdf(document);} catch(e){cerror.net(e);} finally {print.disabled=false;}});
+					});
+					uiu.el(dialog,'button',{type:'button'},'Schließen').addEventListener('click',close_registration_payment_dialog);
+				});
+			});
+		});
+	}
+
+	function render_payment_cancellations(dialog, event, account) {
+		const entries = registration_accounting_entries(true);
+		const payments = accounting_payments_for_account(account);
+		if ((account.account_type || 'player') === 'player') {
+			const local_guids = new Set(entries.filter(entry => !entry.is_cancellation).flatMap(entry => (entry.btp_payment_transfers || []).map(transfer=>transfer.guid)));
+			(curt?.btp_payments?.payments || []).filter(payment => String(payment.player_id) === String(account.account_id || account.player_id) &&
+				Number(payment.amount) > 0 && !local_guids.has(payment.guid)).forEach(payment=>payments.push({
+				id:'btp:' + (payment.guid || payment.id),amount:payment.amount,purchase_at:payment.payment_date,description:'BTP-Zahlung'}));
+		}
+		if (!payments.length) return;
+		const section = uiu.el(dialog, 'section', 'registration_payment_history');
+		uiu.el(section, 'h4', {}, 'Gebuchte Zahlungen');
+		payments.forEach(entry => {
+			const cancellation = entries.find(item => item.is_cancellation && item.voids_entry_id === entry.id);
+			const shared = entry.buyer_type && (accounting_entry_buyer_type(entry) !== account.account_type || accounting_entry_buyer_id(entry) !== String(account.account_id || account.player_id));
+			const shared_note = shared ? 'Gespeicherter Zahler: ' + (entry.buyer_name || entry.player_name || entry.buyer_id) + '. Der Storno umfasst den gesamten Betrag und alle zugeordneten Spieler, auch außerhalb dieser Auswahl. ' : '';
+			const row = uiu.el(section, 'p');
+			if (shared_note) uiu.el(row, 'span', 'registration_payment_scope', shared_note);
+			uiu.el(row, 'span', {}, (entry.description || 'Zahlung') + ' · ' + registration_money_label(entry.amount) + ' · ' + registration_datetime_display_value(entry.purchase_at || entry.created_at) + ' ');
+			const button = uiu.el(row, 'button', {type: 'button'}, cancellation ? 'Storniert' : shared ? 'Gesamte Sammelzahlung stornieren' : account.account_type === 'club' ? 'Gesamte Vereinszahlung stornieren' : 'Zahlung stornieren');
+			button.disabled = !!cancellation;
+			if (cancellation) {
+				uiu.el(row, 'span', {}, ' · ' + cancellation.note + (cancellation.btp_payment_transfers?.length && cancellation.btp_payment_sync_status !== 'synced' ? ' · BTP-Storno noch nicht bestätigt' : ''));
+				return;
+			}
+			if (entry.payment_allocations?.length) {
+				const adjust = uiu.el(row, 'button', {type:'button','class':'registration_payment_adjust_button'}, 'Einzelne Posten entfernen');
+				adjust.addEventListener('click', () => { adjust.disabled=true; edit_payment_positions(dialog,entry); });
+			}
+			if (entry.buyer_type) {
+				const edit = uiu.el(row, 'button', {type:'button', 'class':'registration_payment_buyer_edit'}, 'Zahler korrigieren');
+				edit.addEventListener('click', () => {
+					edit.disabled = true;
+					const form = uiu.el(row, 'span', 'registration_payment_buyer_correction');
+					const selected = payment_buyer_select(form, {account_type:entry.buyer_type,account_id:entry.buyer_id,display_name:entry.buyer_name,club:entry.club,state:entry.state});
+					uiu.el(form, 'span', {}, 'Betrag und Zahlungszuordnung bleiben bestehen. Bereits ausgestellte Belege werden nicht geändert.');
+					const save = uiu.el(form, 'button', {type:'button'}, 'Zahler speichern');
+					save.addEventListener('click', () => {
+						const reason = prompt('Grund für die Korrektur des Zahlers:');
+						if (!reason?.trim()) return;
+						save.disabled = true;
+						const tournament_key = curt.key;
+						send({type:'registration_payment_buyer',tournament_key,entry_id:entry.id,buyer:accounting_account_base_entry(event,selected()),expected:{buyer_type:entry.buyer_type,buyer_id:entry.buyer_id,buyer_name:entry.buyer_name},reason}, (err,response) => {
+							if (curt.key !== tournament_key) return;
+							if (err) { save.disabled = false; return cerror.net(err); }
+							remember_registration_accounting_entry(response.entry);
+							ui_accounting();
+							add_registration_payment(event,account);
+						});
+					});
+				});
+			}
+			button.addEventListener('click', () => {
+				const reason = prompt(shared_note + (account.account_type === 'club' && !shared ? 'Gesamte Zahlung für ' + accounting_account_label(account) + ' über ' : 'Zahlung über ') + registration_money_label(entry.amount) + ' stornieren? Bitte den Grund angeben. Alle dieser Zahlung zugeordneten Beträge werden wieder offen.');
+				if (!reason?.trim()) return;
+				button.disabled = true;
+				const tournament_key = curt.key;
+				send({type: 'registration_payment_cancel', tournament_key, entry_id: entry.id, reason, expected_amount:entry.amount}, (err,response) => {
+					if (curt.key !== tournament_key) return;
+					if (err) { button.disabled = false; return cerror.net(err); }
+					remember_registration_accounting_entry(response.entry);
+					ui_accounting();
+					close_registration_payment_dialog();
+				});
+			});
+		});
+	}
+
+	function finish_accounting_payment(payer, payment_entry, print_receipt, context = {}) {
+		// The payment is already persisted. Receipt/printing failures must never
+		// leave a submit button that books the same payment again.
+		close_registration_payment_dialog();
+		if (current_view === 'accounting') ui_accounting();
+		if (!print_receipt) return;
+		create_registration_receipt_document(payer, payment_entry, (error, response) => {
+			if (error) {
+				cerror.net({message: 'Zahlung ist gebucht, die Quittung konnte aber nicht erstellt werden. Bitte über „Beleg“ erneut versuchen. ' + (error.message || '')});
+				return;
+			}
+			print_accounting_document_pdf(response.document).catch(err => {
+				cerror.net({message: 'Zahlung und Quittung sind gespeichert. Drucken fehlgeschlagen; bitte über „Beleg“ erneut drucken. ' + err.message});
+			});
+		}, context);
+	}
+
 	function add_registration_payment(event, account) {
 		close_registration_payment_dialog();
 		cbts_utils.esc_stack_push(close_registration_payment_dialog);
+		const tournament_key = curt.key;
+		const request_id = Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('');
 		const open_invoices = accounting_account_open_invoices(account);
 		const open_position_groups = accounting_document_charge_summary_groups(account);
 		const dialog_bg = uiu.el(uiu.qs('body'), 'div', 'dialog_bg registration_payment_dialog');
@@ -11736,18 +12030,12 @@ function update_officials() {
 				close_registration_payment_dialog();
 			}
 		});
-		const dialog = uiu.el(dialog_bg, 'div', 'dialog registration_payment_box');
-		uiu.el(dialog, 'h3', {}, 'Zahlung annehmen');
+		const dialog = create_registration_payment_dialog(dialog_bg, 'Zahlung annehmen');
+		render_payment_cancellations(dialog, event, account);
 		uiu.el(dialog, 'p', 'registration_receipt_player', accounting_account_label(account));
-		if (open_invoices.length === 0 && open_position_groups.length === 0) {
-			uiu.el(dialog, 'p', 'registration_empty', 'Keine offenen Rechnungen oder nicht fakturierten Positionen vorhanden.');
-			const actions = uiu.el(dialog, 'div', 'registration_item_actions');
-			const close_btn = uiu.el(actions, 'button', { type: 'button' }, 'Schließen');
-			close_btn.addEventListener('click', close_registration_payment_dialog);
-			close_btn.focus();
-			return;
-		}
 		const form = uiu.el(dialog, 'form', 'registration_payment_form');
+		const selected_buyer = payment_buyer_select(form, account);
+		uiu.el(form, 'p', {}, 'Der Zahler wird unabhängig von den ausgewählten Posten gespeichert und auf die Quittung übernommen.');
 		uiu.el(form, 'span', 'registration_form_label', 'Zahlung zuordnen');
 		const target_tree = uiu.el(form, 'div', 'accounting_document_selection accounting_payment_target_tree');
 		const target_rows = uiu.el(target_tree, 'div', 'accounting_document_selection_rows');
@@ -11755,7 +12043,7 @@ function update_officials() {
 		uiu.el(amount_label, 'span', {}, 'Betrag');
 		const amount_input = uiu.el(amount_label, 'input', {
 			type: 'text',
-			name: 'amount',
+			name: 'total_amount',
 			value: '0',
 			inputmode: 'decimal',
 			required: 'required',
@@ -11853,11 +12141,15 @@ function update_officials() {
 			}
 			return allocations;
 		}
+		function current_payment_amount() {
+			return registration_money_number(selected_payment_allocations()
+				.reduce((sum, allocation) => sum + registration_money_number(allocation.amount), 0) + (free_income.checked ? registration_money_number(free_amount.value) : 0));
+		}
 		function update_amount() {
-			const amount = registration_money_number(selected_payment_allocations()
-				.reduce((sum, allocation) => sum + registration_money_number(allocation.amount), 0));
-			amount_input.value = String(amount || '').replace('.', ',');
-			submit_btn.disabled = amount <= 0;
+			const amount = current_payment_amount();
+			amount_input.value = registration_money_label(amount);
+			submit_btn.disabled = pending || amount <= 0;
+			print_btn.disabled = pending || amount <= 0;
 		}
 		function render_payment_node(parent_el, node, level, checked, on_change) {
 			const row = uiu.el(parent_el, 'div', 'accounting_document_selection_row accounting_document_selection_level_' + level);
@@ -11955,6 +12247,26 @@ function update_officials() {
 			});
 			update_parent_state(checkbox, group.nodes);
 		});
+		const free_row = uiu.el(target_rows, 'div', 'accounting_document_selection_group');
+		const free_label = uiu.el(free_row, 'label', 'accounting_document_selection_group_header');
+		const free_income = uiu.el(free_label, 'input', {type: 'checkbox', 'class': 'accounting_free_income_toggle', 'aria-controls': 'accounting-free-fields', 'aria-expanded': 'false'});
+		uiu.el(free_label, 'span', {}, 'Freie Einnahme');
+		const free_fields = uiu.el(free_row, 'div', {id: 'accounting-free-fields', 'class': 'accounting-free-fields', hidden: 'hidden'});
+		const description_label = uiu.el(free_fields, 'label');
+		uiu.el(description_label, 'span', {}, 'Beschreibung');
+		const description = uiu.el(description_label, 'input', {name: 'description', type: 'text', maxlength: '240', disabled: 'disabled', required: 'required'});
+		const free_amount_label = uiu.el(free_fields, 'label');
+		uiu.el(free_amount_label, 'span', {}, 'Betrag der freien Einnahme (EUR)');
+		const free_amount = uiu.el(free_amount_label, 'input', {name: 'amount', type: 'text', inputmode: 'decimal', disabled: 'disabled', required: 'required', placeholder: '0,00'});
+		free_income.addEventListener('change', () => {
+			free_fields.hidden = !free_income.checked;
+			description.disabled = free_amount.disabled = !free_income.checked;
+			free_income.setAttribute('aria-expanded', String(free_income.checked));
+			form.classList.toggle('accounting_free_income_form', free_income.checked);
+			update_amount();
+			if (free_income.checked) description.focus();
+		});
+		free_amount.addEventListener('input', update_amount);
 		const method_label = uiu.el(form, 'label');
 		uiu.el(method_label, 'span', {}, 'Zahlungsart');
 		const method_select = uiu.el(method_label, 'select', { name: 'payment_method' });
@@ -11972,16 +12284,25 @@ function update_officials() {
 			maxlength: '500',
 			placeholder: 'Notiz',
 		});
-		uiu.el(form, 'p', 'accounting_payment_receipt_hint', 'Die Quittung wird automatisch erstellt.');
+		uiu.el(form, 'p', 'accounting_payment_receipt_hint', 'Wähle, ob du die Zahlung nur buchen oder zusätzlich eine Quittung drucken möchtest.');
+		const status = uiu.el(form, 'p', {role: 'status', 'class': 'accounting_free_income_status'});
 		const actions = uiu.el(form, 'div', 'registration_item_actions');
-		const submit_btn = uiu.el(actions, 'button', { type: 'submit' }, 'Zahlung buchen');
+		const submit_btn = uiu.el(actions, 'button', { type: 'submit' }, 'Nur buchen');
+		const print_btn = uiu.el(actions, 'button', {type: 'submit', 'class': 'accounting_book_print'}, 'Buchen und Quittung drucken');
+		let pending = false;
 		const close_btn = uiu.el(actions, 'button', { type: 'button' }, 'Schließen');
 		close_btn.addEventListener('click', close_registration_payment_dialog);
 		form.addEventListener('submit', (e) => {
 			e.preventDefault();
+			if (pending || curt.key !== tournament_key) return;
+			if (free_income.checked && (!description.value.trim() || !/^\d+(?:[.,]\d{1,2})?$/.test(free_amount.value.trim()) || Number(free_amount.value.replace(',', '.')) <= 0)) {
+				uiu.text(status, 'Bitte eine Beschreibung und einen Betrag größer als null mit höchstens zwei Nachkommastellen eingeben.');
+				return;
+			}
+			const print_receipt = e.submitter === print_btn;
 			const allocations = selected_payment_allocations();
-			const amount = registration_money_number(amount_input.value || 0);
-			if (amount <= 0 || allocations.length === 0) {
+			const amount = current_payment_amount();
+			if (amount <= 0 || (!free_income.checked && allocations.length === 0)) {
 				amount_input.focus();
 				return;
 			}
@@ -11998,10 +12319,13 @@ function update_officials() {
 			});
 			const btp_payment_transfers = accounting_payment_btp_transfers_for_allocations(allocations);
 			const purchase_at = registration_datetime_storage_value();
-			add_registration_accounting_entry({
-				...accounting_account_base_entry(event, account),
+			const payer = selected_buyer();
+			pending = true;
+			submit_btn.disabled = print_btn.disabled = true;
+			const payment_data = {
+				...accounting_account_base_entry(event, payer),
 				kind: 'payment',
-				type: account?.account_type === 'player' ? 'entry_fee' : 'other',
+				type: payer?.account_type === 'player' ? 'entry_fee' : 'other',
 				description: invoice_allocations.length === 1 && allocations.length === 1
 					? 'Zahlung zu Rechnung ' + invoice_allocations[0].invoice_number
 					: 'Zahlung',
@@ -12017,22 +12341,35 @@ function update_officials() {
 				btp_payment_transfers,
 				note: note_input.value || '',
 				purchase_at,
-			}, function(err, response) {
+			};
+			function completed(err, response) {
 				if (err) {
+					pending = false;
+					update_amount();
 					return;
 				}
-				const payment_entry = response?.entry;
-				if (payment_entry) {
-					create_registration_receipt_document(account, payment_entry, function() {
-						close_registration_payment_dialog();
-					}, {
-						payment_allocations: allocations,
-						open_summaries: selected_open,
-					});
-				} else {
-					close_registration_payment_dialog();
-				}
-			}, { refresh: false });
+				finish_accounting_payment(payer, response.entry, print_receipt, {
+					payment_allocations: allocations,
+					open_summaries: selected_open,
+				});
+			}
+			if (free_income.checked) {
+				send_with_live_status({type: 'registration_accounting_income', tournament_key, request_id,
+					entry: {...accounting_account_base_entry(event, payer), description: description.value.trim(), amount: free_amount.value.trim(), payment_method: method_select.value, note: note_input.value},
+					payment: payment_data,
+				}, (error, response) => {
+					if (error) {uiu.text(status, error.message || 'Buchung fehlgeschlagen.'); completed(error); return;}
+					if (curt.key !== tournament_key) return;
+					response.entries.forEach(remember_registration_accounting_entry);
+					const charge = response.entries.find(entry => entry.kind === 'charge');
+					const payment = response.entries.find(entry => entry.kind === 'payment');
+					selected_open.push({label: charge.description, quantity: 1, amount: charge.amount, position_ids: ['local:' + charge.id]});
+					allocations.splice(0, allocations.length, ...payment.payment_allocations);
+					completed(null, {entry: payment});
+				});
+			} else {
+				add_registration_accounting_entry(payment_data, completed, {refresh: false});
+			}
 		});
 		update_amount();
 		submit_btn.focus();
@@ -12109,7 +12446,7 @@ function update_officials() {
 	}
 
 	function accounting_document_type_label(type) {
-		return type === 'invoice' ? 'Rechnung' : 'Quittung';
+		return {invoice:'Rechnung',receipt:'Quittung',invoice_cancellation:'Stornorechnung',receipt_cancellation:'Quittungsstorno'}[type] || 'Beleg';
 	}
 
 	function accounting_document_filename(document) {
@@ -12386,7 +12723,7 @@ function update_officials() {
 			draw(text, rect.x, line_y, { size, bold: is_bold });
 		};
 		const draw_document_header = (compact) => {
-			draw_positioned_text(document_title_rect, accounting_document_type_label(document.document_type), compact ? 11 : 19, true);
+			draw_positioned_text(document_title_rect, (document.status === 'cancelled' ? 'STORNIERT - ' : '') + accounting_document_type_label(document.document_type), compact ? 11 : 19, true);
 			draw_positioned_text(document_number_rect, document.document_number || '', compact ? 9 : 10, true);
 			draw_positioned_text(document_date_rect, registration_date_display_value(document.issued_at || document.created_at), 9, false);
 		};
@@ -12543,7 +12880,7 @@ function update_officials() {
 		draw('Summe', sum_left, y - 10, { size: 11, bold: true });
 		draw_right(registration_money_label(document.total || 0), right, y - 10, { size: 11, bold: true });
 		y -= 26;
-		if (document.document_type === 'invoice') {
+		if (document.document_type === 'invoice' && document.status !== 'cancelled') {
 			draw('Bereits gezahlt', sum_left, y, { size: 10 });
 			draw_right(registration_money_label(document.paid_total || 0), right, y, { size: 10 });
 			y -= 18;
@@ -12785,7 +13122,7 @@ function update_officials() {
 		document = accounting_document_with_payment_status(document);
 		const preview = uiu.el(parent, 'section', 'accounting_document_preview');
 		const heading = uiu.el(preview, 'div', 'accounting_document_heading');
-		uiu.el(heading, 'h4', {}, accounting_document_type_label(document.document_type) + ' ' + (document.document_number || ''));
+		uiu.el(heading, 'h4', {}, (document.status === 'cancelled' ? 'STORNIERT · ' : '') + accounting_document_type_label(document.document_type) + ' ' + (document.document_number || ''));
 		uiu.el(heading, 'span', {}, registration_date_display_value(document.issued_at || document.created_at));
 		uiu.el(preview, 'p', 'registration_receipt_player', document.buyer_name || document.player_name || '');
 		const event_period = accounting_event_period_label();
@@ -12796,7 +13133,7 @@ function update_officials() {
 		}
 		const meta = uiu.el(preview, 'dl', 'accounting_document_meta');
 		uiu.el(meta, 'dt', {}, 'Status');
-		uiu.el(meta, 'dd', {}, document.status === 'paid' ? 'bezahlt' : 'offen');
+		uiu.el(meta, 'dd', {}, document.status === 'cancelled' ? 'storniert' : document.voids_document_id ? 'Stornobeleg' : document.status === 'paid' ? 'bezahlt' : 'offen');
 		if (document.due_at) {
 			uiu.el(meta, 'dt', {}, 'Fällig');
 			uiu.el(meta, 'dd', {}, registration_datetime_display_value(document.due_at));
@@ -12807,7 +13144,7 @@ function update_officials() {
 			render_accounting_document_preview_position(lines, document, line);
 		});
 		render_accounting_document_preview_total(lines, 'Summe', document.total || 0, 'registration_receipt_total');
-		if (document.document_type === 'invoice') {
+		if (document.document_type === 'invoice' && document.status !== 'cancelled') {
 			render_accounting_document_preview_total(lines, 'Bereits gezahlt', document.paid_total || 0, 'registration_receipt_paid');
 			render_accounting_document_preview_total(lines, 'Offen', document.open_total || 0, 'registration_receipt_open');
 			render_accounting_document_preview_payment(lines, document);
@@ -13572,6 +13909,8 @@ function update_officials() {
 		const pdf_btn = uiu.el(toolbar_actions, 'button', { type: 'button' }, 'PDF öffnen');
 		const download_btn = uiu.el(toolbar_actions, 'button', { type: 'button' }, 'PDF herunterladen');
 		const print_btn = uiu.el(toolbar_actions, 'button', { type: 'button' }, 'Drucken');
+		const cancel_btn = uiu.el(toolbar_actions, 'button', {type:'button', 'class':'accounting_document_cancel'}, 'Beleg stornieren');
+		let cancelling = false;
 		const close_btn = uiu.el(toolbar_actions, 'button', { type: 'button' }, 'Schließen');
 		const preview = uiu.el(current_card, 'div', 'accounting_document_preview_host');
 		const document_rows = new Map();
@@ -13588,6 +13927,7 @@ function update_officials() {
 			print_btn.disabled = disabled;
 		}
 		function update_selected_document() {
+			cancel_btn.disabled = cancelling || !active_document || !['invoice','receipt'].includes(active_document.document_type) || !!active_document.cancellation_document_id;
 			const active_key = document_key(active_document);
 			document_rows.forEach((row, key) => {
 				const selected = key === active_key;
@@ -13618,9 +13958,9 @@ function update_officials() {
 			}
 			const row = uiu.el(list, 'button', { type: 'button', 'class': 'accounting_document_row' });
 			const title = uiu.el(row, 'span', 'accounting_document_row_title');
-			uiu.el(title, 'strong', {}, accounting_document_type_label(document.document_type) + ' ' + (document.document_number || ''));
+			uiu.el(title, 'strong', {}, (document.status === 'cancelled' ? 'STORNIERT · ' : '') + accounting_document_type_label(document.document_type) + ' ' + (document.document_number || ''));
 			uiu.el(title, 'span', {}, registration_datetime_display_value(document.issued_at || document.created_at));
-			uiu.el(row, 'span', 'accounting_document_row_state', document.status === 'paid' ? 'bezahlt' : 'offen');
+			uiu.el(row, 'span', 'accounting_document_row_state', document.status === 'cancelled' ? 'storniert' : document.voids_document_id ? 'Stornobeleg' : document.status === 'paid' ? 'bezahlt' : 'offen');
 			uiu.el(row, 'strong', 'accounting_document_row_amount', registration_money_label(document.total || 0));
 			uiu.el(row, 'span', 'accounting_document_row_current', 'Aktuell ausgewählt');
 			const key = document_key(document);
@@ -13653,6 +13993,24 @@ function update_officials() {
 		pdf_btn.addEventListener('click', () => run_document_action(pdf_btn, open_accounting_document_pdf));
 		download_btn.addEventListener('click', () => run_document_action(download_btn, download_accounting_document_pdf));
 		print_btn.addEventListener('click', () => run_document_action(print_btn, print_accounting_document_pdf));
+		cancel_btn.addEventListener('click', () => {
+			if (cancel_btn.disabled) return;
+			const reason = prompt(accounting_document_type_label(active_document.document_type) + ' ' + active_document.document_number +
+				' stornieren? Der ursprüngliche Beleg bleibt erhalten. Leistungen und Zahlungen bleiben unverändert; es erfolgt keine Rückzahlung. Bitte Stornogrund angeben:');
+			if (!reason?.trim()) return;
+			cancelling = true;
+			update_selected_document();
+			const tournament_key = curt.key;
+			send({type:'registration_accounting_document_cancel', tournament_key, document_id:active_document.id, reason}, (err,response) => {
+				if (curt.key !== tournament_key) return;
+				cancelling = false;
+				if (err) { update_selected_document(); return cerror.net(err); }
+				remember_registration_accounting_document(response.original);
+				remember_registration_accounting_document(response.document);
+				ui_accounting();
+				show_registration_receipt(player, account);
+			});
+		});
 		close_btn.addEventListener('click', close_registration_receipt_dialog);
 		if (active_document) {
 			render_active_document(active_document);
@@ -14036,7 +14394,7 @@ function update_officials() {
 				if (invoice.document_number) {
 					by_invoice_key.set('number:' + invoice.document_number, payload);
 				}
-				accounting_document_position_ids(invoice).forEach((position_id) => {
+				(invoice.status === 'cancelled' ? [] : accounting_document_position_ids(invoice)).forEach((position_id) => {
 					if (!by_position_id.has(position_id)) {
 						by_position_id.set(position_id, payload);
 					}
@@ -14741,7 +15099,7 @@ function update_officials() {
 		close_btn.focus();
 	}
 
-	function render_accounting_item_admin(container) {
+	function render_accounting_item_admin(container, accounts = []) {
 		let edit_item_id = null;
 		const section = uiu.el(container, 'section', 'accounting_items');
 		const header = uiu.el(section, 'div', 'accounting_items_header');
@@ -14774,6 +15132,10 @@ function update_officials() {
 			placeholder: 'Verkaufseinheit',
 			value: 'Stk.',
 		});
+		const stock_label = uiu.el(form, 'label', 'accounting_item_stock');
+		uiu.el(stock_label, 'span', {}, 'Anfangsbestand (Verkaufseinheiten)');
+		const initial_stock = uiu.el(stock_label, 'input', {type:'number', name:'initial_stock', min:0, step:'any', placeholder:'Nicht erfasst'});
+		uiu.el(stock_label, 'small', {}, 'Leer = nicht erfasst; 0 = kein Bestand zu Beginn.');
 		const note = uiu.el(form, 'input', {
 			type: 'text',
 			name: 'note',
@@ -14802,6 +15164,7 @@ function update_officials() {
 			overview_category.value = accounting_item_overview_category(item);
 			unit_price.value = String(item.unit_price ?? '').replace('.', ',');
 			sale_unit.value = accounting_item_sale_unit(item);
+			initial_stock.value = item.initial_stock ?? '';
 			note.value = item.note || '';
 			add_btn.textContent = 'Speichern';
 			cancel_edit_btn.hidden = false;
@@ -14816,6 +15179,7 @@ function update_officials() {
 				overview_category: overview_category.value,
 				unit_price: unit_price.value,
 				sale_unit: sale_unit.value,
+				initial_stock: initial_stock.value,
 				note: note.value,
 			};
 			const save = edit_item_id
@@ -14835,6 +15199,8 @@ function update_officials() {
 				numeric: true,
 				sensitivity: 'base',
 			}));
+		const stocks = btsAccountingStock(items, registration_accounting_entries(true), accounts.flatMap(account => account.mandatory_items || []));
+		uiu.el(section, 'p', 'accounting-stock-hint', 'Rechnerischer Bestand = Anfangsbestand minus gebuchte Mengen einschließlich Pflichtartikeln. Zahlungen verändern die Menge nicht.');
 		if (items.length === 0) {
 			uiu.el(list, 'div', 'accounting_item_empty', 'Noch keine Artikel angelegt.');
 		}
@@ -14845,6 +15211,10 @@ function update_officials() {
 			uiu.el(row, 'span', {}, accounting_item_overview_label(item));
 			uiu.el(row, 'span', {}, registration_money_label(item.unit_price || 0));
 			uiu.el(row, 'span', {}, 'je ' + accounting_item_sale_unit(item));
+			uiu.el(row, 'span', 'accounting_item_initial_stock', 'Anfangsbestand: ' + (item.initial_stock == null ? 'Nicht erfasst' : Number(item.initial_stock).toLocaleString('de-DE') + ' ' + accounting_item_sale_unit(item)));
+			const stock = stocks.get(String(item.id));
+			uiu.el(row, 'span', 'accounting_item_booked', 'Gebucht: ' + stock.booked.toLocaleString('de-DE') + ' ' + accounting_item_sale_unit(item));
+			uiu.el(row, 'strong', 'accounting_item_current_stock', 'Aktueller Bestand (rechnerisch): ' + (stock.current === null ? 'Anfangsbestand fehlt' : stock.current.toLocaleString('de-DE') + ' ' + accounting_item_sale_unit(item)));
 			uiu.el(row, 'span', 'accounting_item_note', item.note || '');
 			const action_wrap = uiu.el(row, 'div', 'accounting_item_actions');
 			const edit_btn = uiu.el(action_wrap, 'button', {
@@ -15467,6 +15837,7 @@ function update_officials() {
 			child_paid_total: 0,
 			child_open_total: 0,
 			accounting_rollup: children.length > 0,
+			accounting_member_keys: [accounting_account_key(account.account_type, account.account_id), ...children.flatMap(child => child.accounting_member_keys || [accounting_account_key(child.account_type, child.account_id)])],
 		};
 		[
 			'fee_total',
@@ -15698,6 +16069,7 @@ function update_officials() {
 			uiu.el(name_cell, 'span', 'accounting_tree_detail', parts.join(' | '));
 		}
 		const action_cell = uiu.el(tr, 'td', 'accounting_col_actions');
+
 		if (account.accounting_group_only) {
 			uiu.el(action_cell, 'span', 'accounting_tree_group_hint', '-');
 		} else {
@@ -15706,6 +16078,7 @@ function update_officials() {
 				'class': 'registration_accounting_button',
 			}, 'Zahlung');
 			pay_btn.addEventListener('click', () => add_registration_payment(null, account));
+
 			const item_btn = uiu.el(action_cell, 'button', {
 				type: 'button',
 				'class': 'registration_accounting_button',
@@ -15724,25 +16097,275 @@ function update_officials() {
 		uiu.el(tr, 'td', 'accounting_col_money', registration_money_label(account.overview_item_total));
 	}
 
+	function render_accounting_deposits(parent, onTotal) {
+		const key=curt.key, endpoint='/h/'+encodeURIComponent(key)+'/accounting/deposits';
+		const today=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
+		const card=uiu.el(parent,'section','accounting-card accounting-deposits');
+		const heading=uiu.el(card,'div','accounting-card-heading');
+		uiu.el(heading,'h2',{},'Private Kasseneinlagen');
+		uiu.el(heading,'p',{},'Privates Geld, das in die Kasse eingelegt wird, z. B. Wechselgeld. Einlagen sind keine Turniereinnahmen.');
+		const body=uiu.el(card,'div','accounting-card-body');
+		const status=uiu.el(body,'p',{role:'status','aria-live':'polite'});
+		const summary=uiu.el(body,'p','accounting-deposit-total');
+		const actions=uiu.el(body,'div','accounting_header_actions');
+		const refresh=uiu.el(actions,'button',{type:'button'},'Aktualisieren');
+		const exportButton=uiu.el(actions,'button',{type:'button'},'Einlagen als CSV');
+		const list=uiu.el(body,'div','accounting-deposit-list');
+		let entries=[];
+		async function request(url,data) {
+			const response=await fetch(url,data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:undefined);
+			const result=await response.json().catch(()=>({message:'Ungültige Serverantwort (HTTP '+response.status+').'}));
+			if(!response.ok) throw new Error(result.message || 'HTTP '+response.status);
+			entries=result.deposits;
+			if(curt.key===key) curt.accounting_cash_deposits=entries;
+			if(!parent.isConnected) return;
+			const total=entries.filter(e=>!e.cancelled_at).reduce((sum,e)=>sum+e.amount_cents,0)/100;
+			const outstanding=entries.filter(e=>!e.cancelled_at&&!e.returned_date).reduce((sum,e)=>sum+e.amount_cents,0)/100;
+			onTotal(total,outstanding,entries);summary.textContent='Private Einlagen gesamt: '+registration_money_label(total)+' · Noch zurückzuzahlen: '+registration_money_label(outstanding);
+			exportButton.disabled=!entries.length;list.replaceChildren();
+			if(!entries.length) uiu.el(list,'p',{},'Noch keine privaten Einlagen erfasst.');
+			for(const entry of [...entries].reverse()) {
+				const row=uiu.el(list,'article','accounting-expense-row');
+				uiu.el(row,'h3',{},entry.person+' · '+registration_money_label(entry.amount_cents/100));
+				uiu.el(row,'p',{},entry.date.split('-').reverse().join('.')+(entry.note?' · '+entry.note:''));
+				if(entry.cancelled_at) {uiu.el(row,'p',{},'Storniert: '+entry.cancel_reason);continue;}
+				uiu.el(row,'p',{},entry.returned_date?'Zurückgezahlt am '+entry.returned_date.split('-').reverse().join('.'):'Rückzahlung offen');
+				if(!entry.returned_date) {
+					const controls=uiu.el(row,'div','accounting-expense-actions');
+					const dateLabel=uiu.el(controls,'label');uiu.el(dateLabel,'span',{},'Rückzahlungsdatum');
+					const returnDate=uiu.el(dateLabel,'input',{type:'date',required:true,value:today()});
+					const repay=uiu.el(controls,'button',{type:'button'},'Als zurückgezahlt buchen');
+					repay.addEventListener('click',async()=>{
+						if(!returnDate.reportValidity()) return;repay.disabled=true;
+						try {await request(endpoint+'/'+entry.id+'/return',{date:returnDate.value});status.textContent='Rückzahlung dokumentiert.';}
+						catch(error) {status.textContent=error.message;repay.disabled=false;}
+					});
+				}
+				const cancel=uiu.el(row,'button',{type:'button'},'Stornieren');
+				cancel.addEventListener('click',async()=>{
+					const reason=prompt('Grund für die Stornierung der Einlage (keine Rückzahlung):');if(!reason?.trim()) return;
+					cancel.disabled=true;
+					try {await request(endpoint+'/'+entry.id+'/cancel',{reason});status.textContent='Einlage storniert.';}
+					catch(error) {status.textContent=error.message;cancel.disabled=false;}
+				});
+			}
+		}
+		async function load() {refresh.disabled=true;try {await request(endpoint);} catch(error) {status.textContent=error.message;} finally {refresh.disabled=false;}}
+		refresh.addEventListener('click',load);
+		exportButton.addEventListener('click',()=>{
+			const cell=value=>'"'+String(value??'').replace(/^[\s\uFEFF]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';
+			const rows=[['Datum','Eingezahlt von','Einlage EUR','Notiz','Zurückgezahlt am','Storniert'],...entries.map(e=>[e.date,e.person,(e.amount_cents/100).toFixed(2).replace('.',','),e.note,e.returned_date || '',e.cancelled_at?e.cancel_reason:''])];
+			const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+			const link=document.createElement('a');link.href=url;link.download='Private-Einlagen-'+key+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+		});
+		load();
+		return {refresh:load};
+	}
+
+	function render_accounting_expenses(parent, onTotals) {
+		parent.classList.add('accounting-expenses-panel');
+		const tournamentKey = curt.key;
+		const endpoint = '/h/' + encodeURIComponent(tournamentKey) + '/accounting/expenses';
+		const today = () => {const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
+		const card = uiu.el(parent,'section','accounting-card');
+		const heading = uiu.el(card,'div','accounting-card-heading');
+		uiu.el(heading,'h2',{},'Ausgabe erfassen');
+		uiu.el(heading,'p',{},'Vereinsausgaben und private Auslagen dokumentieren. Belegfotos oder PDFs können auch später ergänzt werden.');
+		const body=uiu.el(card,'div','accounting-card-body');
+		const form=uiu.el(body,'form','accounting-expense-form');
+		function field(caption,name,type,attrs={}) {
+			const label=uiu.el(form,'label');uiu.el(label,'span',{},caption);
+			return uiu.el(label,'input',{name,type,...attrs});
+		}
+		const dateInput=field('Belegdatum','date','date',{required:true,value:today()});
+		const description=field('Verwendungszweck','description','text',{required:true,maxlength:240});
+		const amount=field('Betrag (EUR)','amount','text',{required:true,inputmode:'decimal',placeholder:'0,00'});
+		amount.addEventListener('blur',()=>{if(/^\d{1,8}([.,]\d{1,2})?$/.test(amount.value.trim())) amount.value=Number(amount.value.replace(',','.')).toFixed(2).replace('.',',');});
+		const category=field('Kategorie','category','text',{required:true,maxlength:100,placeholder:'z. B. Verpflegung, Material, Fahrtkosten'});
+		const payerLabel=uiu.el(form,'label');uiu.el(payerLabel,'span',{},'Bezahlt durch');
+		const funding=uiu.el(payerLabel,'select',{name:'funding'});
+		uiu.el(funding,'option',{value:'private'},'Privat ausgelegt – Erstattung offen');
+		uiu.el(funding,'option',{value:'private_cash'},'Privat ausgelegt – aus Kasse entnommen');
+		uiu.el(funding,'option',{value:'club'},'Direkt vom Verein bezahlt');
+		const person=field('Auslegende Person','person','text',{required:true,maxlength:200});
+		const cashDate=field('Datum der Kassenentnahme','cash_date','date',{value:today()});
+		function updateFunding() {
+			person.required=funding.value!=='club';
+			person.closest('label').querySelector('span').textContent=person.required?'Auslegende Person':'Ansprechpartner (optional)';
+			cashDate.required=funding.value==='private_cash';
+			cashDate.closest('label').hidden=!cashDate.required;
+		}
+		funding.addEventListener('change',updateFunding);updateFunding();
+		const note=field('Notiz (optional)','note','text',{maxlength:1000});
+		const files=field('Belege (optional, je Datei bis 15 MB)','receipts','file',{accept:'.pdf,.jpg,.jpeg,.png,.webp',multiple:true});
+		const status=uiu.el(body,'p',{role:'status','aria-live':'polite'});
+		const submit=uiu.el(form,'button',{type:'submit'},'Ausgabe speichern');
+		const listCard=uiu.el(parent,'section','accounting-card');
+		const listHeader=uiu.el(listCard,'div','accounting-card-heading');uiu.el(listHeader,'h2',{},'Erfasste Ausgaben');
+		const totals=uiu.el(listHeader,'p');
+		const actions=uiu.el(listHeader,'div','accounting_header_actions');
+		const refresh=uiu.el(actions,'button',{type:'button'},'Aktualisieren');
+		const exportButton=uiu.el(actions,'button',{type:'button'},'Ausgaben als CSV');
+		const list=uiu.el(listCard,'div','accounting-card-body accounting-expense-list');
+		let entries=[],pending=false,requestId=null;
+		async function request(url,options) {
+			const response=await fetch(url,options);
+			const result=await response.json().catch(()=>({message:'Serverantwort konnte nicht gelesen werden (HTTP '+response.status+').'}));
+			if(!response.ok) throw new Error(result.message || 'HTTP '+response.status);
+			return result.expenses;
+		}
+		const post=(url,data)=>request(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+		function accept(data) {
+			entries=data;
+			if(curt.key===tournamentKey) curt.accounting_expenses=data;
+			if(parent.isConnected) onTotals?.(data);
+			if(parent.isConnected) draw();
+		}
+		async function upload(id,selected) {
+			for(const file of selected) {
+				if(file.size>15*1024*1024) throw new Error(file.name+': maximal 15 MB pro Beleg.');
+				accept(await request(endpoint+'/'+encodeURIComponent(id)+'/receipts',{method:'POST',headers:{'Content-Type':'application/octet-stream','X-File-Name':encodeURIComponent(file.name)},body:file}));
+			}
+		}
+		function draw() {
+			list.replaceChildren();
+			const active=entries.filter(e=>!e.cancelled_at), total=active.reduce((sum,e)=>sum+e.amount_cents,0);
+			const outstanding=active.filter(e=>e.funding==='private'&&!e.reimbursed_date).reduce((sum,e)=>sum+e.amount_cents,0);
+			totals.textContent='Ausgaben: '+registration_money_label(total/100)+' · Noch zu erstatten: '+registration_money_label(outstanding/100);
+			exportButton.disabled=!entries.length;
+			if(!entries.length) uiu.el(list,'p',{},'Noch keine Ausgaben erfasst.');
+			for(const entry of [...entries].reverse()) {
+				const row=uiu.el(list,'article','accounting-expense-row');
+				uiu.el(row,'h3',{},entry.description+' · '+registration_money_label(entry.amount_cents/100));
+				uiu.el(row,'p',{},entry.date.split('-').reverse().join('.')+' · '+entry.category+(entry.person?' · '+entry.person:''));
+				const state=entry.cancelled_at?'Storniert: '+entry.cancel_reason:entry.funding==='club'?'Vom Verein bezahlt':entry.funding==='private_cash'?'Privat ausgelegt – aus Kasse entnommen am '+entry.reimbursed_date.split('-').reverse().join('.'):entry.reimbursed_date?'Erstattet am '+entry.reimbursed_date.split('-').reverse().join('.'):'Erstattung offen';
+				uiu.el(row,'p','accounting-expense-status',state);
+				if(entry.note) uiu.el(row,'p',{},entry.note);
+				const links=uiu.el(row,'div','accounting-expense-receipts');
+				for(const receipt of entry.receipts) uiu.el(links,'a',{href:endpoint+'/'+encodeURIComponent(entry.id)+'/receipts/'+encodeURIComponent(receipt.id)},receipt.name);
+				if(!entry.receipts.length) uiu.el(links,'span',{},'Noch kein Beleg hinterlegt');
+				if(entry.cancelled_at) continue;
+				const controls=uiu.el(row,'div','accounting-expense-actions');
+				const receiptLabel=uiu.el(controls,'label');uiu.el(receiptLabel,'span',{},'Belege ergänzen');
+				const addFiles=uiu.el(receiptLabel,'input',{type:'file',accept:'.pdf,.jpg,.jpeg,.png,.webp',multiple:true});
+				addFiles.addEventListener('change',async()=>{
+					addFiles.disabled=true;status.textContent='Belege werden gespeichert …';
+					try {await upload(entry.id,Array.from(addFiles.files));status.textContent='Belege gespeichert.';}
+					catch(error) {status.textContent=error.message;addFiles.disabled=false;}
+				});
+				if(entry.funding==='private'&&!entry.reimbursed_date) {
+					const paidLabel=uiu.el(controls,'label');uiu.el(paidLabel,'span',{},'Erstattungsdatum');
+					const paidDate=uiu.el(paidLabel,'input',{type:'date',value:today(),required:true});
+					const paid=uiu.el(controls,'button',{type:'button'},'Als erstattet buchen');
+					paid.addEventListener('click',async()=>{
+						if(!paidDate.reportValidity()) return;paid.disabled=true;
+						try {accept(await post(endpoint+'/'+entry.id+'/status',{action:'reimburse',date:paidDate.value}));status.textContent='Erstattung dokumentiert.';}
+						catch(error) {status.textContent=error.message;paid.disabled=false;}
+					});
+				}
+				const cancel=uiu.el(controls,'button',{type:'button'},'Stornieren');
+				cancel.addEventListener('click',async()=>{
+					const reason=prompt('Grund für die Stornierung (Buchung und Belege bleiben erhalten):');
+					if(!reason?.trim()) return;cancel.disabled=true;
+					try {accept(await post(endpoint+'/'+entry.id+'/status',{action:'cancel',reason}));status.textContent='Ausgabe storniert.';}
+					catch(error) {status.textContent=error.message;cancel.disabled=false;}
+				});
+			}
+		}
+		form.addEventListener('submit',async event=>{
+			event.preventDefault();if(pending) return;
+			if(!/^\d{1,8}([.,]\d{1,2})?$/.test(amount.value.trim()) || Number(amount.value.replace(',','.'))<=0) {status.textContent='Bitte einen positiven Betrag mit höchstens zwei Nachkommastellen eingeben.';amount.focus();return;}
+			const selected=Array.from(files.files);
+			if(selected.length>20 || selected.some(file=>file.size>15*1024*1024)) {status.textContent='Maximal 20 Belege, jeweils bis 15 MB.';return;}
+			pending=true;for(const control of form.elements) control.disabled=true;status.textContent='Ausgabe wird gespeichert …';
+			requestId ||= Array.from(crypto.getRandomValues(new Uint32Array(4)), value=>value.toString(16).padStart(8,'0')).join('');const id=requestId;
+			let saved=false;
+			try {
+				accept(await post(endpoint,{id,date:dateInput.value,description:description.value,amount:amount.value.trim(),category:category.value,person:person.value,funding:funding.value,cash_date:cashDate.value,note:note.value}));
+				saved=true;requestId=null;form.reset();dateInput.value=today();cashDate.value=today();updateFunding();
+				person.closest('label').querySelector('span').textContent='Auslegende Person';
+				await upload(id,selected);status.textContent='Ausgabe gespeichert.';
+			} catch(error) {status.textContent=(saved?'Ausgabe ist gespeichert. Fehlende Belege bitte unten ergänzen. ':'')+error.message;}
+			finally {pending=false;for(const control of form.elements) control.disabled=false;}
+		});
+		form.addEventListener('input',()=>{if(!pending) requestId=null;});
+		async function load() {
+			refresh.disabled=true;
+			try {accept(await request(endpoint));} catch(error) {status.textContent=error.message;}
+			finally {refresh.disabled=false;}
+		}
+		refresh.addEventListener('click',load);
+		exportButton.addEventListener('click',()=>{
+			const cell=value=>'"'+String(value??'').replace(/^[\s\uFEFF]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';
+			const rows=[['Datum','Verwendungszweck','Kategorie','Betrag EUR','Person','Bezahlt durch','Erstattung','Storniert','Notiz','Belege'],
+				...entries.map(e=>[e.date,e.description,e.category,(e.amount_cents/100).toFixed(2).replace('.',','),e.person,e.funding==='private'?'Privat':e.funding==='private_cash'?'Privat ausgelegt – aus Kasse entnommen':'Verein',e.reimbursed_date || '',e.cancelled_at?e.cancel_reason:'',e.note,e.receipts.map(r=>r.name).join(' | ')])];
+			const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+			const link=document.createElement('a');link.href=url;link.download='Ausgaben-'+tournamentKey+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+		});
+		load();
+	}
+
+	let accounting_active_tab = 'overview';
 	function render_accounting(container) {
+		const tabs = [['overview','Übersicht'], ['income','Einnahmen'], ['expenses','Ausgaben'], ['cash','Barkasse'], ['items','Artikel'], ['layout','Layout']];
+		const navigation = uiu.el(container, 'nav', {class:'accounting-tabs', 'aria-label':'Buchhaltung', role:'tablist'});
+		const panels = new Map();
+		const buttons = new Map();
+		function activate_tab(key) {
+			accounting_active_tab = key;
+			for (const [id, panel] of panels) {
+				panel.hidden = id !== key;
+				buttons.get(id).setAttribute('aria-selected', String(id === key));
+				buttons.get(id).tabIndex = id === key ? 0 : -1;
+			}
+		}
+		for (const [key, text] of tabs) {
+			const button = uiu.el(navigation, 'button', {type:'button', role:'tab', id:'accounting-tab-'+key,
+				'aria-controls':'accounting-panel-'+key}, text);
+			buttons.set(key,button);
+			panels.set(key, uiu.el(container, 'div', {class:'accounting-tab-panel', role:'tabpanel',
+				id:'accounting-panel-'+key, 'aria-labelledby':'accounting-tab-'+key}));
+			button.addEventListener('click', () => activate_tab(key));
+			button.addEventListener('keydown', event => {
+				if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+				event.preventDefault();
+				const index = tabs.findIndex(tab => tab[0] === key);
+				const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length-1 :
+					(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+				activate_tab(tabs[next][0]);buttons.get(tabs[next][0]).focus();
+			});
+		}
+		activate_tab(accounting_active_tab);
+
 		const accounts = [...collect_registration_accounting_accounts().values()]
 			.sort(accounting_sort_by_label);
-		const header = uiu.el(container, 'div', 'accounting_header');
+		function card(heading, description, class_name, tab = 'overview') {
+			const section = uiu.el(panels.get(tab), 'section', 'accounting-card ' + class_name);
+			const heading_el = uiu.el(section, 'div', 'accounting-card-heading');
+			uiu.el(heading_el, 'h2', {}, heading);
+			uiu.el(heading_el, 'p', {}, description);
+			return uiu.el(section, 'div', 'accounting-card-body');
+		}
+		const header = uiu.el(panels.get('overview'), 'div', 'accounting_header');
 		const title = uiu.el(header, 'div', 'accounting_title');
-		uiu.el(title, 'h1', {}, 'Buchhaltung');
+		uiu.el(title, 'h1', {}, 'Finanzübersicht');
+		uiu.el(title, 'p', 'accounting-intro', 'Meldegelder, Artikel und Zahlungen dieses Turniers.');
 		const due_total = accounts.reduce((sum, account) => sum + registration_money_number(account.due_total), 0);
 		const invoiced_total = accounts.reduce((sum, account) => sum + accounting_invoiced_total(account), 0);
 		const paid_total = accounts.reduce((sum, account) => sum + registration_money_number(account.paid_total), 0);
 		const open_total = accounts.reduce((sum, account) => sum + accounting_display_open_total(account, accounting_invoiced_total(account)), 0);
 		const summary = uiu.el(title, 'div', 'accounting_summary');
 		for (const [label, amount] of [['Soll', due_total], ['In Rechnung gestellt', invoiced_total], ['Gezahlt', paid_total], ['Offen', open_total]]) {
-			const item = uiu.el(summary, 'span', 'accounting_summary_item', label + ' ');
+			const item = uiu.el(summary, 'span', 'accounting_summary_item', '');
+			uiu.el(item, 'span', 'accounting-summary-label', label);
 			uiu.el(item, 'span', 'accounting_summary_value', registration_money_label(amount));
 		}
 		const header_actions = uiu.el(title, 'div', 'accounting_header_actions');
 		const position_list_btn = uiu.el(header_actions, 'button', { type: 'button' }, 'Postenliste');
 		position_list_btn.addEventListener('click', show_accounting_position_list);
-		const mode_control = uiu.el(title, 'label', 'accounting_fee_mode');
+		const accounts_body = card('Konten & Zahlungen', 'Konten nach Landesverband, Verein und Käufer. Offene Beträge sind farblich markiert.', 'accounting-accounts', 'income');
+		const settings_body = card('Rechnungen & Zahlungsangaben', 'Meldegelder, Rechnungsnummern und Zahlungsinformationen für dieses Turnier.', 'accounting-configuration', 'layout');
+		const mode_control = uiu.el(settings_body, 'label', 'accounting_fee_mode');
 		uiu.el(mode_control, 'span', {}, 'Meldegeldmodus');
 		const mode_select = uiu.el(mode_control, 'select');
 		Object.entries(accounting_entry_fee_modes).forEach(([value, config]) => {
@@ -15753,7 +16376,7 @@ function update_officials() {
 			uiu.el(mode_select, 'option', attrs, config.label);
 		});
 		mode_select.addEventListener('change', () => set_accounting_entry_fee_mode(mode_select.value));
-		const invoice_treatment_control = uiu.el(title, 'label', 'accounting_invoice_treatment');
+		const invoice_treatment_control = uiu.el(settings_body, 'label', 'accounting_invoice_treatment');
 		uiu.el(invoice_treatment_control, 'span', {}, 'In Rechnung gestellt wie');
 		const invoice_treatment_select = uiu.el(invoice_treatment_control, 'select');
 		Object.entries(accounting_invoice_treatment_modes).forEach(([value, label]) => {
@@ -15764,10 +16387,11 @@ function update_officials() {
 			uiu.el(invoice_treatment_select, 'option', attrs, label);
 		});
 		invoice_treatment_select.addEventListener('change', () => set_accounting_invoice_treatment_mode(invoice_treatment_select.value));
-		const code_control = uiu.el(title, 'form', 'accounting_document_code_control');
-		uiu.el(code_control, 'span', {}, 'Rechnungskürzel');
+		const code_control = uiu.el(settings_body, 'form', 'accounting_document_code_control');
+		uiu.el(code_control, 'label', { for: 'accounting-document-code' }, 'Rechnungskürzel');
 		const code_input = uiu.el(code_control, 'input', {
 			type: 'text',
+			id: 'accounting-document-code',
 			value: curt?.accounting_document_code || '',
 			placeholder: 'automatisch',
 			autocomplete: 'off',
@@ -15782,8 +16406,8 @@ function update_officials() {
 			code_input.addEventListener('blur', () => {
 				code_input.value = normalize_accounting_document_code(code_input.value);
 			});
-			render_accounting_payment_settings(title);
-			const filters = uiu.el(header, 'div', 'accounting_filters');
+			render_accounting_payment_settings(settings_body);
+			const filters = uiu.el(accounts_body, 'div', 'accounting_filters');
 			const balance_filter = uiu.el(filters, 'select', {
 				'class': 'accounting_balance_filter',
 				'aria-label': 'Konten filtern',
@@ -15802,6 +16426,7 @@ function update_officials() {
 			const search = uiu.el(filters, 'input', {
 				type: 'search',
 				'class': 'accounting_search',
+				'aria-label': 'Käufer, Verein oder Landesverband suchen',
 				placeholder: 'Käufer, Verein, Landesverband',
 				autocomplete: 'off',
 				value: accounting_tree_search_value,
@@ -15809,16 +16434,45 @@ function update_officials() {
 		const clear_btn = uiu.el(filters, 'button', {
 			type: 'button',
 			'class': 'accounting_filter_clear',
-		}, 'Löschen');
-		render_accounting_letterhead_admin(container);
-		render_accounting_item_admin(container);
+		}, 'Suche leeren');
+		render_accounting_letterhead_admin(panels.get('layout'));
+		render_accounting_item_admin(panels.get('items'), accounts);
+		const expenseSummary = uiu.el(title,'div','accounting_summary');
+		const expenseValues = ['Ausgaben','Offene Auszahlungen','Einnahmen − Ausgaben','Private Kasseneinlagen'].map(label=>{
+			const item=uiu.el(expenseSummary,'span','accounting_summary_item');
+			uiu.el(item,'span','accounting-summary-label',label);
+			return uiu.el(item,'span','accounting_summary_value','…');
+		});
+		let openExpenses=null,openDeposits=null;
+		const payouts=uiu.el(panels.get('cash'),'section','accounting-card');
+		const payoutsHeading=uiu.el(payouts,'div','accounting-card-heading');
+		uiu.el(payoutsHeading,'h2',{},'Offene Auszahlungen');
+		uiu.el(payoutsHeading,'p',{},'Noch zu erstattende Auslagen und zurückzuzahlende private Einlagen. Einlagen zählen nicht zu den Turnierausgaben.');
+		const payoutTotal=uiu.el(payouts,'div','accounting-card-body','Wird geladen …');
+		function updatePayouts() {
+			if(openExpenses===null||openDeposits===null) return;
+			expenseValues[1].textContent=registration_money_label(openExpenses+openDeposits);
+			payoutTotal.textContent='Auslagen: '+registration_money_label(openExpenses)+' · Private Einlagen: '+registration_money_label(openDeposits)+' · Gesamt: '+registration_money_label(openExpenses+openDeposits);
+		}
+		let depositRegister;
+		const cashRegister=btsCashRegister.create({parent:panels.get('cash'),key:curt.key,money:registration_money_label,onPrivateDeposit:()=>depositRegister?.refresh()});
+		uiu.el(title,'p','accounting-intro','Einnahmen − Ausgaben berücksichtigt auch noch nicht erstattete Auslagen und entspricht daher nicht dem Kassenbestand.');
+		render_accounting_expenses(panels.get('expenses'), entries=>{
+			const active=entries.filter(e=>!e.cancelled_at);
+			const total=active.reduce((sum,e)=>sum+e.amount_cents,0)/100;
+			const outstanding=active.filter(e=>e.funding==='private'&&!e.reimbursed_date).reduce((sum,e)=>sum+e.amount_cents,0)/100;
+			expenseValues[0].textContent=registration_money_label(total);
+			expenseValues[2].textContent=registration_money_label(paid_total-total);
+			openExpenses=outstanding;updatePayouts();cashRegister.refresh();
+		});
+		depositRegister=render_accounting_deposits(panels.get('cash'), (total,outstanding)=>{expenseValues[3].textContent=registration_money_label(total);openDeposits=outstanding;updatePayouts();cashRegister.refresh();});
 
 		if (accounts.length === 0) {
-			uiu.el(container, 'div', 'registration_empty', 'Keine Käufer, Meldegelder oder Zahlungen gefunden.');
+			uiu.el(accounts_body, 'div', 'registration_empty', 'Keine Käufer, Meldegelder oder Zahlungen gefunden.');
 			return;
 		}
 
-		const table_wrap = uiu.el(container, 'div', 'accounting_table_wrap');
+		const table_wrap = uiu.el(accounts_body, 'div', 'accounting_table_wrap');
 		const table = uiu.el(table_wrap, 'table', 'accounting_table');
 		const thead = uiu.el(table, 'thead');
 		const header_row = uiu.el(thead, 'tr');
@@ -15882,7 +16536,7 @@ function update_officials() {
 			update_filter();
 			search.focus();
 		});
-		if (accounting_tree_search_value) {
+		if (accounting_tree_search_value && accounting_active_tab === 'income') {
 			search.focus();
 			search.setSelectionRange(search.value.length, search.value.length);
 		}

@@ -143,6 +143,9 @@ function create_app(config, db, {configFile = null} = {}) {
 
 	const certificate_assets = require('./certificate_assets');
 	require('./advertisement_assets').register(app);
+	require('./accounting_expenses').register(app);
+	require('./accounting_deposits').register(app);
+	require('./accounting_cash').register(app);
 	app.post('/h/:tournament_key/certificates/background', body_parser.raw({type: ['application/pdf', 'image/png', 'image/jpeg', 'application/octet-stream'], limit: certificate_assets.MAX_BYTES}), certificate_assets.upload);
 	app.get('/h/:tournament_key/certificates/background/:asset_id', certificate_assets.get);
 	app.use(body_parser.json());
