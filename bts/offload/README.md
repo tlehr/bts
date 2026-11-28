@@ -148,7 +148,8 @@ Ohne den zusätzlichen Kandidaten-Schalter behalten Auswahl und Ausführung ihre
 Prüfungen, Offiziellenzuordnungen und Aufrufabstände. Insbesondere wird die
 Freilosverarbeitung im Sync nicht verändert. `selection_reads.js` misst die
 Auswahl-Reads und nennt deren Quelle; `timing.js` trennt Reads, synchrone Berechnungen,
-Selbstblockierungsauflösung und Ausführung in einem kompakten Protokoll.
+Ausführung in einem kompakten Protokoll. Wartende Tabletbediener werden dabei
+nicht automatisch aus der Warteliste entfernt, um eine Aufrufsperre aufzulösen.
 
 Isolierter Vergleich ohne Serverstart und ohne echte Turnierdaten:
 

@@ -305,7 +305,7 @@ describe('match preparation calls', function() {
 		assert.strictEqual(unchanged.setup.preparation_call_timestamp, undefined);
 	});
 
-	it('removes a self-blocking waiting tablet operator before automatic preparation', async function() {
+	it('keeps waiting tablet operators queued and blocks automatic preparation', async function() {
 		const db = await database.init_test();
 		const app = { db, clock: { now_ms: () => 4234567890 } };
 		const tournament = await insert(db, 'tournaments', {
@@ -347,7 +347,7 @@ describe('match preparation calls', function() {
 		await insert(db, 'tabletoperators', {
 			_id: 'tablet-1',
 			tournament_key: 'default',
-			tabletoperator: [{ name: 'Emil Kunow', btp_id: 6 }],
+			tabletoperator: [{ name: 'Emil Kunow', btp_id: 6 }, { name: 'Emily Wusterhausen', btp_id: 7 }],
 			match_id: 'previous-match',
 			start_ts: 1,
 			end_ts: null,
@@ -357,13 +357,13 @@ describe('match preparation calls', function() {
 
 		await auto_execute_preparation_selection(app, tournament, 'location-1');
 
-		const changed_match = await db.matches.findOne_async({ _id: 'match-1' });
-		assert.strictEqual(changed_match.setup.state, 'preparation');
-		assert.strictEqual(changed_match.setup.location_id, 'location-1');
-		assert.strictEqual(changed_match.setup.preparation_call_timestamp, 4234567890);
+		const unchanged_match = await db.matches.findOne_async({ _id: 'match-1' });
+		assert.strictEqual(unchanged_match.setup.state, 'scheduled');
+		assert.strictEqual(unchanged_match.setup.preparation_call_timestamp, undefined);
 		const tabletoperator = await db.tabletoperators.findOne_async({ _id: 'tablet-1' });
-		assert.strictEqual(tabletoperator.court, -1);
-		assert.strictEqual(tabletoperator.end_ts, 4234567890);
+		assert.strictEqual(tabletoperator.court, null);
+		assert.strictEqual(tabletoperator.end_ts, null);
+		assert.deepStrictEqual(tabletoperator.tabletoperator, [{ name: 'Emil Kunow', btp_id: 6 }, { name: 'Emily Wusterhausen', btp_id: 7 }]);
 	});
 
 	it('skips expensive automatic preparation when every location already has enough preparation matches', async function() {

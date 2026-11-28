@@ -992,115 +992,6 @@ function resolve_location_id_for_setup(app, tournament_key, setup, callback) {
 	});
 }
 
-function enabled_failed_preparation_rules(diagnostics) {
-	return (diagnostics?.rules || []).filter((rule) => rule && rule.enabled !== false && rule.passed !== true);
-}
-
-function find_self_blocked_waiting_tabletoperator_match(selection) {
-	if (!selection || Number(selection.effective_missing_preparation_count || 0) <= 0) {
-		return null;
-	}
-	if ((selection.auto_selected_matches || []).length > 0) {
-		return null;
-	}
-	const match = selection.frontier || selection.display_frontier || null;
-	if (!match || match._id == null) {
-		return null;
-	}
-	const diagnostics = selection.diagnostics_by_match_id && selection.diagnostics_by_match_id[match._id];
-	const failed_rules = enabled_failed_preparation_rules(diagnostics);
-	const allowed_self_block_rules = new Set(['not_waiting_tabletoperator', 'not_active_tabletoperator']);
-	if (
-		failed_rules.length === 0 ||
-		!failed_rules.some((rule) => rule.key === 'not_waiting_tabletoperator') ||
-		failed_rules.some((rule) => !allowed_self_block_rules.has(rule.key))
-	) {
-		return null;
-	}
-	return match;
-}
-
-function remove_match_players_from_waiting_tabletoperator_list(app, tournament_key, match, callback) {
-	const match_player_ids = new Set(
-		setup_player_btp_ids(match?.setup)
-			.map((btp_id) => Number(btp_id))
-			.filter((btp_id) => Number.isFinite(btp_id) && btp_id !== -1)
-	);
-	if (match_player_ids.size === 0) {
-		return callback(null, { removed: false });
-	}
-
-	const admin = require('./admin');
-	app.db.tabletoperators.find({ tournament_key, court: null }, (err, tabletoperators) => {
-		if (err) {
-			return callback(err);
-		}
-
-		const removed_participants = [];
-		const changed_entry_ids = [];
-		async.eachSeries(tabletoperators || [], (entry, cb) => {
-			if (!entry || !Array.isArray(entry.tabletoperator)) {
-				return cb(null);
-			}
-			const removed = [];
-			const kept = [];
-			entry.tabletoperator.forEach((participant) => {
-				const participant_btp_id = Number(participant && participant.btp_id);
-				if (Number.isFinite(participant_btp_id) && match_player_ids.has(participant_btp_id)) {
-					removed.push(participant);
-				} else {
-					kept.push(participant);
-				}
-			});
-			if (removed.length === 0) {
-				return cb(null);
-			}
-			removed_participants.push(...removed);
-			changed_entry_ids.push(entry._id);
-
-			const update = kept.length > 0
-				? { $set: { tabletoperator: kept } }
-				: { $set: { court: -1, end_ts: now_ms(app) } };
-			app.db.tabletoperators.update(
-				{ _id: entry._id, tournament_key },
-				update,
-				{ returnUpdatedDocs: true },
-				(update_err, _numAffected, changed_tabletoperator) => {
-					if (update_err) {
-						return cb(update_err);
-					}
-					if (changed_tabletoperator) {
-						admin.notify_change(app, tournament_key, 'tabletoperator_removed', { tabletoperator: changed_tabletoperator });
-					}
-					return cb(null);
-				}
-			);
-		}, (each_err) => {
-			if (each_err) {
-				return callback(each_err);
-			}
-			const removed_btp_ids = [...new Set(removed_participants
-				.map((participant) => Number(participant && participant.btp_id))
-				.filter((btp_id) => Number.isFinite(btp_id) && btp_id !== -1))];
-			const result = {
-				removed: removed_participants.length > 0,
-				removed_btp_ids,
-				removed_names: removed_participants.map((participant) => participant && participant.name).filter(Boolean),
-				changed_entry_ids,
-			};
-			if (removed_btp_ids.length === 0 || typeof admin._release_tabletoperator_player_flags !== 'function') {
-				return callback(null, result);
-			}
-			return admin._release_tabletoperator_player_flags(app, tournament_key, removed_btp_ids, (release_err) => {
-				if (release_err) {
-					return callback(release_err);
-				}
-				return callback(null, result);
-			});
-		});
-	});
-}
-
 function auto_execute_preparation_selection(app, tournament, location_id, callback, options = {}) {
 	if (!tournament || !tournament.key || !location_id) {
 		return callback(null);
@@ -1150,37 +1041,9 @@ function auto_execute_preparation_selection(app, tournament, location_id, callba
 					selected_matches: (selection && selection.selected_matches || []).map(summarize_match),
 					auto_selected_matches: (selection && selection.auto_selected_matches || []).map(summarize_match),
 				});
-				const self_blocked_match = options.resolved_waiting_tabletoperator_self_block !== true
-					? find_self_blocked_waiting_tabletoperator_match(selection)
-					: null;
-					if (self_blocked_match) {
-						const resolved = timing?.step('resolve_waiting_tabletoperator', { location_id });
-						return remove_match_players_from_waiting_tabletoperator_list(app, tournament.key, self_blocked_match, (remove_err, result) => {
-							resolved?.(remove_err, { removed: result?.removed === true });
-							if (remove_err) {
-								return callback(remove_err);
-							}
-							if (!result || result.removed !== true) {
-								return execute_auto_selected_preparation_matches(app, tournament, location_id, selection.auto_selected_matches || [], callback, timing);
-							}
-						debug_flags.log(app, tournament.key, '[bts] auto_call_trace:removed_self_blocking_tabletoperator', {
-							ts: now_ms(app),
-							tournament_key: tournament.key,
-							location_id,
-							match_id: self_blocked_match._id,
-							match_num: self_blocked_match?.setup?.match_num,
-							removed_btp_ids: result.removed_btp_ids || [],
-							removed_names: result.removed_names || [],
-							changed_entry_ids: result.changed_entry_ids || [],
-						});
-						return auto_execute_preparation_selection(app, tournament, location_id, callback, {
-							...options,
-								timing,
-							resolved_waiting_tabletoperator_self_block: true,
-						});
-					});
-					}
-					execute_auto_selected_preparation_matches(app, tournament, location_id, selection.auto_selected_matches || [], callback, timing);
+				// Respect tablet waiting-list blockers even when no other match is eligible.
+				// Preparation must not silently release a waiting tablet operator.
+				execute_auto_selected_preparation_matches(app, tournament, location_id, selection.auto_selected_matches || [], callback, timing);
 			})
 			.catch((err) => callback(err));
 }
