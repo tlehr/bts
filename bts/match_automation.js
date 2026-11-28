@@ -1739,38 +1739,6 @@ function find_display_preparation_cutoff_match(tournament, display_frontier, str
 	return cutoff;
 }
 
-function extend_display_cutoff_to_prepared_block_end(tournament, display_cutoff, display_frontier, display_cutoff_matches, options = {}) {
-	if (!display_cutoff || !Array.isArray(display_cutoff_matches) || display_cutoff_matches.length === 0) {
-		return display_cutoff;
-	}
-	const cutoff_block_key = get_frontier_block_key(display_cutoff);
-	const cutoff_index = display_cutoff_matches.findIndex((match) => match === display_cutoff || (
-		match && display_cutoff && match._id != null && match._id === display_cutoff._id
-	));
-	if (cutoff_index < 0) {
-		return display_cutoff;
-	}
-	const now_ts = resolve_now_ts(options);
-	const frontier_window_matches = options.frontier_window_matches || display_cutoff_matches;
-	let extended_cutoff = display_cutoff;
-	for (const match of display_cutoff_matches.slice(cutoff_index + 1)) {
-		if (get_frontier_block_key(match) !== cutoff_block_key) {
-			break;
-		}
-		if (match?.setup?.state !== 'preparation') {
-			break;
-		}
-		if (!passes_display_preparation_frontier_window(match, tournament, display_frontier, frontier_window_matches, options)) {
-			break;
-		}
-		if (!passes_time_limit_before_scheduled(match, tournament, now_ts)) {
-			break;
-		}
-		extended_cutoff = match;
-	}
-	return extended_cutoff;
-}
-
 function get_location_preparation_display_window(tournament, location_id, options = {}) {
 	options = with_participant_lookup(tournament, with_frontier_positions(options));
 	const courts_by_id = options.courts_by_id || get_courts_by_id(tournament);
@@ -1785,8 +1753,10 @@ function get_location_preparation_display_window(tournament, location_id, option
 		...options, courts_by_id, display_relevant_matches,
 	});
 	const window_options = { ...options, frontier_window_matches };
-	const base_cutoff = find_display_preparation_cutoff_match(tournament, display_frontier, display_relevant_matches, window_options);
-	const display_cutoff = extend_display_cutoff_to_prepared_block_end(tournament, base_cutoff, display_frontier,
+	// Prepared games still occupy their place in the displayed call window,
+	// including when the entire final block has already entered preparation.
+	// Eligibility/frontier calculation above continues to use uncalled games.
+	const display_cutoff = find_display_preparation_cutoff_match(tournament, display_frontier,
 		get_location_display_cutoff_matches(tournament, location_id, { courts_by_id }), window_options);
 	return { display_relevant_matches, display_frontier, display_cutoff, diagnostic_matches };
 }

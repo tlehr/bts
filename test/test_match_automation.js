@@ -2077,7 +2077,7 @@ _describe('match automation', () => {
 	_it('keeps the display cutoff on the last match of a block when that match is already in preparation', () => {
 		const tournament = {
 			preparation_call_block_ahead_limit_enabled: true,
-			preparation_call_block_ahead_limit: 2,
+			preparation_call_block_ahead_limit: 1,
 			courts: [],
 			matches: [
 				make_preparation_match({
@@ -2128,6 +2128,21 @@ _describe('match automation', () => {
 
 		assert.deepStrictEqual(selection.display_candidates.map((match) => match._id), ['candidate']);
 		assert.strictEqual(selection.display_cutoff._id, 'prepared-same-block');
+
+		// Once the last still-callable game enters preparation, the entire final
+		// block is prepared. Its boundary must not fall back to the frontier.
+		tournament.matches.find(match => match._id === 'candidate').setup.state = 'preparation';
+		tournament.matches.find(match => match._id === 'candidate').setup.location_id = 'l1';
+		const prepared = match_automation.calculate_location_preparation_selection(tournament, 'l1');
+		assert.deepStrictEqual(prepared.display_candidates, []);
+		assert.strictEqual(prepared.display_cutoff._id, 'prepared-same-block');
+
+		// A later prepared block belongs inside the boundary only when the
+		// configured window actually includes it.
+		tournament.preparation_call_block_ahead_limit = 2;
+		const wider = match_automation.calculate_location_preparation_selection(tournament, 'l1');
+		assert.strictEqual(wider.display_cutoff._id, 'prepared-next-block');
+		assert.deepStrictEqual(wider.display_candidates, []);
 	});
 
 	_it('counts finished and on-court matches when applying the preparation frontier block limit', () => {
