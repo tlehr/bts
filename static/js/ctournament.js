@@ -7924,7 +7924,8 @@ function update_official_tables(officials_host, { compact = false } = {}) {
     official_drag_refresh_pending = true;
     return;
   }
-  const official_rotation_mode = curt.official_rotation_mode || 'umpire_and_service_judge';
+  // Keep the selected roles visible even while automatic rotation is disabled.
+  const official_rotation_mode = selected_official_rotation_mode();
   const retained = compact_rotation_views.get(officials_host);
   if (compact && retained?.key === curt.key && retained.mode === official_rotation_mode && officials_host.contains(retained.node)) {
     retained.update();return;
@@ -7933,7 +7934,7 @@ function update_official_tables(officials_host, { compact = false } = {}) {
   officials_host.innerHTML = '';
   officials_host.style.display = 'block';
 
-  const include_service_judges = compact ? official_rotation_mode !== 'umpire_only' : official_rotation_mode === 'umpire_and_service_judge';
+  const include_service_judges = official_rotation_mode === 'umpire_and_service_judge';
   const officials_div = uiu.el(officials_host, 'div', compact ? 'settings official_rotation_compact' : 'settings');
   if (!include_service_judges) {
     officials_div.classList.add('official_rotation_mode_umpire_only');

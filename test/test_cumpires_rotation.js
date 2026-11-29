@@ -90,4 +90,11 @@ describe('Compact official rotation', function() {
     assert.deepStrictEqual(ids(lists.waiting.umpire).sort(), ['dual', 'service']);
     assert.deepStrictEqual(ids(lists.waiting.service_judge), []);
   });
+
+  it('keeps the selected single-role queue when rotation is disabled', function() {
+    const lists = rotation({ official_rotation_mode: 'disabled', official_rotation_selected_mode: 'umpire_only',
+      umpires: [official('dual', { umpire_wait: 100, service_judge_wait: 100 }), official('service', { service_judge_pause: 200 })] });
+    assert.deepStrictEqual(ids(lists.waiting.umpire).sort(), ['dual', 'service']);
+    assert.deepStrictEqual(ids(lists.waiting.service_judge), []);
+  });
 });

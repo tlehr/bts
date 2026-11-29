@@ -170,7 +170,7 @@ var change = (function() {
 				cmatch.render_unassigned(unassigned_container);
 			});
 		}
-		if (field === 'official_rotation_mode' && current_view === 'edit') {
+		if (['official_rotation_mode', 'official_rotation_selected_mode'].includes(field) && ['edit', 'show'].includes(current_view)) {
 			ctournament.update_officials();
 		}
 		if (['btp_enabled', 'ticker_enabled'].includes(field)) {

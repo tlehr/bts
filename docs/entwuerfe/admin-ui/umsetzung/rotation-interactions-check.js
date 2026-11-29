@@ -2,6 +2,24 @@
 const assert=require('assert');
 module.exports=async function({c,open,check,nativeDrag,delay,arrangement,rotationColumnsFit}) {
   await open();
+  await c.evaluate(`window.__rotationModeBefore={mode:curt.official_rotation_mode,selected:curt.official_rotation_selected_mode};
+    window.__rotationModeEmit=(field,value)=>crouting.on_change({ctype:'prop_changed',tournament_key:curt.key,val:{field,value}});`);
+  for (const mode of ['umpire_only', 'disabled']) {
+    await c.evaluate(`__rotationModeEmit('official_rotation_selected_mode','umpire_only');__rotationModeEmit('official_rotation_mode',${JSON.stringify(mode)});`);
+    await check('Nur Schiedsrichter: eine Spalte ohne Rollenwechsel, Modus '+mode,`(()=>{
+      const host=document.querySelector('.official_rotation_compact');
+      const columns=host.querySelectorAll('.official_queue_column');
+      const trails=[...host.querySelectorAll('.official_card_trail')];
+      const lists=cumpires.rotation_lists(curt);
+      return columns.length===1&&columns[0].dataset.nextRole==='umpire'&&
+        !host.querySelector('[data-official-list="service_judge_wait"]')&&
+        trails.length>0&&trails.every(node=>getComputedStyle(node).display==='none')&&
+        lists.waiting.service_judge.length===0&&lists.waiting.umpire.every(person=>host.querySelector('[data-official-id="'+person._id+'"]'));
+    })()`);
+    await c.evaluate(`__rotationModeEmit('official_rotation_selected_mode','umpire_and_service_judge');__rotationModeEmit('official_rotation_mode',${JSON.stringify(mode === 'disabled' ? 'disabled' : 'umpire_and_service_judge')});`);
+    await check('Beide Rollen: zwei Spalten mit Rollenwechsel, Modus '+mode,`${rotationColumnsFit}&&[...document.querySelectorAll('.official_rotation_compact .official_card_trail')].every(node=>getComputedStyle(node).display!=='none')`);
+  }
+  await c.evaluate(`__rotationModeEmit('official_rotation_selected_mode',__rotationModeBefore.selected);__rotationModeEmit('official_rotation_mode',__rotationModeBefore.mode);`);
   await c.evaluate(`localStorage.setItem('bts-admin-card-layout-v1',JSON.stringify({top:['operators','announcement','device','automation'],sidebar:[]}))`);
   await open();
   assert.deepEqual(await arrangement(),{top:['operators','announcement','device','automation','rotation','tablets','logs'],sidebar:[]});

@@ -33,7 +33,9 @@ var cumpires = (function() {
 			}
 			if (!included) waiting[official.is_service_judge && !official.is_umpire ? 'service_judge' : 'umpire'].push(official);
 		}
-		if (tournament.official_rotation_mode === 'umpire_only') {
+		const rotation_mode = tournament.official_rotation_mode && tournament.official_rotation_mode !== 'disabled'
+			? tournament.official_rotation_mode : tournament.official_rotation_selected_mode || 'umpire_and_service_judge';
+		if (rotation_mode === 'umpire_only') {
 			waiting.umpire.push(...waiting.service_judge);
 			waiting.umpire = [...new Map(waiting.umpire.map(official => [official._id, official])).values()];
 			waiting.service_judge = [];
