@@ -37,6 +37,25 @@ const root = path.resolve(__dirname, '../../static/bup/dev');
     match:{_id:'game-1', network_score:[[0,0]], setup:{match_id:'game-1',counting:'3x21',state:'called',teams:[{players:[{name:'Test A'}]},{players:[{name:'Test B'}]}]}}});
    dto.timers.active_timer = {start:Date.now(),duration:1000};
    const payload = style === '2court' ? {type:'display_multi_state',court_states:[dto],selected_court_id:'court-1',tournament:dto.tournament} : dto;
+   const formats = await page.evaluate((config, payload) => {
+    state.settings = Object.assign({}, state.settings, config, {devicemode:'display'});
+    const now = Date.now, fixedStart = now();
+    const court = payload.court_states ? payload.court_states[0] : payload;
+    court.timers.active_timer = {start:fixedStart,duration:120000};
+    try {
+     return [65000,60000,59000,9000,1000,0,-1000].map(remaining => {
+      Date.now = () => fixedStart + 120000 - remaining;
+      displaymode.render_v2_display_state(state, payload);
+      const layout = document.querySelector('.displaymode_layout');
+      uiu.show(layout);
+      return [...layout.querySelectorAll('*')].filter(node => !node.childElementCount)
+       .map(node => node.textContent.trim());
+     });
+    } finally { Date.now = now; }
+   }, config, payload);
+   ['1:05','1:00','0:59','0:09','0:01','0:00','-0:01'].forEach((expected, index) =>
+    assert(formats[index].includes(expected), style + ': expected timer ' + expected));
+   console.log('PASS: '+style+' retains minutes and two-digit seconds below one minute and across zero');
    await page.evaluate((config, payload) => {
     state.settings = Object.assign({}, state.settings, config, {devicemode:'display'});
     window.__timerPayload=payload;window.__timerConfig=config;
