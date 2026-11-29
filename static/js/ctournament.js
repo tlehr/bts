@@ -12223,8 +12223,8 @@ function update_officials() {
 		function update_amount() {
 			const amount = current_payment_amount();
 			amount_input.value = registration_money_label(amount);
-			submit_btn.disabled = pending || amount <= 0;
-			print_btn.disabled = pending || amount <= 0;
+			submit_btn.disabled = pending || amount <= 0 || !method_select.value;
+			print_btn.disabled = pending || amount <= 0 || !method_select.value;
 		}
 		function render_payment_node(parent_el, node, level, checked, on_change) {
 			const row = uiu.el(parent_el, 'div', 'accounting_document_selection_row accounting_document_selection_level_' + level);
@@ -12344,13 +12344,15 @@ function update_officials() {
 		free_amount.addEventListener('input', update_amount);
 		const method_label = uiu.el(form, 'label');
 		uiu.el(method_label, 'span', {}, 'Zahlungsart');
-		const method_select = uiu.el(method_label, 'select', { name: 'payment_method' });
+		const method_select = uiu.el(method_label, 'select', { name: 'payment_method', required: 'required' });
 		[
+			['', 'Bitte wählen …'],
 			['cash', 'Bar'],
 			['transfer', 'Überweisung'],
 			['card', 'Karte'],
 			['other', 'Sonstiges'],
 		].forEach(([value, label]) => uiu.el(method_select, 'option', { value }, label));
+		method_select.addEventListener('change', update_amount);
 		const note_label = uiu.el(form, 'label');
 		uiu.el(note_label, 'span', {}, 'Notiz');
 		const note_input = uiu.el(note_label, 'input', {
@@ -12370,6 +12372,11 @@ function update_officials() {
 		form.addEventListener('submit', (e) => {
 			e.preventDefault();
 			if (pending || curt.key !== tournament_key) return;
+			if (!method_select.value) {
+				uiu.text(status, 'Bitte eine Zahlungsart auswählen.');
+				method_select.focus();
+				return;
+			}
 			if (free_income.checked && (!description.value.trim() || !/^\d+(?:[.,]\d{1,2})?$/.test(free_amount.value.trim()) || Number(free_amount.value.replace(',', '.')) <= 0)) {
 				uiu.text(status, 'Bitte eine Beschreibung und einen Betrag größer als null mit höchstens zwei Nachkommastellen eingeben.');
 				return;
@@ -12447,7 +12454,7 @@ function update_officials() {
 			}
 		});
 		update_amount();
-		submit_btn.focus();
+		method_select.focus();
 	}
 
 	function add_registration_catalog_item(event, account) {

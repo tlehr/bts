@@ -43,6 +43,7 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
  await click('.accounting_free_income_toggle');
  await check('Selecting free income reveals its fields in the same payment dialog',`!document.querySelector('.accounting-free-fields').hidden&&document.querySelectorAll('.registration_payment_dialog').length===1&&document.querySelector('#registration-payment-title').textContent==='Zahlung annehmen'`);
  await check('Free income offers both booking actions',`[...document.querySelectorAll('.accounting_free_income_form button[type=submit]')].map(button=>button.textContent).join('|')==='Nur buchen|Buchen und Quittung drucken'`);
+ await check('Payments start with an explicit payment-method choice and disabled booking actions',`(()=>{const form=document.querySelector('.registration_payment_form'),method=form.elements.payment_method;return method.required&&method.value===''&&method.selectedOptions[0].textContent==='Bitte wählen …'&&[...form.querySelectorAll('button[type=submit]')].every(button=>button.disabled)})()`);
  await c.evaluate(`(()=>{
   window.__freeIncomeMessages=[];
   const original=send;
@@ -54,20 +55,26 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
    window.__finishFreeIncome=()=>callback(null,{entries:[charge,{...charge,id:'income-test-payment',kind:'payment',paid_position_ids:ids,payment_target_type:'open',payment_allocations:[{target_type:'open',position_ids:ids,amount:12.5}]}]});
   };
   const form=document.querySelector('.accounting_free_income_form');
+  form.elements.payment_method.value='cash';form.elements.payment_method.dispatchEvent(new Event('change',{bubbles:true}));
   form.elements.description.value='Spende ohne Artikel';form.elements.amount.value='-2';form.requestSubmit();
  })()`);
  await check('Invalid free income stays unbooked',`__freeIncomeMessages.length===0&&document.querySelector('.accounting_free_income_status').textContent.includes('größer als null')`);
- await c.evaluate(`(()=>{const form=document.querySelector('.accounting_free_income_form');form.elements.amount.value='12,50';form.elements.amount.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit();form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));})()`);
- await check('Free income sends one request and preserves its description and payer',`__freeIncomeMessages.length===1&&__freeIncomeMessages[0].entry.description==='Spende ohne Artikel'&&__freeIncomeMessages[0].entry.buyer_type==='none'&&!!__freeIncomeMessages[0].request_id&&document.querySelector('.accounting_free_income_form button[type=submit]').disabled`);
+ await c.evaluate(`(()=>{const form=document.querySelector('.accounting_free_income_form');form.elements.amount.value='12,50';form.elements.amount.dispatchEvent(new Event('input',{bubbles:true}));form.elements.payment_method.value='';form.elements.payment_method.dispatchEvent(new Event('change',{bubbles:true}));form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));})()`);
+ await check('Clearing the payment method disables both actions and blocks direct submission of a valid amount',`__freeIncomeMessages.length===0&&[...document.querySelectorAll('.accounting_free_income_form button[type=submit]')].every(button=>button.disabled)&&document.querySelector('.accounting_free_income_status').textContent.includes('Zahlungsart auswählen')`);
+ await c.evaluate(`(()=>{const method=document.querySelector('.accounting_free_income_form').elements.payment_method;method.value='card';method.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+ await check('Choosing a payment method enables both booking actions for a valid amount',`[...document.querySelectorAll('.accounting_free_income_form button[type=submit]')].every(button=>!button.disabled)`);
+ await c.evaluate(`(()=>{const form=document.querySelector('.accounting_free_income_form');form.requestSubmit();form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));})()`);
+ await check('Free income sends one request and preserves its description, payer and selected card payment',`__freeIncomeMessages.length===1&&__freeIncomeMessages[0].entry.description==='Spende ohne Artikel'&&__freeIncomeMessages[0].entry.buyer_type==='none'&&__freeIncomeMessages[0].entry.payment_method==='card'&&!!__freeIncomeMessages[0].request_id&&document.querySelector('.accounting_free_income_form button[type=submit]').disabled`);
  await c.evaluate('__finishFreeIncome()');
  await check('A free income is visible as paid with no remaining balance',`(()=>{const row=document.querySelector('.accounting_tree_none');return !document.querySelector('.accounting_free_income_form')&&row.textContent.includes('Spende ohne Artikel')&&row.classList.contains('accounting_row_done')&&row.querySelector('.accounting_open,.accounting_done')?.textContent.includes('0,00')})()`);
 
  await c.evaluate(`(()=>{document.querySelector('.accounting_tree_none .registration_accounting_button').click()})()`);
  await click('.accounting_free_income_toggle');
+ await check('Each new payment requires a fresh payment-method choice',`document.querySelector('.registration_payment_form').elements.payment_method.value===''&&[...document.querySelectorAll('.registration_payment_form button[type=submit]')].every(button=>button.disabled)`);
  await c.evaluate(`(()=>{
   window.__receiptRequests=[];const original=send;
   window.send=(message,callback)=>{if(message.type==='registration_accounting_document'){__receiptRequests.push(message);return;}return original(message,callback);};
-  const form=document.querySelector('.accounting_free_income_form');form.elements.description.value='Spende mit Quittung';form.elements.amount.value='12,50';form.elements.amount.dispatchEvent(new Event('input',{bubbles:true}));form.requestSubmit(form.querySelector('.accounting_book_print'));
+  const form=document.querySelector('.accounting_free_income_form');form.elements.description.value='Spende mit Quittung';form.elements.amount.value='12,50';form.elements.amount.dispatchEvent(new Event('input',{bubbles:true}));form.elements.payment_method.value='transfer';form.elements.payment_method.dispatchEvent(new Event('change',{bubbles:true}));form.requestSubmit(form.querySelector('.accounting_book_print'));
   __finishFreeIncome();
  })()`);
  await check('Book and print creates a receipt for the newly saved payment',`__receiptRequests.length===1&&__receiptRequests[0].document.document_type==='receipt'&&__receiptRequests[0].document.payment_entry_id==='income-test-payment'&&__receiptRequests[0].document.lines[0].description==='Spende mit Quittung'&&!document.querySelector('.accounting_free_income_form')`);
@@ -75,13 +82,14 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
  await c.evaluate(`(()=>{const original=send;window.__normalPaymentMessages=[];window.send=(message,callback)=>{if(message.type==='registration_accounting_entry'){__normalPaymentMessages.push(message);window.__completeNormalPayment=()=>callback(null,{entry:{...message.entry,id:'normal-'+__normalPaymentMessages.length}});return;}return original(message,callback);};})()`);
  for(const [name,print] of [['Mia Becker',false],['Finn Sommer',true]]) {
   await c.evaluate(`(()=>{for(let i=0;i<3;i++)document.querySelectorAll('.accounting_tree_toggle[aria-expanded="false"]').forEach(button=>button.click());const row=[...document.querySelectorAll('.accounting_tree_row')].find(row=>row.textContent.includes(${JSON.stringify(name)})&&row.querySelector('.registration_accounting_button'));row.querySelector('.registration_accounting_button').click();})()`);
+  await check('Existing open positions also require an explicit payment method for '+name,`document.querySelector('.registration_payment_form').elements.payment_method.value===''&&[...document.querySelectorAll('.registration_payment_form button[type=submit]')].every(button=>button.disabled)`);
   await c.evaluate(`(()=>{const form=document.querySelector('.registration_payment_form');window.__beforeFreeTotal=parseFloat(form.elements.total_amount.value.replaceAll('.','').replace(',','.'));form.querySelector('.accounting_free_income_toggle').click();form.elements.description.value='Zusatz';form.elements.amount.value='2,50';form.elements.amount.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   await check('A free income adds to existing positions for '+name,`parseFloat(document.querySelector('.registration_payment_form').elements.total_amount.value.replaceAll('.','').replace(',','.'))===__beforeFreeTotal+2.5`);
   await click('.accounting_free_income_toggle');
   await check('Deselecting free income excludes and disables its fields for '+name,`(()=>{const form=document.querySelector('.registration_payment_form');return document.querySelector('.accounting-free-fields').hidden&&form.elements.description.disabled&&form.elements.amount.disabled&&parseFloat(form.elements.total_amount.value.replaceAll('.','').replace(',','.'))===__beforeFreeTotal})()`);
   await check('Payment total uses two decimal places and EUR for '+name,`document.querySelector('.registration_payment_form').elements.total_amount.value===(__beforeFreeTotal.toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' EUR')`);
   await check('Normal payment offers both actions for '+name,`[...document.querySelectorAll('.registration_payment_form button[type=submit]')].map(button=>button.textContent).join('|')==='Nur buchen|Buchen und Quittung drucken'`);
-  await c.evaluate(`(()=>{const form=document.querySelector('.registration_payment_form');form.requestSubmit(form.querySelector(${JSON.stringify(print?'.accounting_book_print':'button[type=submit]')}));form.dispatchEvent(new Event('submit',{cancelable:true}));})()`);
+  await c.evaluate(`(()=>{const form=document.querySelector('.registration_payment_form');form.elements.payment_method.value=${JSON.stringify(print?'card':'cash')};form.elements.payment_method.dispatchEvent(new Event('change',{bubbles:true}));form.requestSubmit(form.querySelector(${JSON.stringify(print?'.accounting_book_print':'button[type=submit]')}));form.dispatchEvent(new Event('submit',{cancelable:true}));})()`);
   await check('Both actions are blocked while saving '+name,`[...document.querySelectorAll('.registration_payment_form button[type=submit]')].every(button=>button.disabled)&&__normalPaymentMessages.length===${print?2:1}`);
   await c.evaluate('__completeNormalPayment()');
   await check('Receipt generation matches selected payment action for '+name,`__receiptRequests.length===${print?2:1}&&!document.querySelector('.registration_payment_dialog')`);
