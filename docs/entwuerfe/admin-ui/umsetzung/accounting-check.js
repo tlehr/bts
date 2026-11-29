@@ -73,11 +73,12 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
  await check('Each new payment requires a fresh payment-method choice',`document.querySelector('.registration_payment_form').elements.payment_method.value===''&&[...document.querySelectorAll('.registration_payment_form button[type=submit]')].every(button=>button.disabled)`);
  await c.evaluate(`(()=>{
   window.__receiptRequests=[];const original=send;
-  window.send=(message,callback)=>{if(message.type==='registration_accounting_document'){__receiptRequests.push(message);return;}return original(message,callback);};
+  window.send=(message,callback)=>{if(message.type==='registration_accounting_document'){__receiptRequests.push(message);window.__finishReceiptPrint=error=>callback(error,error?undefined:{document:{...message.document,id:'printed-receipt',document_number:'QU-PRINT-TEST'}});return;}return original(message,callback);};
   const form=document.querySelector('.accounting_free_income_form');form.elements.description.value='Spende mit Quittung';form.elements.amount.value='12,50';form.elements.amount.dispatchEvent(new Event('input',{bubbles:true}));form.elements.payment_method.value='transfer';form.elements.payment_method.dispatchEvent(new Event('change',{bubbles:true}));form.requestSubmit(form.querySelector('.accounting_book_print'));
   __finishFreeIncome();
  })()`);
  await check('Book and print creates a receipt for the newly saved payment',`__receiptRequests.length===1&&__receiptRequests[0].document.document_type==='receipt'&&__receiptRequests[0].document.payment_entry_id==='income-test-payment'&&__receiptRequests[0].document.lines[0].description==='Spende mit Quittung'&&!document.querySelector('.accounting_free_income_form')`);
+ await require('./accounting-print-check')({c,check});
 
  await c.evaluate(`(()=>{const original=send;window.__normalPaymentMessages=[];window.send=(message,callback)=>{if(message.type==='registration_accounting_entry'){__normalPaymentMessages.push(message);window.__completeNormalPayment=()=>callback(null,{entry:{...message.entry,id:'normal-'+__normalPaymentMessages.length}});return;}return original(message,callback);};})()`);
  for(const [name,print] of [['Mia Becker',false],['Finn Sommer',true]]) {

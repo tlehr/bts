@@ -96,13 +96,18 @@ class CDP {
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const base='http://127.0.0.1:'+server.address().port+'/static/mockups/admin/';
   profile=fs.mkdtempSync(path.join(os.tmpdir(),'bts-ui-preview-'));
-  chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',['--headless','--no-sandbox','--disable-dev-shm-usage','--mute-audio','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
+  chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',[...(process.env.BTS_NATIVE_PRINT_CHECK==='1'?['--window-position=-10000,0']:['--headless']),'--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--mute-audio','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
   let stderr='';chrome.stderr.on('data',s=>stderr+=s);
   const endpoint=await until(()=>/DevTools listening on (ws:\/\/[^\s]+)/.exec(stderr)?.[1]);
-  const list=await(await fetch('http://'+new URL(endpoint).host+'/json/list')).json();
-  ws=new WebSocket(list.find(p=>p.type==='page').webSocketDebuggerUrl);
+  if(process.env.BTS_NATIVE_PRINT_CHECK==='1') await fetch('http://'+new URL(endpoint).host+'/json/new?about:blank',{method:'PUT'});
+  const pageTarget=await until(async()=>{
+   const list=await(await fetch('http://'+new URL(endpoint).host+'/json/list')).json();
+   return list.find(p=>p.type==='page');
+  });
+  ws=new WebSocket(pageTarget.webSocketDebuggerUrl);
   await new Promise((r,j)=>{ws.once('open',r);ws.once('error',j);});
   c=new CDP(ws);
+  c.browserEndpoint=endpoint;
   await c.call('Runtime.enable');await c.call('Page.enable');await c.call('Network.enable');
   if(process.env.BTS_UI_PROFILE_FILE) {
    await c.call('Profiler.enable');await c.call('Profiler.setSamplingInterval',{interval:1000});await c.call('Profiler.start');profiling=true;

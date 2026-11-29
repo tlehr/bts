@@ -1,5 +1,5 @@
 /* global btsCashRegister, btsAccountingStock, btsRegistrationStatusIdentity */
-/* global btsLibraries, btsCertificateManual, btsOfficialPicker */
+/* global btsLibraries, btsPdfPrint, btsCertificateManual, btsOfficialPicker */
 /* global btsSpeechReadiness, cleitstand, btsAdminUpdates, btsScoresheetRemarks, btsAudioDevices, btsDurationInput, btsScoringSettings, btsDisplaySettings, btsDevicesWorkspace, btsLogoPicker, btsAdvertisementSettings, btsTickerSettings, btsMaintenanceSettings, btsRandomResultsSettings, btsLocationSettings, btsSpeechWorkspace, btsSpeechInfrastructure */
 'use strict';
 /* global btsSpeechService, btsSpeechHealth, btsServiceStatus, cancelAnnouncementPlayback, createSpeechQueue, createFreeAnnouncementForm, btsDialogActions, subscribeEmergencyAudio, btsCertificates, btsCertificateSelection, btsSettingsWorkspace, btsCallStatusUpdates */
@@ -13106,50 +13106,8 @@ function update_officials() {
 	}
 
 	async function print_accounting_document_pdf(accounting_document, options = {}) {
-		const bytes = await make_accounting_document_pdf(accounting_document, options);
-		const file = accounting_document_pdf_file(accounting_document, bytes);
-		const url = URL.createObjectURL(file);
-		const frame = window.document.createElement('iframe');
-		let cleanup_timer = null;
-		function cleanup() {
-			if (cleanup_timer) {
-				window.clearTimeout(cleanup_timer);
-			}
-			URL.revokeObjectURL(url);
-			uiu.remove(frame);
-		}
-		frame.setAttribute('aria-hidden', 'true');
-		frame.style.border = '0';
-		frame.style.height = '1px';
-		frame.style.left = '-10000px';
-		frame.style.opacity = '0';
-		frame.style.position = 'fixed';
-		frame.style.top = '0';
-		frame.style.width = '1px';
-		return new Promise((resolve, reject) => {
-			frame.addEventListener('load', function() {
-				cleanup_timer = window.setTimeout(cleanup, 120000);
-				try {
-					if (frame.contentWindow) {
-						frame.contentWindow.focus();
-						frame.contentWindow.print();
-						resolve();
-						return;
-					}
-					cleanup();
-					reject(new Error('PDF konnte nicht gedruckt werden.'));
-				} catch (err) {
-					cleanup();
-					reject(err);
-				}
-			}, { once: true });
-			frame.addEventListener('error', function() {
-				cleanup();
-				reject(new Error('PDF konnte nicht geladen werden.'));
-			}, { once: true });
-			window.document.body.appendChild(frame);
-			frame.src = url;
-		});
+		await btsPdfPrint.print(make_accounting_document_pdf(accounting_document, options),
+			{title:accounting_document_filename(accounting_document)});
 	}
 
 	function create_registration_invoice_document(account, summaries, callback) {
