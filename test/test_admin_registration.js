@@ -292,6 +292,7 @@ describe('admin registration statuses', function() {
 				lines: [{
 					description: '19x Meldegeld',
 					quantity: 19,
+					itemized: true,
 					unit_price: 7,
 					amount: 133,
 					sale_unit: 'Teilnehmer',
@@ -318,6 +319,7 @@ describe('admin registration statuses', function() {
 		assert.strictEqual(result.response.document.lines[0].sale_unit, 'Teilnehmer');
 		assert.deepStrictEqual(result.response.document.lines[0].position_ids, ['fee:player_1:hd_u19:main_draw']);
 		assert.deepStrictEqual(result.response.document.lines[0].caused_by, [{ label: 'Lyan Stubbe', detail: 'HD U19', amount: 7 }]);
+		assert.strictEqual(result.response.document.lines[0].itemized, true);
 		assert.strictEqual(result.response.document.total, 133);
 		assert.strictEqual(result.response.document.paid_total, 7);
 		assert.strictEqual(result.response.document.open_total, 126);

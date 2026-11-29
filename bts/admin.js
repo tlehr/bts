@@ -6401,6 +6401,7 @@ function _registration_accounting_document_line(raw) {
 		entry_id: _registration_accounting_text(raw.entry_id, 160),
 		position_id: position_ids[0] || '',
 		position_ids: [...new Set(position_ids)],
+		...(raw.itemized === true ? {itemized:true} : {}),
 		caused_by: caused_by.filter((cause) => {
 			const key = cause.label + ':' + (cause.detail || '') + ':' + (cause.amount == null ? '' : cause.amount);
 			if (caused_by_keys.has(key)) {

@@ -86,6 +86,7 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
   await c.evaluate('__completeNormalPayment()');
   await check('Receipt generation matches selected payment action for '+name,`__receiptRequests.length===${print?2:1}&&!document.querySelector('.registration_payment_dialog')`);
  }
+ await require('./accounting-receipt-check')({c,check,click,capture});
  await click('.leitstand-nav a[href$="/preview/"]');
  await check('The board remains reachable from accounting',`!!document.querySelector('.page-leitstand')&&!document.querySelector('.main_accounting')`);
  assert(!c.events.some(event=>event.method==='Runtime.exceptionThrown'),'No browser exceptions');

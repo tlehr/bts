@@ -11217,6 +11217,72 @@ function update_officials() {
 		};
 	}
 
+	function accounting_receipt_itemized_lines(lines, keep_payment_references = false) {
+		const payments = new Map(registration_accounting_entries(true)
+			.filter(entry => entry.kind === 'payment' && !entry.is_cancellation)
+			.map(entry => ['local:' + entry.id, entry]));
+		let accounts;
+		const positions = new Map();
+		function position_line(id) {
+			if (positions.has(id)) return positions.get(id);
+			accounts = accounts || collect_registration_accounting_accounts();
+			for (const account of accounts.values()) {
+				for (const field of ['fee_items', 'mandatory_items', 'local_entries']) {
+					const entry = (account[field] || []).find(entry =>
+						(field !== 'local_entries' || entry.kind === 'charge') &&
+						(field === 'local_entries' ? 'local:' + entry.id : entry.position_id) === id);
+					if (!entry) continue;
+					// Resolve each original position before grouping, so different fee
+					// rates and article prices never become an averaged unit price.
+					const summaries = accounting_position_summaries({
+						...account, fee_items: [], mandatory_items: [], local_entries: [], [field]: [entry],
+					}, false, 'direct');
+					const line = summaries.length === 1 ? accounting_document_line_from_summary(summaries[0]) : null;
+					positions.set(id, line);
+					return line;
+				}
+			}
+			positions.set(id, null);
+			return null;
+		}
+		return (lines || []).flatMap(line => {
+			if (line.itemized === true) return [line];
+			const ids = accounting_line_position_ids(line);
+			if (!ids.length || ids.some(id => !payments.has(id))) return [line];
+			const selected = [...new Set(ids)].map(id => payments.get(id));
+			const total = registration_money_number(selected.reduce((sum, payment) => sum + registration_money_number(payment.amount), 0));
+			// A rollup can contain only one person's share of a shared payment.
+			// Do not substitute the complete payment for that selected share.
+			if (total !== registration_money_number(line.amount)) return [line];
+			const itemized = [];
+			for (const payment of selected) {
+				const allocations = accounting_payment_allocations(payment), paid_lines = [];
+				for (const allocation of allocations) {
+					const invoice = allocation.target_type === 'invoice' && registration_accounting_documents().find(candidate =>
+						candidate.document_type === 'invoice' &&
+						((allocation.invoice_id && candidate.id === allocation.invoice_id) ||
+							(allocation.invoice_number && candidate.document_number === allocation.invoice_number)));
+					let details = invoice && registration_money_number(invoice.total) === allocation.amount
+						? invoice.lines || [] : (allocation.position_ids || []).map(position_line);
+					if (!details.length || details.some(detail => !detail) ||
+						registration_money_number(details.reduce((sum, detail) => sum + registration_money_number(detail.amount), 0)) !== allocation.amount) {
+						details = [];
+					}
+					paid_lines.push(...details);
+				}
+				if (!paid_lines.length || registration_money_number(paid_lines.reduce((sum, detail) => sum + registration_money_number(detail.amount), 0)) !== registration_money_number(payment.amount)) {
+					return [line];
+				}
+				// Keep payment references for receipt selection and duplicate checks;
+				// the visible quantities and prices describe the purchased positions.
+				itemized.push(...paid_lines.map(detail => keep_payment_references ? {
+					...detail, itemized: true, position_id: 'local:' + payment.id, position_ids: ['local:' + payment.id],
+				} : detail));
+			}
+			return itemized;
+		});
+	}
+
 	function accounting_receipt_display_lines(document) {
 		if (!document || document.document_type !== 'receipt') {
 			return accounting_document_merge_lines(document?.lines || []);
@@ -11224,8 +11290,9 @@ function update_officials() {
 		const allocations = Array.isArray(document.payment_allocations)
 			? document.payment_allocations
 			: [];
+		const document_lines = accounting_receipt_itemized_lines(document.lines || []);
 		if (allocations.length === 0) {
-			return accounting_document_merge_lines(document.lines || []);
+			return accounting_document_merge_lines(document_lines);
 		}
 		const lines = [];
 		allocations.forEach((allocation) => {
@@ -11244,13 +11311,13 @@ function update_officials() {
 		const open_position_ids = new Set(allocations
 			.filter((allocation) => allocation.target_type === 'open')
 			.flatMap((allocation) => allocation.position_ids || []));
-		accounting_document_merge_lines(document.lines || []).forEach((line) => {
+		accounting_document_merge_lines(document_lines).forEach((line) => {
 			const line_ids = accounting_line_position_ids(line);
 			if (line_ids.length === 0 || line_ids.some((id) => open_position_ids.has(id))) {
 				lines.push(line);
 			}
 		});
-		return lines.length > 0 ? accounting_document_merge_lines(lines) : accounting_document_merge_lines(document.lines || []);
+		return lines.length > 0 ? accounting_document_merge_lines(lines) : accounting_document_merge_lines(document_lines);
 	}
 
 	function accounting_account_open_invoices(account) {
@@ -13107,7 +13174,8 @@ function update_officials() {
 	}
 
 	function create_registration_paid_total_receipt_document(account, summaries, callback) {
-		const lines = accounting_document_merge_lines((summaries || []).map(accounting_document_line_from_summary))
+		const lines = accounting_document_merge_lines(accounting_receipt_itemized_lines(
+			(summaries || []).map(accounting_document_line_from_summary), true))
 			.filter((line) => registration_money_number(line.amount) > 0);
 		if (lines.length === 0) {
 			alert('Keine freien Zahlungspositionen ausgewählt.');
@@ -13663,6 +13731,11 @@ function update_officials() {
 			? context_causes.map((cause) => ({ ...cause, detail: cause.detail || description_detail }))
 			: context_causes;
 		const grouped_causes = accounting_group_causes_by_label(visible_causes);
+		if (document?.buyer_type === 'club' && grouped_causes.length === 1 &&
+			[document.buyer_name, document.club].some(name =>
+				String(name || '').trim() && String(name).trim() === grouped_causes[0].label)) {
+			return [];
+		}
 		if (document?.buyer_type !== 'player') {
 			return grouped_causes;
 		}
@@ -13767,7 +13840,7 @@ function update_officials() {
 		}
 		const prefix = source === 'children' ? 'Unterkonten' : '';
 		accounting_summary_field(account, 'fee_items', source).forEach((entry) => {
-			add_summary('charge:fee', {
+			add_summary('charge:fee:' + registration_money_number(entry.amount), {
 				kind: 'charge',
 				category: 'fee',
 				class_name: 'accounting_entry_line_fee',
