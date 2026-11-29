@@ -1029,7 +1029,7 @@ var change = (function() {
 			if (!d) {
 				curt.displays[curt.displays.length] = display_setting;
 				curt.displays.sort(utils.cmp_key('client_id'));
-				ctournament.update_display(display_setting, {tablets:visible_tablet(display_setting)});
+				ctournament.update_display(display_setting, {tablets:visible_tablet(display_setting), profiles:true});
 				return;
 			} else {
 				for (const field of ['court_id', 'displaysetting_id', 'online', 'hostname', 'panel_devicemode', 'client_ip', 'ip', 'battery', 'display_render_stats']) {

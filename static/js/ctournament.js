@@ -7149,6 +7149,8 @@ var ctournament = (function() {
 		devicesPage?.update();
 		if (options.tablets !== false) {
 			if (typeof cleitstand !== 'undefined') cleitstand.refreshTablets(display, options.tablet_fields);
+		}
+		if (options.profiles === true || options.tablets !== false) {
 			document.querySelector('.settings-displays')?.btsDisplaySettings?.update();
 		}
 	}

@@ -292,6 +292,16 @@ describe('live tournament match ordering', function() {
 		h.context.document.querySelector = () => assert.fail('No device table lookup is needed without a mounted device table');
 		for (let index = 0; index < 1000; index++) h.context.ctournament.update_display({client_id:'one'}, {tablets:false});
 	});
+	it('refreshes profile usage for a new TV independently of the tablet card', function() {
+		const h = harness();let updates = 0;
+		h.context.document.querySelector = selector => {
+			assert.strictEqual(selector, '.settings-displays');
+			return {btsDisplaySettings:{update() {updates++;}}};
+		};
+		h.context.cleitstand = {refreshTablets() {assert.fail('A new TV must not refresh the tablet card');}};
+		h.context.ctournament.update_display({client_id:'new-tv'}, {tablets:false,profiles:true});
+		assert.strictEqual(updates, 1);
+	});
 	it('applies the successor flag with the point, including false and a cleared timestamp', function() {
 		const h = harness(), match = h.matches[0], handler = h.routes.find(route => route.regex.test('t/default/')).handler;
 		for (const needed of [true, false]) {

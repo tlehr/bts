@@ -60,6 +60,13 @@ describe('Live display metadata', function() {
         assert.strictEqual(h.calls.update[0], display);
     });
 
+    it('refreshes profile usage when a TV connects without refreshing the tablet card', function() {
+        const h = harness();h.context.curt.displaysettings = [{id:'tv-profile',devicemode:'display'}];
+        h.status({client_id:'new-tv',displaysetting_id:'tv-profile',online:true,panel_devicemode:'display'});
+        assert.strictEqual(h.calls.options[0].tablets, false);
+        assert.strictEqual(h.calls.options[0].profiles, true);
+    });
+
     it('applies hostname, IP, mode and cleared battery without losing omitted assignment fields', function() {
         const display = { client_id: 'one', online: true, court_id: 'field', displaysetting_id: 'tablet', hostname: 'old', battery: { level: 0.8 } };
         const h = harness([display]);
