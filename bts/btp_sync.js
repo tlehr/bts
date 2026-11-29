@@ -4154,14 +4154,29 @@ function integrate_events(app, tkey, btp_state, callback) {
 function btp_event_match_counts(btp_state) {
 	const unwrap = (v) => (Array.isArray(v) && v.length === 1 ? v[0] : v);
 	const counts = new Map();
+	// Prepared playoffs can already contain matches and links before the first
+	// stage is drawn. Only that first competition stage establishes a draw.
+	const first_stages = new Map();
+	for (const stage of btp_state.stages.values()) {
+		if ([9998, 9999].includes(Number(unwrap(stage.StageType)))) continue;
+		const event_id = Number(unwrap(stage.EventID));
+		const previous = first_stages.get(event_id);
+		if (!previous ||
+			(Number(unwrap(stage.DisplayOrder)) - Number(unwrap(previous.DisplayOrder)) ||
+				Number(unwrap(stage.ID)) - Number(unwrap(previous.ID))) < 0) {
+			first_stages.set(event_id, stage);
+		}
+	}
 	if (btp_state.draws instanceof Map && btp_state.matches) {
 		const matches = btp_state.matches instanceof Map ? btp_state.matches.values() : btp_state.matches;
 		for (const match of matches) {
-			if (!match || !match.DrawID || !(match.IsMatch && unwrap(match.IsMatch))) continue;
+			if (!match || !match.DrawID || match.Link || !(match.IsMatch && unwrap(match.IsMatch))) continue;
 			const draw_id = unwrap(match.DrawID);
 			const draw = btp_state.draws.get(draw_id) || btp_state.draws.get(Number(draw_id)) || btp_state.draws.get(String(draw_id));
 			const event_id = draw && draw.EventID ? Number(unwrap(draw.EventID)) : null;
 			if (!Number.isFinite(event_id)) continue;
+			const first_stage = first_stages.get(event_id);
+			if (first_stage && Number(unwrap(draw.StageID)) !== Number(unwrap(first_stage.ID))) continue;
 			counts.set(event_id, (counts.get(event_id) || 0) + 1);
 		}
 	}

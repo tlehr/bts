@@ -266,6 +266,14 @@ describe('live tournament match ordering', function() {
 		assert.strictEqual(h.context.ctournament.get_registration_main_todos().length, 0);
 		assert(pendingReads > 0, 'The remaining registration inventory must still be considered');
 	});
+	it('keeps registration available when BTP reports an undrawn first stage despite existing playoff games', function() {
+		const h = harness(); let pendingReads = 0;
+		h.matches[0].setup.event_name = 'DE - Playoff';
+		h.context.curt.events = { events: [{ name: 'DE', is_drawn: false, match_count: 0,
+			get stages() { pendingReads++; return []; } }] };
+		assert.strictEqual(h.context.ctournament.get_registration_main_todos().length, 0);
+		assert(pendingReads > 0, 'Playoff games must not bypass the undrawn registration inventory');
+	});
 	it('clears completion timestamps from an authoritative reopened snapshot without replacing the match object', function() {
 		const h = harness(), match = h.matches[0];
 		Object.assign(match, {end_ts: 1234, duration_ms: 7890, btp_winner: 1, team1_won: true});match.setup.state = 'finished';

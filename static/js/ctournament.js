@@ -9343,7 +9343,12 @@ function update_officials() {
 	}
 
 	function is_registration_event_drawn(event) {
-		if (event?.is_drawn === true || Number(event?.match_count || 0) > 0) {
+		// The imported status refers to the first competition stage. Existing
+		// playoff games must not override an explicitly undrawn first stage.
+		if (typeof event?.is_drawn === 'boolean') {
+			return event.is_drawn;
+		}
+		if (Number(event?.match_count || 0) > 0) {
 			return true;
 		}
 		const event_name = String(event?.name || '');

@@ -30,7 +30,7 @@ async function fixture() {
 		]),
 		clubs: new Map([[50, { ID: [50], Name: ['Club'], DistrictID: [60] }]]),
 		districts: new Map([[60, { ID: [60], Name: ['BAY-01'] }]]),
-		draws: new Map([[100, { ID: [100], EventID: [1] }]]),
+		draws: new Map([[100, { ID: [100], EventID: [1], StageID: [10] }]]),
 		matches: [{ ID: [70], DrawID: [100], IsMatch: [true] }],
 	};
 	const sync = (key = 't1') => new Promise((resolve, reject) => {
@@ -100,6 +100,59 @@ _describe('BTP event integration cache', () => {
 		events = (await stored()).events;
 		assert.strictEqual(events[1].match_count, 0);
 		assert.strictEqual(events[1].is_drawn, false);
+	});
+
+	_it('uses only the first competition stage for drawn status, ignoring prepared playoffs and links', async () => {
+		const { state, sync, stored } = await fixture();
+		// Stage IDs and input order deliberately differ from competition order.
+		state.stages.set(5, { ID: [5], Name: ['Playoff'], EventID: [1], StageType: [2], DisplayOrder: [2] });
+		state.stages.set(1, { ID: [1], Name: ['Reserve'], EventID: [1], StageType: [9998], DisplayOrder: [0] });
+		state.stages.set(2, { ID: [2], Name: ['Excluded'], EventID: [1], StageType: [9999], DisplayOrder: [0] });
+		state.draws.set('200', { ID: ['200'], EventID: ['1'], StageID: ['5'] });
+		state.draws.set(300, { ID: [300], EventID: [1], StageID: [1] });
+		state.draws.set(400, { ID: [400], EventID: [1], StageID: [2] });
+		state.matches = new Map([
+			['playoff', { ID: [71], DrawID: [200], IsMatch: [true], From1: [1], From2: [2] }],
+			['playoff-link', { ID: [72], DrawID: [200], IsMatch: [true], Link: ['winner'] }],
+			['main-link', { ID: [73], DrawID: [100], IsMatch: [true], Link: ['winner'] }],
+			['reserve', { ID: [74], DrawID: [300], IsMatch: [true] }],
+			['excluded', { ID: [75], DrawID: [400], IsMatch: [true] }],
+		]);
+		const status = async () => {
+			await sync();
+			const event = (await stored()).events[0];
+			return [event.is_drawn, event.match_count];
+		};
+		assert.deepStrictEqual(await status(), [false, 0], 'prepared later stages must leave registration open');
+		state.matches.set('main', { ID: [76], DrawID: ['100'], IsMatch: [true] });
+		assert.deepStrictEqual(await status(), [true, 1]);
+		state.matches.get('main').EntryID = [30];
+		assert.deepStrictEqual(await status(), [true, 1], 'completed matches can carry their winning entry');
+		state.matches.delete('main');
+		assert.deepStrictEqual(await status(), [false, 0], 'removing the first draw must clear the status despite retained playoffs');
+		state.draws.get('200').StageID = ['10'];
+		assert.deepStrictEqual(await status(), [true, 1], 'changed draw-stage assignments must invalidate the cached status');
+	});
+
+	_it('uses an earlier qualification stage instead of always choosing the main draw', async () => {
+		const { state, sync, stored } = await fixture();
+		state.stages.set(40, { ID: [40], Name: ['Qualification'], EventID: [1], StageType: [3], DisplayOrder: [0] });
+		state.draws.set(200, { ID: [200], EventID: [1], StageID: [40] });
+		await sync();
+		assert.strictEqual((await stored()).events[0].is_drawn, false, 'main-draw matches do not establish a qualification draw');
+		state.matches.push({ ID: [71], DrawID: [200], IsMatch: [true] });
+		await sync();
+		assert.strictEqual((await stored()).events[0].is_drawn, true);
+	});
+
+	_it('does not infer a draw from matches without a stage assignment when competition stages are known', async () => {
+		const { state, sync, stored } = await fixture();
+		delete state.draws.get(100).StageID;
+		await sync();
+		assert.strictEqual((await stored()).events[0].is_drawn, false);
+		state.stages.clear();
+		await sync();
+		assert.strictEqual((await stored()).events[0].is_drawn, true, 'legacy responses without stages retain event-level detection');
 	});
 
 	_it('repairs locally changed or reset payloads and detects deleted and replacement tournaments', async () => {
