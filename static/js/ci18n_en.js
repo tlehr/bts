@@ -196,8 +196,8 @@ var ci18n_en = Object.assign(
 	'display_setting:shuttle_counter': 'Show shuttle counter: ',
 	'display_setting:editmode_doubleclick': 'Touch-Erkennung: ',
 	'display_setting:settings_style': 'User Interface: ',
-	'display_setting:network_timeout': 'Network timeout: ',
-	'display_setting:network_update_interval': 'Network repeat interval: ',
+	'display_setting:network_timeout': 'Connection wait timeout: ',
+	'display_setting:network_update_interval': 'Retry interval after network errors: ',
 	'display_setting:displaymode_update_interval': 'Displaymode Update Intervall (ms): ',
 
 	'tournament:edit:tournament': 'Tournament',

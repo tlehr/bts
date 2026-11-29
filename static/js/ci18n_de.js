@@ -196,8 +196,8 @@ var ci18n_de = Object.assign(
 	'display_setting:shuttle_counter': 'Federballzähler anzeigen',
 	'display_setting:editmode_doubleclick': 'Manuelles bearbeiten mit Doppelklick auf Feld',
 	'display_setting:settings_style': 'Oberfläche: ',
-	'display_setting:network_timeout': 'Netzwerk-Timeout: ',
-	'display_setting:network_update_interval': 'Netzwerk-Wiederholungszeit: ',
+	'display_setting:network_timeout': 'Maximale Wartezeit beim Verbindungsaufbau: ',
+	'display_setting:network_update_interval': 'Wiederholungsabstand bei Netzwerkfehlern: ',
 	'display_setting:displaymode_update_interval': 'Displaymode Update Intervall (ms): ',
 	
 

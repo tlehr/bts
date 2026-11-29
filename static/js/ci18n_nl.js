@@ -161,8 +161,8 @@ var ci18n_nl = Object.assign(
 	'display_setting:shuttle_counter': 'Toon shuttleteller: ',
 'display_setting:editmode_doubleclick': 'Touch-herkenning: ',
 	'display_setting:settings_style': 'Gebruikersinterface: ',
-	'display_setting:network_timeout': 'Netwerktimeout: ',
-	'display_setting:network_update_interval': 'Netwerk-herhalingsinterval: ',
+	'display_setting:network_timeout': 'Maximale wachttijd voor verbinding: ',
+	'display_setting:network_update_interval': 'Herhalingsinterval na netwerkfouten: ',
 	'display_setting:displaymode_update_interval': 'Schermmodus-update-interval (ms): ',
 
 	'tournament:edit:tournament': 'Toernooi',

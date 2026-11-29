@@ -7078,7 +7078,7 @@ var ctournament = (function() {
 			uiu.visible(primarySection, !isRegistrationTabletMode);
 		}
 		if (technicalSection) {
-			uiu.visible(technicalSection, !isRegistrationTabletMode);
+			uiu.visible(technicalSection, !isDisplayMode && !isRegistrationTabletMode);
 		}
 		const umpirePanelOnlyTabletFields = {
 			show_announcements: true,
