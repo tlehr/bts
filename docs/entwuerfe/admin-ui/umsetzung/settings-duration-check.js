@@ -10,6 +10,8 @@ module.exports = async function({c, verify, key, capture}) {
  await verify('All fifteen duration settings share minutes:seconds inputs and a visible minutes suffix', String.raw`__durationFields.length===15&&__durationFields.every(node=>node.type==='text'&&node.placeholder==='0:00'&&node.btsDuration&&node.parentElement.querySelector('.settings-field-unit').textContent==='Minuten'&&node.getAttribute('aria-describedby'))&&!document.querySelector('.settings-content input[type=time]')`);
  for (const [name, text, stored] of [
   ['tabletoperator_break_seconds','5:30',330],
+  ['technical_official_break_after_assignment_seconds','10:00',600],
+  ['technical_official_break_after_assignment_seconds','0:00',0],
   ['preparation_call_time_limit_before_scheduled_minutes','30:30',30.5],
   ['self_check_in_called_overlay_duration_ms','0:12,5',12500],
   ['announcement_pause_time_ms','0:00.125',.125],
@@ -19,6 +21,7 @@ module.exports = async function({c, verify, key, capture}) {
   await verify('Entering '+text+' in '+name+' preserves its existing storage unit', `__settingsCommands.at(-1).field===${JSON.stringify(name)}&&__settingsCommands.at(-1).value===${stored}`);
   await c.evaluate(`__settingsReply(${JSON.stringify(name)})`);
  }
+ await verify('Disabling the official break saves a numeric zero and keeps its minutes:seconds format', String.raw`curt.technical_official_break_after_assignment_seconds===0&&__durationField('technical_official_break_after_assignment_seconds').value==='0:00'&&__durationField('technical_official_break_after_assignment_seconds').checkValidity()`);
  await verify('Second fractions normalize to a decimal comma while retaining millisecond precision', String.raw`__durationField('announcement_pause_time_ms').value==='0:00,125'&&__durationField('self_check_in_called_overlay_duration_ms').value==='0:12,5'&&__durationField('btp_autofetch_timeout_intervall').value==='0:01,5'`);
  for (const [name, text] of [
   ['tabletoperator_break_seconds',''],['tabletoperator_break_seconds','5'],['tabletoperator_break_seconds','0:60'],

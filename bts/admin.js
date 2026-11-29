@@ -622,6 +622,10 @@ function handle_tournament_edit_prop(app, ws, msg) {
 			for (const changed_field of Object.keys(props)) {
 				notify_change(app, key, 'prop_changed', {field: changed_field, value: t[changed_field]});
 			}
+			if (Object.prototype.hasOwnProperty.call(props, 'technical_official_break_after_assignment_seconds')) {
+				const match_utils = require('./match_utils');
+				match_utils.queue_process_expired_technical_official_breaks(app, key);
+			}
 
 			if (!tournament.displaysettings_general || (field === 'displaysettings_general' && tournament.displaysettings_general != t.displaysettings_general)){
 				const bupws = require('./bupws');
