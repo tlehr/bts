@@ -95,6 +95,14 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
   await c.evaluate('__completeNormalPayment()');
   await check('Receipt generation matches selected payment action for '+name,`__receiptRequests.length===${print?2:1}&&!document.querySelector('.registration_payment_dialog')`);
  }
+ await c.evaluate(`__finishReceiptPrint({message:'Accounting document position already used fee:10:1:main_draw'})`);
+ await check('Receipt creation failure opens a modal with a red heading and keeps the booked payment closed',`(()=>{const dialog=document.querySelector('.bts-confirm-dialog[open]');return dialog?.getAttribute('role')==='alertdialog'&&dialog.classList.contains('is-danger')&&getComputedStyle(dialog.querySelector('.bts-confirm-heading')).backgroundColor==='rgb(175, 69, 62)'&&dialog.textContent.includes('Quittung konnte nicht erstellt werden')&&dialog.textContent.includes('Zahlung ist bereits gebucht')&&dialog.textContent.includes('nicht erneut buchen')&&dialog.textContent.includes('fee:10:1:main_draw')&&dialog.querySelectorAll('button').length===1&&document.activeElement===dialog.querySelector('.bts-confirm-accept')&&!document.querySelector('.registration_payment_dialog')&&__normalPaymentMessages.length===2&&__receiptRequests.length===2})()`);
+ await check('Receipt failure is logged once with its payment context',`cerror.entries().filter(entry=>entry.message.includes('fee:10:1:main_draw')).length===1`);
+ if(capture) await capture('accounting-payment-receipt-error',true);
+ await c.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Tab',shiftKey:true,bubbles:true,cancelable:true}))`);
+ await check('The error dialog traps keyboard focus without a hidden cancel action',`document.activeElement===document.querySelector('.bts-confirm-content')`);
+ await c.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`);
+ await check('Dismissing the receipt error returns to accounting without booking again',`!document.querySelector('.bts-confirm-dialog')&&!!document.querySelector('.page-accounting')&&__normalPaymentMessages.length===2`);
  await require('./accounting-receipt-check')({c,check,click,capture});
  await click('.leitstand-nav a[href$="/preview/"]');
  await check('The board remains reachable from accounting',`!!document.querySelector('.page-leitstand')&&!document.querySelector('.main_accounting')`);

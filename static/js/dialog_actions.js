@@ -8,7 +8,7 @@ var btsDialogActions = (() => {
  function dismissConfirmation(owner) {
   if (confirmation && (!owner || confirmation.owner === owner || owner.contains(confirmation.owner))) confirmation.finish(false);
  }
- function confirm({owner, title, message, confirmLabel, cancelLabel, danger = false, warning = false, returnFocus, verification}) {
+ function confirm({owner, title, message, confirmLabel, cancelLabel, danger = false, warning = false, returnFocus, verification, acknowledge = false}) {
   if (!owner?.isConnected || confirmation?.owner === owner) return Promise.resolve(false);
   dismissConfirmation();
   const document = owner.ownerDocument, previousFocus = returnFocus || document.activeElement;
@@ -29,7 +29,7 @@ var btsDialogActions = (() => {
    } else {const text = document.createElement('p');text.textContent = paragraph;content.append(text);}
   }
   const footer = document.createElement('div');footer.className = 'bts-confirm-actions';
-  const cancel = document.createElement('button');cancel.type = 'button';cancel.className = 'bts-confirm-cancel';cancel.textContent = cancelLabel;cancel.autofocus = true;
+  const cancel = document.createElement('button');cancel.type = 'button';cancel.className = 'bts-confirm-cancel';cancel.textContent = cancelLabel;
   const accept = document.createElement('button');accept.type = 'button';accept.className = 'bts-confirm-accept';accept.textContent = confirmLabel;
   let verificationInput;
   if (verification) {
@@ -46,7 +46,9 @@ var btsDialogActions = (() => {
    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
    path.setAttribute('d', 'm12 3 10 18H2Z M12 9v5M12 17v1');icon.append(path);heading.prepend(icon);
   }
-  footer.append(cancel, accept);dialog.append(heading, content, footer);
+  const firstControl = acknowledge ? accept : cancel;firstControl.autofocus = true;
+  if (!acknowledge) footer.append(cancel);
+  footer.append(accept);dialog.append(heading, content, footer);
   let resolve, completed = false;
   const promise = new Promise(done => {resolve = done;});
   const lifetime = new AbortController(), {signal} = lifetime;
@@ -75,11 +77,11 @@ var btsDialogActions = (() => {
    if (event.key === 'Escape') {event.preventDefault();event.stopPropagation();finish(false);return;}
    if (event.key !== 'Tab') return;
    event.preventDefault();event.stopPropagation();
-   const fields = [content, verificationInput, cancel, accept].filter(node => node && !node.disabled), current = fields.indexOf(document.activeElement);
+   const fields = [content, verificationInput, acknowledge ? null : cancel, accept].filter(node => node && !node.disabled), current = fields.indexOf(document.activeElement);
    fields[(current + (event.shiftKey ? -1 : 1) + fields.length) % fields.length].focus();
   }, {signal});
   document.body.append(dialog);observer.observe(document.body, {childList: true, subtree: true});
-  try {dialog.showModal();cancel.focus({preventScroll: true});}
+  try {dialog.showModal();firstControl.focus({preventScroll: true});}
   catch (error) {finish(false);throw error;}
   return promise;
  }
@@ -131,7 +133,8 @@ var btsDialogActions = (() => {
   };
   instances.set(form, controller);notify();return controller;
  }
- return { create, get: form => instances.get(form), control, snapshot, confirm, dismissConfirmation };
+ const alert = options => confirm({...options, acknowledge:true, danger:true, confirmLabel:'Schließen'});
+ return { create, get: form => instances.get(form), control, snapshot, confirm, alert, dismissConfirmation };
 })();
 
 /*@DEV*/

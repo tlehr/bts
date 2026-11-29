@@ -10,9 +10,9 @@ module.exports = async function cancel(app, key, entry_id, reason, expected_amou
  for (let attempt = 0; attempt < 5; attempt++) {
   const tournament = await app.db.tournaments.findOne_async({key});
   if (!tournament) throw new Error('Turnier nicht gefunden.');
-  const entries = tournament.accounting_entries || [];
+  const entries = tournament.accounting_entries || [], documents = tournament.accounting_documents || [];
   const existing = entries.find(entry => entry.kind === 'payment' && entry.is_cancellation && entry.voids_entry_id === entry_id);
-  if (existing) return {entry: existing};
+  if (existing) return {entry:existing, documents:documents.filter(document => document.payment_cancellation_entry_id === existing.id)};
   let original = entries.find(entry => entry.id === entry_id);
   if (!original && String(entry_id).startsWith('btp:')) {
    const remote = (tournament.btp_payments?.payments || []).find(payment => 'btp:' + (payment.guid || payment.id) === entry_id);
@@ -34,13 +34,15 @@ module.exports = async function cancel(app, key, entry_id, reason, expected_amou
    btp_payment_transfers: transfers, btp_payment_needsync: transfers.length > 0,
    btp_payment_sync_status: transfers.length ? 'pending' : ''};
   for (const field of ['btp_payment_sent_at','btp_payment_sending_at','btp_payment_synced_at']) delete entry[field];
+  const receipts = require('./accounting_receipt_cancellations')({...tournament, accounting_entries:entries.concat(entry)}, {date, paymentIds:[entry_id]});
   const [count] = await app.db.tournaments.update_async({key, $where: function() {
-   return isDeepStrictEqual(this.accounting_entries || [], entries) && (!original.btp_source_payment || isDeepStrictEqual(this.btp_payments,tournament.btp_payments));
-  }}, {$push: {accounting_entries: entry}}, {});
+   return isDeepStrictEqual(this.accounting_entries || [], entries) && isDeepStrictEqual(this.accounting_documents || [], documents) && (!original.btp_source_payment || isDeepStrictEqual(this.btp_payments,tournament.btp_payments));
+  }}, {$push:{accounting_entries:entry}, ...(receipts.changed.length ? {$set:{accounting_documents:receipts.documents}} : {})}, {});
   if (!count) continue;
   require('./admin').notify_change(app,key,'registration_accounting_entry',{entry});
+  for (const document of receipts.changed) require('./admin').notify_change(app,key,'registration_accounting_document',{document});
   if (transfers.length) require('./btp_manager').update_payments(app,key,transfers,entry.id);
-  return {entry};
+  return {entry, documents:receipts.changed};
  }
  throw new Error('Buchungen wurden gleichzeitig geändert. Bitte erneut versuchen.');
 };

@@ -10821,10 +10821,11 @@ function update_officials() {
 			document,
 		}, function(err, response) {
 			if (err) {
-				cerror.net(err);
+				if (options.reportError !== false) cerror.net(err);
 				if (callback) callback(err);
 				return;
 			}
+			(response?.documents || []).forEach(remember_registration_accounting_document);
 			if (response && response.document) {
 				remember_registration_accounting_document(response.document);
 			}
@@ -11901,7 +11902,7 @@ function update_officials() {
 			open_total: 0,
 			note: note_parts.join('\n'),
 			issued_at: payment_date,
-		}, callback);
+		}, callback, {reportError:false});
 	}
 
 	const payment_buyer_pickers = new Set();
@@ -12060,7 +12061,7 @@ function update_officials() {
 				});
 			}
 			button.addEventListener('click', () => {
-				const reason = prompt(shared_note + (account.account_type === 'club' && !shared ? 'Gesamte Zahlung für ' + accounting_account_label(account) + ' über ' : 'Zahlung über ') + registration_money_label(entry.amount) + ' stornieren? Bitte den Grund angeben. Alle dieser Zahlung zugeordneten Beträge werden wieder offen.');
+				const reason = prompt(shared_note + (account.account_type === 'club' && !shared ? 'Gesamte Zahlung für ' + accounting_account_label(account) + ' über ' : 'Zahlung über ') + registration_money_label(entry.amount) + ' stornieren? Bitte den Grund angeben. Alle dieser Zahlung zugeordneten Beträge werden wieder offen. Zugehörige Quittungen werden ebenfalls durch Stornobelege aufgehoben.');
 				if (!reason?.trim()) return;
 				button.disabled = true;
 				const tournament_key = curt.key;
@@ -12068,6 +12069,7 @@ function update_officials() {
 					if (curt.key !== tournament_key) return;
 					if (err) { button.disabled = false; return cerror.net(err); }
 					remember_registration_accounting_entry(response.entry);
+					(response.documents || []).forEach(remember_registration_accounting_document);
 					ui_accounting();
 					close_registration_payment_dialog();
 				});
@@ -12081,13 +12083,17 @@ function update_officials() {
 		close_registration_payment_dialog();
 		if (current_view === 'accounting') ui_accounting();
 		if (!print_receipt) return;
+		const report = (title, message) => {
+			cerror.net({message});
+			btsDialogActions.alert({owner:document.body, title, message});
+		};
 		create_registration_receipt_document(payer, payment_entry, (error, response) => {
 			if (error) {
-				cerror.net({message: 'Zahlung ist gebucht, die Quittung konnte aber nicht erstellt werden. Bitte über „Beleg“ erneut versuchen. ' + (error.message || '')});
+				report('Quittung konnte nicht erstellt werden', 'Die Zahlung ist bereits gebucht. Bitte nicht erneut buchen.\n\nBitte die Quittung über „Beleg“ erneut erstellen.\n\nDetails: ' + (error.message || 'Unbekannter Fehler.'));
 				return;
 			}
 			print_accounting_document_pdf(response.document).catch(err => {
-				cerror.net({message: 'Zahlung und Quittung sind gespeichert. Drucken fehlgeschlagen; bitte über „Beleg“ erneut drucken. ' + err.message});
+				report('Drucken fehlgeschlagen', 'Zahlung und Quittung sind gespeichert. Bitte nicht erneut buchen.\n\nDie Quittung kann über „Beleg“ erneut gedruckt werden.\n\nDetails: ' + err.message);
 			});
 		}, context);
 	}

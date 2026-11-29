@@ -6536,6 +6536,12 @@ function _registration_accounting_document_payload(app, msg, tournament) {
 	if (lines.length === 0) {
 		return { error: { message: 'Accounting document requires lines' } };
 	}
+	if (document_type === 'receipt') {
+		const cancelled = new Set((tournament.accounting_entries || []).filter(entry => entry.kind === 'payment' && entry.is_cancellation && entry.voids_entry_id).map(entry => entry.voids_entry_id));
+		if (cancelled.has(raw.payment_entry_id) || lines.some(line => line.position_ids.some(id => id.startsWith('local:') && cancelled.has(id.slice(6))))) {
+			return {error:{message:'Die Zahlung wurde inzwischen storniert. Bitte die Buchhaltung neu öffnen.'}};
+		}
+	}
 	const used_position_ids = new Set();
 	(Array.isArray(tournament?.accounting_documents) ? tournament.accounting_documents : [])
 		.filter((document) => document && document.document_type === document_type && document.status !== 'cancelled')
@@ -6610,13 +6616,23 @@ function handle_registration_accounting_document(app, ws, msg) {
 		if (find_err || !tournament) {
 			return ws.respond(msg, find_err || { message: 'No tournament ' + tournament_key });
 		}
-		const payload = _registration_accounting_document_payload(app, msg, tournament);
+		let repairs, payload;
+		try {
+			// Repair receipts left active by older payment cancellations only when
+			// they concern the same buyer or positions. Keep the repair and new
+			// receipt together so a failed creation cannot partially change history.
+			repairs = msg.document?.document_type === 'receipt'
+				? require('./accounting_receipt_cancellations')(tournament, {date:now_iso(app), positionIds:_registration_accounting_document_position_ids(msg.document),
+					buyer:{type:_registration_accounting_text(msg.document.buyer_type || 'player',40), id:_registration_accounting_text(msg.document.buyer_id || msg.document.player_id || (msg.document.buyer_type === 'none' ? 'none' : ''),120)}})
+				: {documents:tournament.accounting_documents || [], changed:[]};
+			payload = _registration_accounting_document_payload(app, msg, {...tournament, accounting_documents:repairs.documents});
+		} catch (error) {return ws.respond(msg, {message:error.message});}
 		if (payload.error) {
 			return ws.respond(msg, payload.error);
 		}
 		app.db.tournaments.update(
-			{ key: tournament_key, $where: function() { return require('util').isDeepStrictEqual(this.accounting_documents || [], tournament.accounting_documents || []); } },
-			{ $push: { accounting_documents: payload.document } },
+			{ key: tournament_key, $where: function() { return require('util').isDeepStrictEqual(this.accounting_documents || [], tournament.accounting_documents || []) && require('util').isDeepStrictEqual(this.accounting_entries || [], tournament.accounting_entries || []); } },
+			{ $set: { accounting_documents: repairs.documents.concat(payload.document) } },
 			{ returnUpdatedDocs: true },
 			function(update_err, num) {
 				if (update_err) {
@@ -6625,8 +6641,9 @@ function handle_registration_accounting_document(app, ws, msg) {
 				if (num !== 1) {
 					return ws.respond(msg, { message: 'Belege wurden gleichzeitig geändert. Bitte erneut versuchen.' });
 				}
+				for (const document of repairs.changed) notify_change(app, tournament_key, 'registration_accounting_document', {document});
 				notify_change(app, tournament_key, 'registration_accounting_document', { document: payload.document });
-				return ws.respond(msg, null, { document: payload.document });
+				return ws.respond(msg, null, { document: payload.document, documents:repairs.changed });
 			}
 		);
 	});
