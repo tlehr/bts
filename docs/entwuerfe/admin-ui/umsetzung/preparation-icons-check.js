@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path');
 
 module.exports = async function({c,open,metrics,key,capture,check,previews}) {
  const checks=[];
- const verify=async(name,expression)=>{try{await check(name,expression);checks.push(name);}catch(error){console.error(JSON.stringify(await c.evaluate('__prepIconButtons(\'CH\').map(node=>({html:node.outerHTML}))')));throw error;}};
+ const verify=async(name,expression)=>{try{await check(name,expression);checks.push(name);}catch(error){console.error(JSON.stringify(await c.evaluate(String.raw`({scale:parseFloat(getComputedStyle(document.body).zoom)||1,buttons:__prepIconButtons('CH').map(node=>({image:node.querySelector('img')?.getBoundingClientRect().toJSON(),imageStyle:node.querySelector('img')?Object.fromEntries(['width','height'].map(key=>[key,getComputedStyle(node.querySelector('img'))[key]])):null,target:node.getBoundingClientRect().toJSON(),row:node.closest('tr').getBoundingClientRect().toJSON(),clientWidth:node.clientWidth,status:Object.fromEntries(['width','left','right','top','transform','boxSizing','borderLeftWidth','borderRightWidth'].map(key=>[key,getComputedStyle(node,'::after')[key]]))}))})`)));throw error;}};
  await open(1920,1080);
  await c.call('Emulation.setFocusEmulationEnabled',{enabled:true});
  await c.evaluate(String.raw`(()=>{
@@ -40,7 +40,21 @@ module.exports = async function({c,open,metrics,key,capture,check,previews}) {
   await metrics(width,1000);
   for(const density of ['normal','comfort','compact']) {
    await c.evaluate(`for(let i=0;i<3&&document.querySelector('.page-leitstand').dataset.density!==${JSON.stringify(density)};i++)document.querySelector('[data-action="density"]').click()`);
-   await verify('Custom preparation images fit their click targets with speech status in the upper right at '+width+' in '+density, String.raw`(()=>{const buttons=__prepIconButtons('CH').filter(node=>node.getBoundingClientRect().width);return buttons.length>0&&buttons.every(node=>{const image=node.querySelector('img').getBoundingClientRect(),button=node.getBoundingClientRect(),row=node.closest('tr').getBoundingClientRect();const status=getComputedStyle(node,'::after'),statusWidth=parseFloat(status.width)+(status.boxSizing==='border-box'?0:parseFloat(status.borderLeftWidth)+parseFloat(status.borderRightWidth)),statusLeft=parseFloat(status.left);return (!Number.isFinite(statusLeft)||Math.abs(statusLeft+statusWidth-node.clientWidth)<.25)&&parseFloat(status.right)===0&&parseFloat(status.top)===0&&status.transform==='none'&&image.width===24&&image.height===18&&image.left>=button.left-.2&&image.right<=button.right+.2&&image.top>=button.top-.2&&image.bottom<=button.bottom+.2&&image.top>=row.top-.2&&image.bottom<=row.bottom+.2;})&&document.documentElement.scrollWidth<=innerWidth+1})()`);
+   await verify('Custom preparation images fit their click targets with speech status in the upper right at '+width+' in '+density, String.raw`(()=>{
+    const buttons=__prepIconButtons('CH').filter(node=>node.getBoundingClientRect().width);
+    // Bounding rectangles include the compact board's body zoom; CSS sizes do not.
+    const scale=parseFloat(getComputedStyle(document.body).zoom)||1;
+    return buttons.length>0&&buttons.every(node=>{
+     const image=node.querySelector('img').getBoundingClientRect();
+     const button=node.getBoundingClientRect(),row=node.closest('tr').getBoundingClientRect();
+     const status=getComputedStyle(node,'::after'),statusWidth=parseFloat(status.width)+(status.boxSizing==='border-box'?0:parseFloat(status.borderLeftWidth)+parseFloat(status.borderRightWidth)),statusLeft=parseFloat(status.left);
+     return (!Number.isFinite(statusLeft)||Math.abs(statusLeft+statusWidth-node.clientWidth)<.25)&&
+      parseFloat(status.right)===0&&parseFloat(status.top)===0&&status.transform==='none'&&
+      Math.abs(image.width-24*scale)<.25&&Math.abs(image.height-18*scale)<.25&&
+      image.left>=button.left-.2&&image.right<=button.right+.2&&image.top>=button.top-.2&&image.bottom<=button.bottom+.2&&
+      image.top>=row.top-.2&&image.bottom<=row.bottom+.2;
+    })&&document.documentElement.scrollWidth<=innerWidth+1;
+   })()`);
   }
  }
  await verify('Hall images and the other call controls remain separated within the shared preparation area', String.raw`[...document.querySelectorAll('.unassigned_container tr[data-match_id]')].every(row=>{const cell=row.querySelector('td.call_td'),score=row.querySelector('td.score');if(!cell||!score)return true;const right=cell.getBoundingClientRect().right,left=score.getBoundingClientRect().left,boxes=[...cell.querySelectorAll('.match_preparation_call_button,.preparation_debug_icon')].map(node=>node.getBoundingClientRect()).filter(box=>box.width);return boxes.every((box,index)=>box.left>=left-.2&&box.right<=right+.2&&boxes.slice(index+1).every(other=>box.right<=other.left+.2||box.left>=other.right-.2));})`);

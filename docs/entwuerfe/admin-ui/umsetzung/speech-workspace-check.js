@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('fs'),path=require('path');
 
-module.exports=async function({c,open,metrics,capture,verify,previews}) {
+module.exports=async function({c,open,metrics,capture,verify}) {
  const settle=expression=>c.evaluate('(async()=>{for(let i=0;i<150;i++){if('+expression+')return;await new Promise(resolve=>setTimeout(resolve,20));}throw new Error("Speech workspace did not settle");})()');
  await open(1920,1080);
  await c.call('Emulation.setFocusEmulationEnabled',{enabled:true});
@@ -46,7 +46,7 @@ module.exports=async function({c,open,metrics,capture,verify,previews}) {
   for(let i=0;!c.events.slice(start).some(event=>event.method==='Page.loadEventFired');i++) {
    if(i===200)throw new Error('Speech workspace reload did not finish');await new Promise(resolve=>setTimeout(resolve,20));
   }
-  await c.evaluate(fs.readFileSync(path.join(previews,'fixture.js'),'utf8'));
+  await c.evaluate(fs.readFileSync(path.join(__dirname,'fixture.js'),'utf8'));
   await settle('!!document.querySelector(".page-speech")');
   await verify('Reloading the speech-system URL directly opens '+(area||'preparation'),`document.querySelector('.page-speech').dataset.speechSection===${JSON.stringify(area||'preparation')}&&document.querySelector('.board-page-title').textContent==='BTS – Sprachsystem'&&document.querySelectorAll('.page-speech').length===1`);
  }
