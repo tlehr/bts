@@ -2438,6 +2438,15 @@ var ctournament = (function() {
 				certificate_age_class_splits: certificateAgeClassSplits,
 				certificate_senior_age_basis: ageBasisInput.value,
 			}),
+			getIssues: option => ccsvexport.get_certificate_placement_issues(tournament.matches, option, Number(countInput.value)),
+			getPlacementEntries: event_name => ccsvexport.get_certificate_placement_entries(tournament.matches, event_name, tournament),
+			getPlacementOverrides: () => Array.isArray(tournament.certificate_placement_overrides) ? tournament.certificate_placement_overrides : [],
+			onPlacementSave: (event_name, entries) => {
+				const next=(Array.isArray(tournament.certificate_placement_overrides) ? tournament.certificate_placement_overrides : []).filter(entry=>entry.event_name!==event_name).concat(entries);
+				tournament.certificate_placement_overrides=next;
+				save_certificate_export_settings({certificate_placement_overrides:next});
+				refreshCertificateEventList();view.refreshPreview();
+			},
 			getMaxPlace: () => Number(countInput.value),
 			getMarkers: () => tournament.certificate_exports || {},
 			getSplits: () => certificateAgeClassSplits,
@@ -2518,7 +2527,7 @@ var ctournament = (function() {
 			}).some(event => selection.selectedKeys().has(event.key || event.event_name) && !ccsvexport.event_is_complete_for_max_place(event, Number(countInput.value)))
 				? 'Für mindestens eine ausgewählte Disziplin fehlen noch gewünschte Urkundenplätze.' : '',
 			onStateChange: state => selection.setResetReason(state.resetReason),
-			validate: () => view.isManual() ? manualSelection.validate() : !countInput.validity.valid || !Number.isInteger(Number(countInput.value)) || Number(countInput.value) < 1 ? 'Bitte eine ganze Anzahl von Urkunden ab 1 angeben.' : '',
+			validate: () => selection.hasOpenPlacementEditor() ? 'Bitte die Platzierungskorrektur übernehmen oder abbrechen.' : view.isManual() ? manualSelection.validate() : !countInput.validity.valid || !Number.isInteger(Number(countInput.value)) || Number(countInput.value) < 1 ? 'Bitte eine ganze Anzahl von Urkunden ab 1 angeben.' : '',
 			readOptions: readCertificateOptions,
 			hasRows: () => ccsvexport.build_certificate_rows(tournament.matches, tournament, readCertificateOptions()).length > 0,
 			onMarkers: markers => {curt.certificate_exports = tournament.certificate_exports = markers;updateCertificateEventStatuses?.();},

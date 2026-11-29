@@ -16,7 +16,7 @@ var btsCertificates = (() => {
   if (title) page.setAttribute('aria-labelledby', title.id);else page.setAttribute('aria-label', 'Urkunden');
   const tabs = el(page, 'div', 'certificate-workspace-tabs');tabs.setAttribute('role', 'tablist');tabs.setAttribute('aria-label', 'Urkundenbereich');
   function tab(label, id) {const node = el(tabs, 'button', 'btn', label);node.type = 'button';node.setAttribute('role', 'tab');node.id = prefix + '-' + id;return node;}
-  const selectionTab = tab('Disziplinen', 'selection-tab'), manualTab = tab('Manuelle Urkunden', 'manual-tab'), designTab = tab('Urkunde gestalten', 'design-tab');
+  const selectionTab = tab('Disziplinen', 'selection-tab'), manualTab = tab('Altersklassen zuordnen', 'manual-tab'), designTab = tab('Urkunde gestalten', 'design-tab');
   const tabEntries = [[selectionTab, 'selection'], [manualTab, 'manual'], [designTab, 'design']];
   let activeTab = 'selection', manualMode = false;
   const form = el(page, 'form', 'certificate-export-form');
@@ -126,6 +126,7 @@ var btsCertificates = (() => {
   }
   function saveSettings(changes, deferred = false) {
    if (!active()) return;Object.assign(pending, changes);notice = '';
+   if ('certificate_placement_overrides' in changes || 'certificate_manual_entries' in changes) lastPrint = null;
    if (timer !== null) clearTimeout(timer);timer = null;
    if (deferred) timer = setTimeout(() => { timer = null;flush(); }, 250);else flush();
    refresh();

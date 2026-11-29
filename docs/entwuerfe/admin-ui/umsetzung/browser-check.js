@@ -308,6 +308,9 @@ class CDP {
   if(process.argv.includes('--certificate-designer-only')||process.argv.includes('--certificate-fonts-only')||process.argv.includes('--certificate-docx-only')) {
    await require('./certificate-designer-check')({c,check,click,open,metrics,previews,key});return;
   }
+  if(process.argv.includes('--certificate-placement-readiness-only')) {
+   await require('./certificate-placement-readiness-check')({c,check,click,open,metrics,capture:snap});return;
+  }
   if(process.argv.includes('--certificates-only')) {
    await require('./certificates-check')({c,check,click,open,metrics,previews,key});return;
   }

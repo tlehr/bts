@@ -1547,3 +1547,14 @@ body:has(> .registration_payment_dialog) { overflow:hidden; }
 }
 .page-accounting .cash-count-heading button[type=button]:hover { background:#ffffff26; }
 .page-accounting .cash-count-heading button[type=button]:focus-visible { outline-color:white; }
+
+.page-certificates .certificate-placement-issues { margin:10px 0; padding-left:20px; }
+.page-certificates .certificate-placement-issues li { margin-bottom:12px; overflow-wrap:anywhere; }
+.page-certificates .certificate-placement-issues :is(strong,span) { display:block; }
+.page-certificates .certificate-placement-corrections { margin-top:18px; padding-top:14px; border-top:1px solid #dce5e3; }
+.page-certificates .certificate-placement-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.page-certificates .certificate-placement-fields { margin-top:14px; padding:14px; border:1px solid #cbd8d4; border-radius:6px; }
+.page-certificates .certificate-placement-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr)); gap:12px; margin:14px 0; }
+.page-certificates .certificate-placement-grid label { display:flex; flex-direction:column; gap:4px; min-width:0; }
+.page-certificates .certificate-placement-grid select { width:100%; min-width:0; }
+.page-certificates .certificate-placement-corrected { margin-top:10px; color:#8a6400; }

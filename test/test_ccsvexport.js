@@ -552,6 +552,37 @@ _describe('ccsvexport', () => {
 		);
 	});
 
+	for (const [place_from, place_to] of [[5, 8], [9, 12], [13, 16]]) {
+		_it(`does not block top-four certificates for an unfinished ${place_from}/${place_to} playoff`, () => {
+			const matches = [];
+			for (let place = 1; place < 18; place += 2) {
+				matches.push(makeMatch({event_name: 'HE', match_name: place === 1 ? 'Finale' : `${place}/${place + 1}`,
+					team1_won: true, teams: [makeTeam(`Spieler ${place}`), makeTeam(`Spieler ${place + 1}`)]}));
+			}
+			matches.push(makeMatch({event_name: 'HE', match_name: `${place_from}/${place_to}`,
+				teams: [makeTeam(`Spieler ${place_from}`), makeTeam(`Spieler ${place_from + 2}`)]}));
+			const [event] = ccsvexport.get_certificate_event_options(matches);
+			assert.deepStrictEqual(event.pending_place_ranges, [{place_from, place_to, label: `${place_from}/${place_to}`}]);
+			assert.strictEqual(ccsvexport.event_is_complete_for_max_place(event, 4), true);
+			assert.strictEqual(ccsvexport.event_is_complete_for_max_place(event, place_from - 1), true);
+			assert.strictEqual(ccsvexport.event_is_complete_for_max_place(event, place_from), false);
+			assert.deepStrictEqual(ccsvexport.get_relevant_certificate_pending_ranges(event, 4), []);
+			const rows = ccsvexport.build_certificate_rows(matches, {name: 'Testturnier'}, {max_place: 4});
+			assert.deepStrictEqual(rows.map(row => row.spieler_1).sort(), ['Spieler 1', 'Spieler 2', 'Spieler 3', 'Spieler 4']);
+		});
+	}
+
+	for (const match_name of ['Finale', '3/4']) {
+		_it(`still blocks top-four certificates while ${match_name} is unfinished`, () => {
+			const matches = ['Finale', '3/4', '13/16'].map((name, index) => makeMatch({event_name: 'HE', match_name: name,
+				teams: [makeTeam(`Spieler ${index * 2 + 1}`), makeTeam(`Spieler ${index * 2 + 2}`)],
+				team1_won: name === match_name || name === '13/16' ? undefined : true}));
+			const [event] = ccsvexport.get_certificate_event_options(matches);
+			assert.strictEqual(ccsvexport.event_is_complete_for_max_place(event, 4), false);
+			assert(ccsvexport.get_relevant_certificate_pending_ranges(event, 4).some(range => range.place_from <= 4));
+		});
+	}
+
 	_it('builds certificate rows for complete group-only events', () => {
 		const rows = ccsvexport.build_certificate_rows([
 			makeMatch({

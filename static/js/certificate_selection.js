@@ -1,11 +1,11 @@
-/* global ccsvexport */
+/* global ccsvexport, btsCertificatePlacements */
 'use strict';
 
 // Presentation and local selection state; export data and settings stay with the workspace.
 // eslint-disable-next-line no-unused-vars -- Called by the classic tournament script.
 var btsCertificateSelection = (() => {
  let sequence = 0;
- function create({owner, getOptions, getRows, getMaxPlace, getMarkers, getSplits, onSplit, onReset, onChange, defaultDate}) {
+ function create({owner, getOptions, getRows, getMaxPlace, getMarkers, getSplits, onSplit, onReset, onChange, defaultDate, getIssues = () => [], getPlacementEntries, getPlacementOverrides = () => [], onPlacementSave}) {
   const doc = owner.ownerDocument, prefix = 'certificate-selection-' + (++sequence);
   let entries = new Map(), initialized = false, resetReason = '';
   function el(parent, tag, className = '', value) {
@@ -136,8 +136,8 @@ var btsCertificateSelection = (() => {
   }
   function renderDetails(entry) {
    const {option, panel} = entry;
-   const rows = getRows(entry.key), splits = getSplits()[option.event_name] || [];
-   const signature = JSON.stringify([option, rows, entry.exportedAt, splits, getMaxPlace()]);if (entry.detailSignature === signature) return;entry.detailSignature = signature;
+   const rows = getRows(entry.key), splits = getSplits()[option.event_name] || [], issues=getIssues(option);
+   const signature = JSON.stringify([option, rows, entry.exportedAt, splits, getMaxPlace(), issues]);if (entry.detailSignature === signature) return;entry.detailSignature = signature;
    // Keep split controls and keyboard focus when only a result changes.
    let details = entry.details;
    if (!details) {
@@ -146,8 +146,12 @@ var btsCertificateSelection = (() => {
     const list = el(placements, 'ul', 'certificate-placement-list');
     const metadata = el(columns, 'section');el(metadata, 'h3', '', 'Weitere Angaben');
     const missing = el(metadata, 'p'), pendingInfo = el(metadata, 'p'), exportInfo = el(metadata, 'p'), lastGame = el(metadata, 'p');
+    const issues=el(metadata,'ul','certificate-placement-issues');
+    const corrections=el(panel,'div','certificate-placement-corrections');
+    const editor=getPlacementEntries&&!option.is_age_class_split?btsCertificatePlacements.create({owner:corrections,eventName:option.event_name,getEntries:()=>getPlacementEntries(option.event_name),getMaxPlace,getOverrides:getPlacementOverrides,onSave:value=>onPlacementSave(option.event_name,value),onEditing:onChange}):null;
+    if(option.is_age_class_split)el(corrections,'p','', 'Gesamtplatzierungen können in der gespielten Disziplin '+(option.source_event_name||option.event_name)+' korrigiert werden. Diese Altersklassenwertung wird daraus berechnet.');
     const splitControls = el(panel, 'div', 'certificate-split-controls');
-    details = entry.details = {list, missing, pendingInfo, exportInfo, lastGame, splitControls};
+    details = entry.details = {list, missing, pendingInfo, exportInfo, lastGame, issues, editor, splitControls};
    }
    const lines = [], seen = new Set();
    for (const row of [...rows].sort((a, b) => Number(a.place) - Number(b.place))) {
@@ -159,7 +163,13 @@ var btsCertificateSelection = (() => {
     details.placementsSignature = placementsSignature;details.list.replaceChildren();
     for (const line of lines.length ? lines : ['Noch keine eindeutigen Platzierungen verfügbar.']) el(details.list, 'li', '', line);
    }
-   text(details.missing, entry.complete ? 'Alle gewünschten Urkundenplätze sind verfügbar.' : 'Ausstehende Plätze: ' + (entry.missing || 'Platzierungen noch nicht endgültig.'));
+   text(details.missing, entry.complete ? 'Alle gewünschten Urkundenplätze sind verfügbar.' : entry.missing ? 'Fehlende Plätze: '+entry.missing : 'Noch nicht bestätigt: '+entry.unconfirmed+'.');
+   const issueSignature=JSON.stringify(issues);
+   if(details.issueSignature!==issueSignature){details.issueSignature=issueSignature;details.issues.replaceChildren();
+    for(const issue of issues){const line=el(details.issues,'li');el(line,'strong','', 'Spiel '+(issue.match_num!=null?'Nr. '+issue.match_num+' ':'')+'('+issue.match_name+')'+(issue.stage_name?' · '+issue.stage_name:''));
+     el(line,'span','',issue.teams.join(' gegen '));el(line,'span','',issue.reason);}
+   }
+   details.issues.hidden=!issues.length;details.editor?.refresh();
    text(details.pendingInfo, 'Offene Platzierungsspiele: ' + (entry.pending || '—'));details.pendingInfo.hidden = !entry.pending;
    text(details.exportInfo, entry.exportedAt ? 'Zuletzt exportiert: ' + formatDate(entry.exportedAt, true) : 'Noch nicht exportiert.');
    text(details.lastGame, 'Letztes geplantes Spiel: ' + (option.latest_scheduled_date ? formatDate(option.latest_scheduled_date + 'T00:00:00') + (option.latest_scheduled_time ? ' · ' + option.latest_scheduled_time : '') : '—'));
@@ -198,10 +208,16 @@ var btsCertificateSelection = (() => {
    for (const place of ranges) {if (place > next) missing.push(next === place - 1 ? String(next) : next + '–' + (place - 1));next = place + 1;}
    entry.missing = missing.join(', ');
    const pending = ccsvexport.get_relevant_certificate_pending_ranges(option, getMaxPlace());
+   const uncertain=[];
+   for(const range of [...pending].sort((a,b)=>a.place_from-b.place_from)){
+    const from=Math.max(1,range.place_from),to=Math.min(expected,range.place_to),last=uncertain.at(-1);
+    if(last&&from<=last[1]+1)last[1]=Math.max(last[1],to);else if(from<=to)uncertain.push([from,to]);
+   }
+   entry.unconfirmed=(uncertain.length===1&&uncertain[0][0]===uncertain[0][1]?'Platz ':'Plätze ')+uncertain.map(([from,to])=>from===to?String(from):from+'–'+to).join(', ');
    entry.pending = pending.map(range => range.label || range.place_from + '/' + range.place_to).join(', ');
    text(entry.name, option.label);entry.row.classList.toggle('is-split', !!option.is_age_class_split);
-   text(entry.source, option.is_age_class_split ? 'Separate Wertung aus ' + (option.source_event_name || option.event_name) : '');entry.source.hidden = !option.is_age_class_split;
-   text(entry.status, entry.complete ? '✓ Plätze ' + placeRanges(available) + ' bereit' : '⚠ ' + (entry.missing ? 'Plätze ' + entry.missing + ' offen' : 'Platzierungen offen'));
+   text(entry.source, [option.is_age_class_split ? 'Separate Wertung aus ' + (option.source_event_name || option.event_name) : '', option.corrected_places?.length ? 'Urkundenkorrektur aktiv' : ''].filter(Boolean).join(' · '));entry.source.hidden = !entry.source.textContent;
+   text(entry.status, entry.complete ? '✓ Plätze ' + placeRanges(available) + ' bereit' : '⚠ ' + (entry.missing ? 'Plätze ' + entry.missing + ' offen' : entry.unconfirmed + ' noch ungeklärt'));
    entry.status.className = entry.complete ? 'certificate-status-ready' : 'certificate-status-open';
    text(entry.starters, option.starter_count ? option.starter_count + (option.kind === 'double' ? ' Paare' : '') : '—');
    text(entry.scheduledDate, option.latest_scheduled_date ? formatDate(option.latest_scheduled_date + 'T00:00:00') : '—');text(entry.scheduledTime, option.latest_scheduled_time || '');
@@ -232,7 +248,7 @@ var btsCertificateSelection = (() => {
    update(resetAll, resetReason || (!Object.keys(markers).length ? 'Es ist noch kein Exportstatus gespeichert.' : ''), 'Exportmarkierungen aller Disziplinen zurücksetzen.');
    for (const entry of entries.values()) update(entry.reset, resetReason || (!markers[entry.key] ? 'Für diese Disziplin ist kein Exportstatus gespeichert.' : ''), 'Nur die Exportmarkierung dieser Disziplin zurücksetzen.');
   }
-  return {refresh, selectedKeys, summary, hasEvents: () => entries.size > 0,
+  return {refresh, selectedKeys, summary, hasOpenPlacementEditor:()=>[...entries.values()].some(entry=>entry.details?.editor?.isOpen()), hasEvents: () => entries.size > 0,
    setResetReason(reason) {resetReason = reason;updateResetControls();},
   };
  }

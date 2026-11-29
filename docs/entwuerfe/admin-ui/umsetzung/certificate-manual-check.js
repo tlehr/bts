@@ -13,7 +13,7 @@ module.exports = async function({c, verify, eventually, metrics, previews}) {
    crouting.on_change({ctype:'match_add',tournament_key:'preview',val:{match__id:match._id,match}});
   }
   curt.events={events:[{name:'HE O30+55',min_age:29,max_age:64},{name:'HE 40+45',min_age:39,max_age:0},{name:'HE O50',min_age:49,max_age:0},{name:'HD O30+65',min_age:29,max_age:69}]};
-  window.__manualTab=()=>[...__certificatePage().querySelectorAll('[role="tab"]')].find(node=>node.textContent==='Manuelle Urkunden');
+  window.__manualTab=()=>[...__certificatePage().querySelectorAll('[role="tab"]')].find(node=>node.textContent==='Altersklassen zuordnen');
   window.__manualRow=name=>[...__certificatePage().querySelectorAll('[data-manual-key]')].find(row=>row.querySelector('.certificate-manual-name').textContent===name);
   window.__manualPlace=name=>__manualRow(name).querySelector('.certificate-manual-place').textContent;
   window.__manualOverall=name=>__manualRow(name).querySelector('.certificate-manual-overall').textContent;

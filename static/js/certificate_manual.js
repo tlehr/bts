@@ -17,8 +17,8 @@ var btsCertificateManual = (() => {
   const customValue = '__certificate_custom_age__';
   let entries = new Map();
   function el(parent, tag, className = '', text) {const node = doc.createElement(tag);node.className = className;if (text != null) node.textContent = text;parent.append(node);return node;}
-  el(owner, 'h2', '', 'Manuelle Urkunden');
-  el(owner, 'p', 'certificate-selection-note', 'Altersklasse je Spieler oder Paarung auswählen. Die Vorschläge berücksichtigen die BTP-Altersgrenzen und separat gespielte Klassen. Der Altersklassenplatz folgt den sportlichen Ergebnissen aller Teilnehmer, unabhängig von der Exportauswahl. Zuordnungen werden automatisch gespeichert.');
+  el(owner, 'h2', '', 'Altersklassen zuordnen');
+  el(owner, 'p', 'certificate-selection-note', 'Hier Altersklassen je Spieler oder Paarung für Urkunden zuordnen. Gesamtplatzierungen können unabhängig davon unter „Disziplinen“ korrigiert werden. Die Vorschläge berücksichtigen die BTP-Altersgrenzen und separat gespielte Klassen. Der Altersklassenplatz folgt der Gesamtreihenfolge aller Teilnehmer, einschließlich bestätigter Urkundenkorrekturen und unabhängig von der Exportauswahl. Zuordnungen werden automatisch gespeichert.');
   const filters = el(owner, 'div', 'certificate-filters');
   const searchLabel = el(filters, 'label', '', 'Spieler / Paarung suchen'), search = el(searchLabel, 'input');search.type = 'search';search.name = 'certificate_manual_search';
   const eventLabel = el(filters, 'label', '', 'Disziplin'), eventFilter = el(eventLabel, 'select');eventFilter.name = 'certificate_manual_event';
@@ -89,7 +89,7 @@ var btsCertificateManual = (() => {
     entry.age.title = 'Vorschläge innerhalb des Altersbereichs dieser Disziplin. Bereits anderweitig abgedeckte Klassen sind ausgenommen.';
     entry.age.value = entry.custom ? customValue : option.ak;
     if (doc.activeElement !== entry.customAge) entry.customAge.value = option.ak;
-    entry.overall.textContent = option.overall_label;
+    entry.overall.textContent = option.overall_label+(option.overall_corrected?' · Urkundenkorrektur':'');
     entry.place.textContent = option.place ? option.place + '. Platz' : 'Noch offen';entry.place.title = option.place_reason || '';
     entry.exported.textContent = markers[option.key] ? new Date(markers[option.key]).toLocaleString('de-DE') : '—';
    }

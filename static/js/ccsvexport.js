@@ -1216,6 +1216,7 @@ function build_certificate_age_class_entries(event_entry, max_place) {
 			latest_scheduled_timestamp: event_entry.latest_scheduled_timestamp || '',
 			placements: filtered_placements,
 			is_age_class_split: true,
+			...(event_entry.corrected_places ? {corrected_places:[...event_entry.corrected_places]} : {}),
 			certificate_age_group: age_group,
 		};
 		const expected_place_count = get_expected_certificate_place_count(entry, max_place || Infinity);
@@ -1240,7 +1241,8 @@ function get_pending_certificate_place_ranges(matches, event_name) {
 		if (get_winner_team_index(match) != null) continue;
 		const range = parse_place_range(match?.setup?.match_name);
 		if (!range) continue;
-		if ((range.place_to - range.place_from) !== 1) continue;
+		// Playoffs such as 13/16 affect that whole range, not the top places.
+		if (range.place_from < 1 || range.place_to <= range.place_from) continue;
 		const key = `${range.place_from}:${range.place_to}`;
 		ranges_by_key.set(key, {
 			place_from: range.place_from,
@@ -1348,6 +1350,7 @@ function build_certificate_rows(matches, tournament, options = {}) {
 		age_reference_year: options.age_reference_year,
 		certificate_senior_age_basis: options.certificate_senior_age_basis,
 		certificate_age_class_splits,
+		certificate_placement_overrides: options.certificate_placement_overrides,
 	});
 	const event_entry_by_name = new Map(event_entries.map((event_entry) => [event_entry.event_name, event_entry]));
 
@@ -1484,7 +1487,7 @@ function get_manual_certificate_entries(matches, tournament, options = {}) {
 			if (!placement.team?.players) continue;
 			const entry = participants.get(manual_certificate_key(event.event_name, placement.team));
 			if (entry) {
-				entry.overall_from = placement.place_from;entry.overall_to = placement.place_to;
+				entry.overall_from = placement.place_from;entry.overall_to = placement.place_to;entry.overall_corrected = placement.source === 'certificate_override';
 				entry.overall_label = format_place_label(placement.place_from, placement.place_to);
 			}
 		}
@@ -1590,6 +1593,66 @@ function certificate_rows_to_table(rows) {
 	return table;
 }
 
+function get_certificate_placement_entries(matches, event_name, tournament = {}, options = {}) {
+	const event_matches = build_event_match_index(matches).get(event_name) || [];
+	const kind = parse_event_name(event_name).kind, participants = new Map();
+	for (const team of event_matches.flatMap(match => match.setup?.teams || [])) {
+		const players = team?.players || [];
+		if (players.length !== (kind === 'double' ? 2 : 1) || players.some(player => !get_player_display_name(player) || is_placeholder_player(player))) continue;
+		const key = manual_certificate_key(event_name, team);
+		if (!participants.has(key)) participants.set(key, {key, team, name:players.map(get_player_display_name).join(' / ')});
+	}
+	for (const placement of compute_event_placements(event_matches, event_name)) {
+		if (!placement.team?.players) continue;
+		const entry = participants.get(manual_certificate_key(event_name, placement.team));
+		if (entry && placement.place_from === placement.place_to) entry.original_place = placement.place_from;
+	}
+	const edits = options.certificate_placement_overrides ?? tournament.certificate_placement_overrides ?? [];
+	const applied = (btsCertificatePlacements.validate(edits) ? [] : edits).filter(entry => entry.event_name === event_name && participants.has(entry.key));
+	const occupied = new Set(applied.map(entry => entry.place));
+	for (const entry of participants.values()) entry.place = occupied.has(entry.original_place) ? null : entry.original_place;
+	for (const edit of applied) Object.assign(participants.get(edit.key), {place:edit.place, corrected:true});
+	return [...participants.values()].sort((a,b) => (a.place || Infinity) - (b.place || Infinity) || cbts_utils.natcmp(a.name,b.name));
+}
+
+function apply_certificate_placement_overrides(matches, event_name, tournament, options, placements, pending) {
+	const saved=options.certificate_placement_overrides ?? tournament.certificate_placement_overrides;
+	if (!Array.isArray(saved) || !saved.some(entry=>entry?.event_name===event_name)) return {placements,pending};
+	const entries = get_certificate_placement_entries(matches, event_name, tournament, options), corrected = entries.filter(entry => entry.corrected);
+	if (!corrected.length) return {placements, pending};
+	const keys = new Set(corrected.map(entry => entry.key)), places = new Set(corrected.map(entry => entry.place));
+	const next = placements.filter(placement => !keys.has(placement.team?.players ? manual_certificate_key(event_name, placement.team) : '')
+		&& ![...places].some(place => place >= placement.place_from && place <= placement.place_to));
+	next.push(...corrected.map(entry => ({place_from:entry.place, place_to:entry.place, team:clone_team(entry.team), event_name, source:'certificate_override', confidence:'manual'})));
+	next.sort((a,b) => a.place_from - b.place_from);
+	const remaining = pending.flatMap(range => {
+		const segments = [];let from = range.place_from;
+		for (const place of [...places].filter(place => place >= from && place <= range.place_to).sort((a,b) => a-b)) {
+			if (from < place) segments.push({...range, place_from:from, place_to:place-1});
+			from = place+1;
+		}
+		if (from <= range.place_to) segments.push({...range, place_from:from});
+		return segments;
+	});
+	return {placements:next, pending:remaining, corrected:corrected.map(entry => entry.place)};
+}
+
+function get_certificate_placement_issues(matches, event_entry, max_place) {
+	const event_name = event_entry.source_event_name || event_entry.event_name;
+	const ranges = get_relevant_certificate_pending_ranges(event_entry,max_place);
+	if (!ranges.length) return [];
+	const issues = [];
+	for (const match of get_certificate_placement_stage_matches(matches,event_name)) {
+		if (get_winner_team_index(match) != null) continue;
+		const range = parse_place_range(match.setup?.match_name) || {place_from:1, place_to:Number.MAX_SAFE_INTEGER};
+		if (!ranges.some(pending => pending.place_from <= range.place_to && pending.place_to >= range.place_from)) continue;
+		issues.push({match_id:match._id || '', match_num:match.setup?.match_num, match_name:match.setup?.match_name || '',
+			stage_name:match.setup?.stage_name || '', teams:(match.setup?.teams || []).map(team => (team.players || []).map(get_player_display_name).join(' / ') || 'Teilnehmer noch offen'),
+			reason:match.setup?.state === 'finished' ? 'Als beendet markiert, aber es ist kein Sieger gespeichert.' : 'Es ist noch kein Sieger gespeichert.'});
+	}
+	return issues;
+}
+
 function build_certificate_event_stats(matches, options = {}) {
 	const event_map = new Map();
 	const replacements = get_certificate_discipline_replacements(options.tournament, options);
@@ -1604,8 +1667,9 @@ function build_certificate_event_stats(matches, options = {}) {
 	const event_names = [...event_match_index.keys()];
 	for (const event_name of event_names) {
 		const event_matches = event_match_index.get(event_name) || [];
-		const placements = compute_event_placements(event_matches, event_name);
-		const pending_place_ranges = get_pending_certificate_place_ranges(event_matches, event_name);
+		const result = apply_certificate_placement_overrides(event_matches, event_name, options.tournament || {}, options,
+			compute_event_placements(event_matches, event_name), get_pending_certificate_place_ranges(event_matches, event_name));
+		const placements = result.placements, pending_place_ranges = result.pending;
 		if (placements.length === 0 && pending_place_ranges.length === 0) continue;
 		if (!event_map.has(event_name)) {
 			const parsed = parse_event_name(event_name);
@@ -1651,6 +1715,7 @@ function build_certificate_event_stats(matches, options = {}) {
 				starter_count: senior_age_context && !senior_age_context.unavailable_reason
 					? senior_age_context.team_ages.size : get_certificate_event_starter_count(event_matches, event_name),
 				pending_place_ranges,
+				...(result.corrected ? {corrected_places:result.corrected} : {}),
 				placements,
 				source_placements: placements,
 				event_matches,
@@ -1714,6 +1779,7 @@ function get_certificate_event_options(matches, options = {}) {
 		certificate_senior_age_basis: options.certificate_senior_age_basis,
 		certificate_age_class_splits: options.certificate_age_class_splits,
 		certificate_discipline_replacements: options.certificate_discipline_replacements,
+		certificate_placement_overrides: options.certificate_placement_overrides,
 	}).map((event_entry) => ({
 		...(event_entry.key ? { key: event_entry.key } : {}),
 		event_name: event_entry.event_name,
@@ -1724,6 +1790,7 @@ function get_certificate_event_options(matches, options = {}) {
 		code: event_entry.code,
 		kind: event_entry.kind,
 		available_places: [...event_entry.available_places].sort((a, b) => a - b),
+		...(event_entry.corrected_places ? {corrected_places:[...event_entry.corrected_places]} : {}),
 		starter_count: event_entry.starter_count || 0,
 		...(event_entry.pending_place_ranges && event_entry.pending_place_ranges.length > 0
 			? { pending_place_ranges: event_entry.pending_place_ranges.map((range) => ({ ...range })) }
@@ -1847,6 +1914,8 @@ function export_certificate_file(format, options = {}) {
 }
 
 return {
+	get_certificate_placement_entries,
+	get_certificate_placement_issues,
 	get_manual_certificate_entries,
 	build_certificate_rows,
 	build_certificate_preview_rows,
@@ -1875,6 +1944,7 @@ return {
 /*@DEV*/
 if ((typeof module !== 'undefined') && (typeof require !== 'undefined')) {
 	var cbts_utils = require('./cbts_utils');
+	var btsCertificatePlacements = require('./certificate_placements');
 	var xlsx = require('xlsx');
 	var save_file = function() {};
 	try {

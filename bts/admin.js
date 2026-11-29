@@ -246,6 +246,7 @@ function handle_tournament_edit_props(app, ws, msg) {
 		'certificate_age_class_splits',
 		'certificate_senior_age_basis',
 		'certificate_manual_entries',
+		'certificate_placement_overrides',
 		'certificate_discipline_replacements',
 		'accounting_entry_fee_mode',
 		'accounting_document_code',
@@ -270,6 +271,11 @@ function handle_tournament_edit_props(app, ws, msg) {
 	}
 	if (Object.prototype.hasOwnProperty.call(props, 'certificate_senior_age_basis') && !['calendar', 'season', 'previous_calendar', 'previous_season'].includes(props.certificate_senior_age_basis)) {
 		return ws.respond(msg, {message: 'Bitte Kalenderjahr, Saison, letztes Kalenderjahr oder letzte Saison für die O-Altersklassen auswählen.'});
+	}
+	if (Object.prototype.hasOwnProperty.call(props, 'certificate_placement_overrides')) {
+		const error = require('../static/js/certificate_placements').validate(props.certificate_placement_overrides);
+		if (error) return ws.respond(msg, {message:error});
+		props.certificate_placement_overrides = props.certificate_placement_overrides.map(({event_name,key,place}) => ({event_name,key,place}));
 	}
 	if (Object.prototype.hasOwnProperty.call(props, 'certificate_manual_entries')) {
 		const error = require('../static/js/certificate_manual').validate(props.certificate_manual_entries);
@@ -479,6 +485,7 @@ function handle_tournament_edit_prop(app, ws, msg) {
 		'certificate_age_class_splits',
 		'certificate_senior_age_basis',
 		'certificate_manual_entries',
+		'certificate_placement_overrides',
 		'certificate_discipline_replacements',
 		'accounting_entry_fee_mode',
 		'accounting_document_code',
@@ -507,6 +514,11 @@ function handle_tournament_edit_prop(app, ws, msg) {
 	let value = msg.value;
 	if (field === 'certificate_senior_age_basis' && !['calendar', 'season', 'previous_calendar', 'previous_season'].includes(value)) {
 		return ws.respond(msg, {message: 'Bitte Kalenderjahr, Saison, letztes Kalenderjahr oder letzte Saison für die O-Altersklassen auswählen.'});
+	}
+	if (field === 'certificate_placement_overrides') {
+		const error = require('../static/js/certificate_placements').validate(value);
+		if (error) return ws.respond(msg, {message:error});
+		value = value.map(({event_name,key,place}) => ({event_name,key,place}));
 	}
 	if (field === 'certificate_manual_entries') {
 		const error = require('../static/js/certificate_manual').validate(value);
