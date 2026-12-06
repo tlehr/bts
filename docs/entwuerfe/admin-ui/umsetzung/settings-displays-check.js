@@ -98,7 +98,7 @@ module.exports = async function({c, open, metrics, check, capture}) {
   __profilePanel().querySelector('[role=tab][aria-selected=true]').textContent==='Bedienoberflächen'&&__profileRetained.every(node=>node.isConnected));
  await run(() => __profileAction('tablet-profile','Bearbeiten').click());
  await verify('The native modal retains tablet previews and labeled duration controls', () =>
-  !!document.querySelector('dialog.display_setting_edit_dialog:modal')&&__profileForm().querySelectorAll('iframe').length===2&&
+  !!document.querySelector('dialog.display_setting_edit_dialog:modal')&&!document.querySelector('.display_setting_edit_dialog button:not([data-bts-ui=button])')&&__profileForm().querySelectorAll('iframe').length===2&&
   __profileForm().querySelector('[name=display_setting_description]').labels[0].textContent==='Profilname'&&__profileForm().querySelector('[name=network_timeout]').value==='0:10');
  await run(() => {
   __profileName('Schiedsrichter neu');window.__profileDraft=__profileForm();window.__profilePreview=__profileForm().querySelector('iframe');
@@ -167,6 +167,10 @@ module.exports = async function({c, open, metrics, check, capture}) {
  await run(() => __profilePanel().querySelectorAll('[role=tab]')[0].click());
  for (const width of [1920,1280,950,390,320]) {
   await metrics(width,1000);
+  await verify('Create and row actions share a 34px height at '+width, () => {
+   const buttons = [...__profilePanel().querySelectorAll('.settings-display-toolbar button, .settings-display-actions button')].filter(node => node.getClientRects().length);
+   return buttons.length >= 4 && buttons.every(node => node.getBoundingClientRect().height === 34);
+  });
   await verify('Profile controls fit the viewport at '+width, () =>
    document.documentElement.scrollWidth<=innerWidth+1&&__profilePanel().scrollWidth<=__profilePanel().clientWidth+1&&
    [...__profilePanel().querySelectorAll('.settings-display-profile,button,select')].filter(node=>node.getClientRects().length).every(node=>{const box=node.getBoundingClientRect();return box.left>=0&&box.right<=innerWidth+.5;}));
@@ -176,13 +180,13 @@ module.exports = async function({c, open, metrics, check, capture}) {
  await metrics(1440,1000);
  await run(() => __profilePanel().querySelectorAll('[role=tab]')[1].click());await capture('einstellungen-tablet-profile',true);
  await run(() => __profileAction('tablet-profile','Bearbeiten').click());await capture('einstellungen-tablet-profil-dialog');
- await run(() => {__profileName('Nicht verwerfen');document.querySelector('.display_setting_edit_dialog .ls-dialog-close').click();});
+ await run(() => {__profileName('Nicht verwerfen');document.querySelector('.display_setting_edit_dialog .dialog-heading button').click();});
  await verify('Closing a changed profile asks before discarding its draft', () =>
   !!document.querySelector('.bts-confirm-dialog:modal')&&__profileForm().querySelector('[name=display_setting_description]').value==='Nicht verwerfen');
  await run(() => document.querySelector('.bts-confirm-cancel').click());
  await verify('Rejecting discard retains the profile draft', () =>
   __profileForm().querySelector('[name=display_setting_description]').value==='Nicht verwerfen'&&!document.querySelector('.bts-confirm-dialog'));
- await run(() => document.querySelector('.display_setting_edit_dialog .ls-dialog-close').click());
+ await run(() => document.querySelector('.display_setting_edit_dialog .dialog-heading button').click());
  await run(() => document.querySelector('.bts-confirm-accept').click());
  await run(() => document.querySelector('.leitstand-nav a[href$="/devices"]').click());
  await verify('Device assignments are available outside settings with the shared header', () =>

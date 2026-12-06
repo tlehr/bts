@@ -6,18 +6,18 @@ module.exports=async function({c,open,metrics}) {
   const result=await c.evaluate(`(async()=>{
    const settle=__statusBench.settle,checks={},evidence={};
    curt.displays[0].court_id='C0';curt.displays[0].battery={level:.50,charging:true};cleitstand.refreshTablets();await settle();
-   const row=document.querySelector('[data-tablet-client-id="21"]'),children=[...row.querySelectorAll('*')],fill=row.querySelector('.ls-tablet-battery-fill'),charge=row.querySelector('.ls-tablet-battery-charge');
+   const row=document.querySelector('[data-tablet-client-id="21"]'),children=[...row.querySelectorAll('*')],fill=row.querySelector('.bts-ui-battery-fill'),charge=row.querySelector('.bts-ui-battery-charge');
    const records=[],observer=new MutationObserver(batch=>records.push(...batch));observer.observe(row,{subtree:true,attributes:true,childList:true,characterData:true});
    const update=(level,charging)=>{curt.displays[0].battery={level,charging};cleitstand.refreshTablets()};
    update(.51,true);await Promise.resolve();records.push(...observer.takeRecords());
-   checks.batteryNodesRetained=children.every(node=>node.isConnected)&&charge===row.querySelector('.ls-tablet-battery-charge')&&fill===row.querySelector('.ls-tablet-battery-fill');
-   evidence.batteryMutations=records.length;checks.batteryNoChildReplacement=records.every(record=>record.type!=='childList');checks.batteryCaptionAndFill=fill.style.width==='25.5px'&&[...row.querySelectorAll('.ls-tablet-percent')].every(node=>node.textContent==='51%');
+   checks.batteryNodesRetained=children.every(node=>node.isConnected)&&charge===row.querySelector('.bts-ui-battery-charge')&&fill===row.querySelector('.bts-ui-battery-fill');
+   evidence.batteryMutations=records.length;checks.batteryNoChildReplacement=records.every(record=>record.type!=='childList');checks.batteryCaptionAndFill=fill.style.width==='25.5px'&&[...row.querySelectorAll('.bts-ui-battery-value')].every(node=>node.textContent==='51%');
    records.length=0;update(.511,true);await Promise.resolve();checks.sameVisiblePercentNoMutations=records.length+observer.takeRecords().length===0;
-   update(.24,false);checks.warningAndBoltHidden=row.querySelector('.ls-tablet-battery').classList.contains('is-low')&&[...row.querySelectorAll('.ls-tablet-charging')].every(node=>node.hidden&&getComputedStyle(node).display==='none');
-   update(.09,true);checks.criticalAndCharging=row.querySelector('.ls-tablet-battery').classList.contains('is-critical')&&row.querySelector('.ls-tablet-battery').classList.contains('is-charging')&&[...row.querySelectorAll('.ls-tablet-charging')].every(node=>!node.hidden);
-   update(1,true);checks.fullStopsAnimation=!row.querySelector('.ls-tablet-battery').classList.contains('is-charging')&&fill.style.width==='50px';
-   update(null,false);checks.unknown=row.querySelector('.ls-tablet-battery').classList.contains('is-unknown')&&fill.hidden&&row.querySelector('.ls-tablet-percent').textContent==='—';
-   update(.80,true);checks.batteryRecovered=fill.style.width==='40px'&&!fill.hidden&&charge===row.querySelector('.ls-tablet-battery-charge');observer.disconnect();
+   update(.24,false);checks.warningAndBoltHidden=row.querySelector('[data-bts-ui=battery]').classList.contains('is-low')&&[...row.querySelectorAll('.bts-ui-battery-charging')].every(node=>node.hidden&&getComputedStyle(node).display==='none');
+   update(.09,true);checks.criticalAndCharging=row.querySelector('[data-bts-ui=battery]').classList.contains('is-critical')&&row.querySelector('[data-bts-ui=battery]').classList.contains('is-charging')&&[...row.querySelectorAll('.bts-ui-battery-charging')].every(node=>!node.hidden);
+   update(1,true);checks.fullStopsAnimation=!row.querySelector('[data-bts-ui=battery]').classList.contains('is-charging')&&fill.style.width==='50px';
+   update(null,false);checks.unknown=row.querySelector('[data-bts-ui=battery]').classList.contains('is-unknown')&&fill.hidden&&row.querySelector('.bts-ui-battery-value').textContent==='—';
+   update(.80,true);checks.batteryRecovered=fill.style.width==='40px'&&!fill.hidden&&charge===row.querySelector('.bts-ui-battery-charge');observer.disconnect();
    curt.displays[0].court_id='C1';cleitstand.refreshTablets();checks.changedCourtVisible=row.querySelector('.ls-tablet-field').textContent==='2';
    cleitstand.refreshCounts();await settle();const countRecords=[],countObserver=new MutationObserver(batch=>countRecords.push(...batch));
    document.querySelectorAll('.ls-location-row,.ls-history-pages,[data-field-counts]').forEach(node=>countObserver.observe(node,{subtree:true,attributes:true,childList:true,characterData:true}));

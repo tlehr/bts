@@ -38,6 +38,22 @@ describe('payment cancellation', function() {
   const {entry}=await cancel(app,'test','payment','Fehler');
   await assert.rejects(cancel(app,'test',entry.id,'Fehler'),/nicht gefunden/);
  });
+ it('does not cancel a GUID-less readback again when it belongs to a logged payment',async()=>{
+  await db.tournaments.update_async({key:'test'},{$set:{
+   'accounting_entries.0.btp_payment_transfers.0.payment_type':1,
+   'accounting_entries.0.btp_payment_transfers.0.payment_date':'2026-11-28T12:19:56.737Z',
+   btp_payments:{payments:[{id:7,guid:'',player_id:1,amount:20,payment_type:1,payment_date:'2026-11-28 13:19:56.737'}]},
+  }});
+  await assert.rejects(cancel(app,'test','btp:7','Fehler',20),/zugehörige BTS-Zahlung/);
+  assert.equal((await db.tournaments.findOne_async({key:'test'})).accounting_entries.length,1);
+  assert.equal(sent.length,0);
+ });
+ it('starts the inverse with its own delivery journal',async()=>{
+  const guid=(await db.tournaments.findOne_async({key:'test'})).accounting_entries[0].btp_payment_transfers[0].guid;
+  await db.tournaments.update_async({key:'test'},{$set:{'accounting_entries.0.btp_payment_attempted_guids':[guid],'accounting_entries.0.btp_payment_acknowledged_guids':[guid]}});
+  const {entry}=await cancel(app,'test','payment','Fehler');
+  assert.equal(entry.btp_payment_attempted_guids,undefined);assert.equal(entry.btp_payment_acknowledged_guids,undefined);
+ });
  it('reverses one entire club payment including every player allocation exactly once',async function() {
   const original={id:'club-payment',kind:'payment',buyer_type:'club',buyer_id:'club_test',amount:50,
    payment_allocations:[{target_type:'invoice',invoice_id:'one',amount:20},{target_type:'invoice',invoice_id:'two',amount:30}],
@@ -75,7 +91,7 @@ describe('payment cancellation', function() {
   const {entry}=await cancel(app,'test','payment','Fehler');
   const requests=[], conn=Object.create(BTPConn.prototype);
   Object.assign(conn,{app,tkey:'test',key_unicode:'session',pending_payment_guids:new Set(),active_payment_entry_ids:new Set()});
-  conn.send=(request,callback)=>{requests.push(request);callback({Action:[{Result:[1]}]});};
+  conn.send=(request,callback)=>{requests.push(request);callback(null,Object.assign(new Error('Connection refused'),{btp_phase:'connect'}));};
   const wait=async condition=>{for(let i=0;i<100;i++){if(await condition())return;await new Promise(resolve=>setTimeout(resolve,5));}throw new Error('Payment did not settle');};
   conn.push_pending_payments();
   await wait(()=>requests.length===1 && conn.active_payment_entry_ids.size===0);

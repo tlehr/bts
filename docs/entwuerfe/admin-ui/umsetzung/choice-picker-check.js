@@ -45,6 +45,13 @@ module.exports = async function({c, verify, click, open, metrics, key, delay, ca
 
  for(const [width,height] of [[1920,1080],[390,844],[320,568],[844,390]]) {
   await metrics(width,height);
+  await verify('Match dropdowns retain button height with the selected court and hall at '+width, `(()=>{
+   const controls=[...document.querySelectorAll('.match_edit_dialog [data-bts-ui=dropdown] [role=combobox]')];
+   const court=document.querySelector('[data-field=court_id] .ls-choice-trigger');
+   const context=court.querySelector('.ls-choice-context').getBoundingClientRect(),box=court.getBoundingClientRect();
+   return controls.length>=5 && controls.every(node=>node.getBoundingClientRect().height===34)
+    && context.height>0 && context.top>=box.top && context.bottom<=box.bottom;
+  })()`);
   for(const name of ['match_status','court_id']) {
    await c.evaluate(`document.querySelector('${button(name)}').scrollIntoView({block:'center'})`);await click(button(name));
    await verify(name+' choices and equally tall controls fit the viewport at '+width+' by '+height, `(()=>{const list=document.querySelector('${popup(name)}'),box=list.getBoundingClientRect(),trigger=document.querySelector('${button(name)}').getBoundingClientRect();return !list.hidden&&box.left>=7.9&&box.right<=innerWidth-7.9&&box.top>=0&&box.bottom<=innerHeight+.1&&box.height>30&&Math.abs(box.width-trigger.width)<1&&list.scrollWidth<=list.clientWidth+1&&(()=>{const fields=[...document.querySelectorAll('.ls-choice-trigger')].map(node=>node.getBoundingClientRect()),labels=[...document.querySelectorAll('.ls-choice-picker')].map(node=>node.closest('label').querySelector('.match_edit_field_label').getBoundingClientRect());return fields.every(field=>Math.abs(field.height-fields[0].height)<.1)&&(fields[0].left===fields[1].left||Math.abs(labels[0].top-labels[1].top)<.1);})();})()`);

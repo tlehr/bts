@@ -53,7 +53,7 @@ module.exports = async function({c,open,metrics,key,capture,check}) {
  await run(() => {__maintenanceBtp('connected');document.querySelector('[name=name]').value='Unfertiger Titel';window.__maintenanceTitle=document.querySelector('[name=name]');__maintenanceField('court_assignments_reset').focus();__maintenanceField('court_assignments_reset').click();});
  await wait(() => !!document.querySelector('.bts-confirm-dialog'));
  await verify('Field reset opens a styled destructive confirmation with safe focus and blurred background',() =>
-  document.querySelector('.bts-confirm-dialog.is-danger').open && document.querySelector('.bts-confirm-dialog').getAttribute('role')==='alertdialog' &&
+  document.querySelector('.bts-confirm-dialog.is-danger').open && !document.querySelector('.bts-confirm-dialog button:not([data-bts-ui=button])') && document.querySelector('.bts-confirm-dialog').getAttribute('role')==='alertdialog' &&
   getComputedStyle(document.querySelector('.bts-confirm-dialog'),'::backdrop').backdropFilter.includes('blur') &&
   document.activeElement.matches('.bts-confirm-cancel') && document.querySelector('.bts-confirm-content').textContent.includes('Laufende und beendete Spiele') && __maintenanceRequests.length===0);
  await key('Enter','Enter',13,'\r');

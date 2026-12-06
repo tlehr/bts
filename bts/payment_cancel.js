@@ -16,7 +16,7 @@ module.exports = async function cancel(app, key, entry_id, reason, expected_amou
   let original = entries.find(entry => entry.id === entry_id);
   if (!original && String(entry_id).startsWith('btp:')) {
    const remote = (tournament.btp_payments?.payments || []).find(payment => 'btp:' + (payment.guid || payment.id) === entry_id);
-   if (remote?.guid && entries.some(entry => !entry.is_cancellation && (entry.btp_payment_transfers || []).some(transfer => transfer.guid === remote.guid))) throw new Error('Bitte die zugehörige BTS-Zahlung stornieren.');
+   if (remote && require('./payment_readbacks').represented_payments(tournament).has(remote)) throw new Error('Bitte die zugehörige BTS-Zahlung stornieren.');
    if (remote && Number(remote.amount) > 0) original = {id:entry_id,kind:'payment',amount:Number(remote.amount),
     buyer_type:'player',buyer_id:String(remote.player_id),player_id:String(remote.player_id),unit_price:Number(remote.amount),
     description:'BTP-Zahlung',btp_payment_sync_status:'synced',btp_source_payment:remote,
@@ -33,7 +33,7 @@ module.exports = async function cancel(app, key, entry_id, reason, expected_amou
    note: String(reason).trim().slice(0,500), original_btp_payment_transfers: require('./btp_conn').accounting_reconstructed_btp_payment_transfers(tournament,original), created_at: date, purchase_at: date,
    btp_payment_transfers: transfers, btp_payment_needsync: transfers.length > 0,
    btp_payment_sync_status: transfers.length ? 'pending' : ''};
-  for (const field of ['btp_payment_sent_at','btp_payment_sending_at','btp_payment_synced_at']) delete entry[field];
+  for (const field of ['btp_payment_sent_at','btp_payment_sending_at','btp_payment_synced_at','btp_payment_acknowledged_guids','btp_payment_attempted_guids']) delete entry[field];
   const receipts = require('./accounting_receipt_cancellations')({...tournament, accounting_entries:entries.concat(entry)}, {date, paymentIds:[entry_id]});
   const [count] = await app.db.tournaments.update_async({key, $where: function() {
    return isDeepStrictEqual(this.accounting_entries || [], entries) && isDeepStrictEqual(this.accounting_documents || [], documents) && (!original.btp_source_payment || isDeepStrictEqual(this.btp_payments,tournament.btp_payments));

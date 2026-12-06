@@ -1,3 +1,5 @@
+/* global btsAdminButton */
+/* global btsUI */
 'use strict';
 /* global uiu */
 // Amounts and denomination totals stay in integer cents; the server validates both.
@@ -7,29 +9,28 @@ var btsCashRegister=(()=>{
  const requestId=()=>Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16).padStart(8,'0')).join('');
  function create({parent,key,money,onPrivateDeposit}) {
   const endpoint='/h/'+encodeURIComponent(key)+'/accounting/cash';
-  const root=uiu.el(parent,'section','accounting-card cash-register');parent.prepend(root);
-  const heading=uiu.el(root,'div','accounting-card-heading');uiu.el(heading,'h2',{},'Barkasse');
-  uiu.el(heading,'p',{},'Barzahlungen, private Einlagen, Kassenentnahmen und Kassensturz.');
-  const body=uiu.el(root,'div','accounting-card-body');
+  const {node:root,body}=btsUI.card(parent,{title:'Barkasse',description:'Barzahlungen, private Einlagen, Kassenentnahmen und Kassensturz.',
+   className:'accounting-card cash-register',headingClass:'accounting-card-heading',bodyClass:'accounting-card-body'});
+  parent.prepend(root);
   const toolbar=uiu.el(body,'div','cash-toolbar');
-  const refreshButton=uiu.el(toolbar,'button',{type:'button'},'Aktualisieren');
-  const countButton=uiu.el(toolbar,'button',{type:'button',disabled:true},'Geld zählen');
-  const exportButton=uiu.el(toolbar,'button',{type:'button',disabled:true},'Kassenbuch als CSV');
+  const refreshButton=btsAdminButton(toolbar, {type:'button'},'Aktualisieren');
+  const countButton=btsAdminButton(toolbar, {type:'button',disabled:true},'Geld zählen');
+  const exportButton=btsAdminButton(toolbar, {type:'button',disabled:true},'Kassenbuch als CSV');
   const status=uiu.el(body,'p',{role:'status','aria-live':'polite'});
   const summary=uiu.el(body,'div','cash-summary');
   const hint=uiu.el(body,'p');
-  const movementDetails=uiu.el(body,'details');uiu.el(movementDetails,'summary',{},'Einlage / Entnahme erfassen');
+  const movementDetails=btsUI.disclosure(body);uiu.el(movementDetails,'summary',{},'Einlage / Entnahme erfassen');
   const movementForm=uiu.el(movementDetails,'form','cash-form');
   function field(form,label,name,type,attrs={}) {
-   const wrap=uiu.el(form,'label');uiu.el(wrap,'span',{},label);return uiu.el(wrap,'input',{type,name,...attrs});
+   return btsUI.field(form,{label,variant:'stacked',attributes:{type,name,...attrs}});
   }
   const kindLabel=uiu.el(movementForm,'label');uiu.el(kindLabel,'span',{},'Buchungsart');
   const kind=uiu.el(kindLabel,'select',{name:'kind'});
   for(const [value,label] of [['opening','Anfangsbestand'],['private_deposit','Private Einlage (rückzahlbar)'],['deposit','Geld aus Vereinsbank / Vereinskasse einlegen'],['withdrawal','Entnahme (z. B. sichere Verwahrung oder Bank)']]) uiu.el(kind,'option',{value},label);
-  const amount=field(movementForm,'Betrag (EUR)','amount','text',{required:true,inputmode:'decimal',placeholder:'0,00'});
-  const countAmount=uiu.el(amount.parentElement,'button',{type:'button'},'Betrag zählen');
+  const amount=field(movementForm,'Betrag (EUR)','amount','text',{required:true,inputmode:'decimal',pattern:'[0-9]{1,8}([.,][0-9]{1,2})?',placeholder:'0,00'});
+  const countAmount=btsAdminButton(amount.parentElement, {type:'button'},'Betrag zählen');
   countAmount.addEventListener('click',()=>openCountDialog(true));
-  const zeroOpening=uiu.el(amount.parentElement,'button',{type:'button'},'0,00 EUR einsetzen');
+  const zeroOpening=btsAdminButton(amount.parentElement, {type:'button'},'0,00 EUR einsetzen');
   zeroOpening.addEventListener('click',()=>{
    amount.value='0,00';amount.dispatchEvent(new Event('input',{bubbles:true}));
    if(!reason.value.trim()) {reason.value='Kein Bargeld zu Beginn';reason.dispatchEvent(new Event('input',{bubbles:true}));}
@@ -49,10 +50,10 @@ var btsCashRegister=(()=>{
     'Geld aus Vereinsbank oder Vereinskasse einlegen, auch nach vorheriger Entnahme. Einnahmen und Ausgaben auf ihren jeweiligen Seiten buchen, damit sie nicht doppelt erfasst werden.';
   }
   kind.addEventListener('change',describeMovement);describeMovement();
-  uiu.el(movementForm,'button',{type:'submit'},'Kassenbewegung buchen');
+  btsAdminButton(movementForm, {type:'submit'},'Kassenbewegung buchen');
   const unresolved=uiu.el(body,'div','cash-unresolved');
   const ledger=uiu.el(body,'div','cash-ledger');
-  const classification=uiu.el(body,'details');uiu.el(classification,'summary',{},'Zahlungswege prüfen / korrigieren');
+  const classification=btsUI.disclosure(body);uiu.el(classification,'summary',{},'Zahlungswege prüfen / korrigieren');
   const classified=uiu.el(classification,'div');
   const history=uiu.el(body,'div','cash-count-history');
   let view=null,generation=0,pending=false,manualId=null;
@@ -78,14 +79,18 @@ var btsCashRegister=(()=>{
   function sourceForm(container,source) {
    const form=uiu.el(container,'form','cash-classification');
    uiu.el(form,'p',{},source.kind+' · '+source.description+' · '+source.person+' · '+money(source.amount_cents/100));
-   if(source.kind==='Zahlungsstorno') uiu.el(form,'p',{},'Nur als Bargeld zuordnen, wenn das Geld tatsächlich zurückgegeben wurde.');
+   if(source.reverses_source_id) {
+    uiu.el(form,'p',{},'Dieses Storno gleicht die ursprüngliche Zahlung automatisch aus. Den Zahlungsweg bei der ursprünglichen Zahlung ändern.');
+    return;
+   }
+   if(source.kind==='Zahlungsstorno') uiu.el(form,'p',{},'Die ursprüngliche Zahlung ist nicht eindeutig zugeordnet. Bitte den Zahlungsweg prüfen.');
    const label=uiu.el(form,'label');uiu.el(label,'span',{},'Zahlungsweg');
    const select=uiu.el(label,'select',{required:true});
    uiu.el(select,'option',{value:''},'Bitte auswählen');uiu.el(select,'option',{value:'cash'},'Bargeld: Kassenbestand verändern');
    uiu.el(select,'option',{value:'outside'},'Keine Barbewegung / bereits berücksichtigt');
    select.value=source.cash===null?'':source.cash?'cash':'outside';
    const note=field(form,'Begründung','reason','text',{required:true,maxlength:1000,value:source.reason});
-   const button=uiu.el(form,'button',{type:'submit'},'Zuordnung speichern');
+   const button=btsAdminButton(form, {type:'submit'},'Zuordnung speichern');
    let id=null;
    form.addEventListener('input',()=>{id=null;});
    form.addEventListener('submit',async event=>{
@@ -114,7 +119,7 @@ var btsCashRegister=(()=>{
     uiu.el(row,'span',{},(e.date||'').slice(0,10)+' · '+e.person+' · '+e.description);
     uiu.el(row,'strong',{},money(e.amount_cents/100));
     if(e.source==='manual') {
-     const cancel=uiu.el(row,'button',{type:'button'},'Stornieren');
+     const cancel=btsAdminButton(row, {type:'button'},'Stornieren');
      cancel.addEventListener('click',async()=>{const reason=prompt('Stornogrund (keine tatsächliche Rückzahlung):');if(!reason?.trim()) return;cancel.disabled=true;
       try {await save({action:'cancel',id:requestId(),target:e.id,reason});status.textContent='Kassenbewegung storniert.';} catch(error) {status.textContent=error.message;cancel.disabled=false;}});
     }
@@ -123,7 +128,7 @@ var btsCashRegister=(()=>{
    if(!view.movements.length) uiu.el(ledger,'p',{},'Noch keine Barbewegungen erfasst.');
    history.replaceChildren();uiu.el(history,'h3',{},'Gespeicherte Kassenstürze');
    for(const count of [...view.counts].reverse()) {
-    const details=uiu.el(history,'details');
+    const details=btsUI.disclosure(history);
     uiu.el(details,'summary',{},count.date+' · '+count.person+' · Gezählt: '+money(count.amount_cents/100)+
      (count.difference_cents===null?' · Bestand damals ungeklärt':' · Differenz: '+money(count.difference_cents/100)));
     if(count.expected_cents!==null) uiu.el(details,'p',{},'Rechnerischer Bestand zum Zählzeitpunkt: '+money(count.expected_cents/100));
@@ -153,7 +158,7 @@ var btsCashRegister=(()=>{
    let countedRevision=view?.revision;
    const dialog=uiu.el(root,'dialog','cash-count-dialog');
    const head=uiu.el(dialog,'div','cash-count-heading');uiu.el(head,'h2',{},forBooking?'Buchungsbetrag zählen':'Bargeld zählen');
-   const close=uiu.el(head,'button',{type:'button','aria-label':'Dialog schließen'},'×');
+   const close=btsUI.button.append(head,{label:'Dialog schließen',icon:'close',iconOnly:true,variant:'header'});
    const form=uiu.el(dialog,'form','cash-count-form');
    const columns=uiu.el(form,'div','cash-count-columns');
    const inputs=new Map(),rowTotals=new Map();
@@ -175,7 +180,7 @@ var btsCashRegister=(()=>{
    if(forBooking) for(const input of meta.querySelectorAll('input')) input.disabled=true;
    const message=uiu.el(form,'p',{role:'status'});
    const actions=uiu.el(form,'div','cash-toolbar');
-   const cancel=uiu.el(actions,'button',{type:'button'},'Abbrechen');const submit=uiu.el(actions,'button',{type:'submit'},forBooking?'Betrag übernehmen':'Kassensturz speichern');
+   const cancel=btsAdminButton(actions, {type:'button'},'Abbrechen');const submit=btsAdminButton(actions, {type:'submit'},forBooking?'Betrag übernehmen':'Kassensturz speichern');
    let id=null,busy=false;
    function counted() {return [...inputs].reduce((sum,[value,input])=>sum+value*Number(input.value||0),0);}
    function update() {

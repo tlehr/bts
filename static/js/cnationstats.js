@@ -1,3 +1,4 @@
+/* global btsUI */
 'use strict';
 
 (function() {
@@ -28,10 +29,7 @@ function _render_table(container, all_people) {
 		return utils.cmp(n1.nationality, n2.nationality);
 	});
 	
-	const table = uiu.el(container, 'table', {
-		'class': 'nationstats_table',
-		style: 'border-collapse:collapse;',
-	});
+	const table = btsUI.table(container, 'nationstats_table');
 	const tbody = uiu.el(table, 'tbody');
 	for (const nc of nation_counts) {
 		const tr = uiu.el(tbody, 'tr');
@@ -39,11 +37,9 @@ function _render_table(container, all_people) {
 		const flag_td = uiu.el(tr, 'td');
 		cflags.render_flag_el(flag_td, nc.nationality);
 
-		uiu.el(tr, 'td', {
-			style: 'text-align:left;',
-		}, countries.lookup(nc.nationality));
+		uiu.el(tr, 'td', {}, countries.lookup(nc.nationality));
 
-		uiu.el(tr, 'td', {style: 'text-align:right;font-weight:bold;padding:0 0.6em;'}, nc.count);
+		uiu.el(tr, 'td', {'data-value':'number'}, nc.count);
 	}
 
 	return by_nation;

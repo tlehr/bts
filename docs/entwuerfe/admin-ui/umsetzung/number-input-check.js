@@ -31,6 +31,14 @@ module.exports = async function({c, open, check, key, metrics}) {
   __numberInteger.nextElementSibling.firstElementChild.click();
  `);
  await check('Integer settings use whole-number steps and remain normal native number inputs', `curt.preparation_successor_rally_count===12 && __numberInteger.valueAsNumber===12 && __numberInteger.type==='number'`);
+ await check('The block rule uses a button-height library field and marks its input and both arrows together', `(()=>{
+  const input=__numberField('preparation_call_block_ahead_limit'), arrows=[...input.nextElementSibling.children];
+  const wasHighlighted=btsUI.isHighlighted();btsUI.setHighlight(true);
+  try {return input.dataset.btsUi==='number' && input.getBoundingClientRect().height===34 && arrows.length===2 &&
+   [input,...arrows].every(node=>getComputedStyle(node).backgroundColor==='rgb(255, 235, 59)') &&
+   arrows.every(button=>button.querySelector('svg[data-icon=down]'));}
+  finally {btsUI.setHighlight(wasHighlighted);}
+ })()`);
  await c.evaluate(`__numberInteger.readOnly=true;window.__numberBefore=__numberInteger.value`);
  await check('Read-only numeric controls disable both arrows', `[...__numberInteger.nextElementSibling.children].every(button=>button.disabled)`);
  await c.evaluate(`__numberInteger.nextElementSibling.firstElementChild.click()`);
@@ -53,10 +61,25 @@ module.exports = async function({c, open, check, key, metrics}) {
  await c.evaluate(`__numberTestForm.elements.test_number.nextElementSibling.firstElementChild.click()`);
  await check('Numeric arrows in a form edit the value without submitting the dialog', `__numberTestForm.elements.test_number.value==='3' && __numberSubmits===0`);
  await c.evaluate(`__numberTestForm.querySelector('fieldset').disabled=true`);
- await check('A disabled fieldset also disables the embedded numeric arrows', `[...__numberTestForm.elements.test_number.nextElementSibling.children].every(button=>button.disabled)`);
+ await check('A disabled fieldset also disables the embedded numeric arrows', `[...__numberTestForm.elements.test_number.nextElementSibling.children].every(button=>button.matches(':disabled'))`);
  await c.evaluate(`__numberTestForm.querySelector('fieldset').disabled=false;__numberTestForm.elements.test_number.value='2.5'`);
  await check('Integer step constraints keep rejecting fractional values', `!__numberTestForm.elements.test_number.checkValidity()`);
  await c.evaluate(`__numberTestForm.elements.test_number.value=''`);
  await check('Required numeric fields retain native empty-value validation', `!__numberTestForm.checkValidity()`);
+ await c.evaluate(`window.__quarter=document.createElement('input');__quarter.type='number';__quarter.step='0.25';__quarter.min='0';__quarter.max='2';__quarter.value='1';__numberTestForm.append(__quarter);__quarter.focus();__quarter.select();`);
+ await c.call('Input.insertText',{text:'1.03'});
+ await check('An off-grid pasted number never replaces the previous value', "__quarter.value==='1'");
+ await c.evaluate('__quarter.select()');
+ for(const text of ['0','.', '2','5']) await c.call('Input.insertText',{text});
+ await check('A two-keystroke fractional prefix can reach a valid quarter step', "__quarter.valueAsNumber===0.25 && __quarter.validity.valid");
+ await c.evaluate('__quarter.blur();__quarter.focus();__quarter.select()');
+ for(const text of ['0','.', '2']) await c.call('Input.insertText',{text});
+ await c.evaluate('__quarter.blur()');
+ await check('Leaving an unfinished quarter step restores the last confirmed value', "__quarter.value==='0.25' && __quarter.validity.valid");
+ await c.evaluate(`window.__money=document.createElement('input');__money.type='text';__money.inputMode='decimal';__money.pattern='[0-9]{1,8}([.,][0-9]{1,2})?';__money.value='1,00';__numberTestForm.append(__money);__money.focus();__money.select();`);
+ await c.call('Input.insertText',{text:'12,345'});
+ await check('A cent field rejects a third decimal place on insertion', "__money.value==='1,00'");
+ await c.call('Input.insertText',{text:'12,35'});
+ await check('A cent field accepts a complete comma amount', "__money.value==='12,35'");
  await c.evaluate('__numberTestForm.remove()');
 };

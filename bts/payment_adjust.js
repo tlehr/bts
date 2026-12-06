@@ -88,7 +88,7 @@ module.exports=async function(app,key,id,request={}) {
    replacement.invoice_number=invoices.length===1?invoices[0].invoice_number:'';
   }
   if(replacement) {replacement.btp_payment_needsync=!!replacement.btp_payment_transfers.length;replacement.btp_payment_sync_status=replacement.btp_payment_needsync?'pending':'';}
-  for(const e of [cancellation,replacement].filter(Boolean)) for(const field of ['btp_payment_sent_at','btp_payment_sending_at','btp_payment_synced_at','buyer_corrections']) delete e[field];
+  for(const e of [cancellation,replacement].filter(Boolean)) for(const field of ['btp_payment_sent_at','btp_payment_sending_at','btp_payment_synced_at','btp_payment_acknowledged_guids','btp_payment_attempted_guids','buyer_corrections']) delete e[field];
   const nextDocuments=documents.slice(), changed=[];
   for(const receipt of p.receipts) {
    const inverse={...receipt,id:randomUUID(),document_type:'receipt_cancellation',document_number:number(nextDocuments,'ST-QU',date),status:'issued',total:-receipt.total,paid_total:0,open_total:0,

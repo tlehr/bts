@@ -6,7 +6,7 @@ const vm = require('vm');
 const PDFLib = require('../static/vendor/pdf-lib.min.js');
 
 function harness(load) {
- const context = {
+ const context = {btsAccountingDefaults:require('../static/js/accounting_defaults'),
   btsLibraries: {pdf: () => load(context.PDFLib)},console,
   curt: {key: 'test',name: 'Testturnier',matches: [],events: {events: []}},
   crouting: {register() {}},change: {default_handler() {}},

@@ -1,4 +1,4 @@
-/* global btsSettingsWorkspace, btsDialogActions */
+/* global cleitstand, btsSettingsWorkspace, btsDialogActions */
 'use strict';
 // eslint-disable-next-line no-unused-vars -- Loaded by the tournament settings page.
 var btsRandomResultsSettings = (() => {
@@ -22,12 +22,12 @@ var btsRandomResultsSettings = (() => {
   note.id = mode.id + '-note';
   const connection = el(card,'p','settings-random-connection');connection.setAttribute('role','status');
   const actions = el(card,'div','settings-card-actions');
-  const preview = el(actions,'button','btn','Vorschau anzeigen');preview.type = 'button';preview.name = 'random_results_preview';
+  const preview = cleitstand.actionButton(actions, 'Vorschau anzeigen');preview.name = 'random_results_preview';
   preview.setAttribute('aria-describedby',note.id);
   const selection = el(card,'div','settings-random-selection');selection.hidden = true;
   const summary = el(selection,'p','settings-random-summary');
   const list = el(selection,'ul','settings-random-list');
-  const apply = el(selection,'button','btn','Zufallsergebnisse in BTS und BTP eintragen');apply.type = 'button';apply.name = 'random_results_apply';
+  const apply = cleitstand.actionButton(selection, 'Zufallsergebnisse in BTS und BTP eintragen');apply.name = 'random_results_apply';
   const status = el(card,'p','settings-random-status');status.setAttribute('role','status');status.hidden = true;
   function feedback(message,state) {status.textContent = message;status.dataset.state = state;status.hidden = !message;}
   function reason() {

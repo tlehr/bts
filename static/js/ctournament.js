@@ -1,5 +1,5 @@
-/* global btsCashRegister, btsAccountingStock, btsRegistrationStatusIdentity */
-/* global btsLibraries, btsPdfPrint, btsCertificateManual, btsOfficialPicker */
+/* global btsAdminButton, btsCashRegister, btsAccountingStock, btsRegistrationStatusIdentity, payment_readbacks, btsAccountingCheckout, btsAccountingDefaults */
+/* global btsLibraries, btsPdfPrint, btsCertificateManual, btsOfficialPicker, btsUI, btsUICatalog */
 /* global btsSpeechReadiness, cleitstand, btsAdminUpdates, btsScoresheetRemarks, btsAudioDevices, btsDurationInput, btsScoringSettings, btsDisplaySettings, btsDevicesWorkspace, btsLogoPicker, btsAdvertisementSettings, btsTickerSettings, btsMaintenanceSettings, btsRandomResultsSettings, btsLocationSettings, btsSpeechWorkspace, btsSpeechInfrastructure */
 'use strict';
 /* global btsSpeechService, btsSpeechHealth, btsServiceStatus, cancelAnnouncementPlayback, createSpeechQueue, createFreeAnnouncementForm, btsDialogActions, subscribeEmergencyAudio, btsCertificates, btsCertificateSelection, btsSettingsWorkspace, btsCallStatusUpdates */
@@ -68,7 +68,7 @@ var ctournament = (function() {
 		}
 
 		crouting.register(rex, function (m) {
-			if (['certificates', 'edit', 'speech', 'devices'].includes(current_view) && curt?.key === m[1]) func(m);else switch_tournament(m[1], () => func(m));
+			if (['certificates', 'edit', 'speech', 'devices', 'ui-library'].includes(current_view) && curt?.key === m[1]) func(m);else switch_tournament(m[1], () => func(m));
 		}, handler);
 	}
 
@@ -160,8 +160,8 @@ var ctournament = (function() {
 			required: 'required',
 			pattern: '^[a-z0-9]+$',
 		});
-		uiu.el(form, 'button', {
-			role: 'submit',
+		btsAdminButton(form, {
+			type: 'submit',
 		}, ci18n('Create tournament'));
 		key_input.focus();
 
@@ -225,13 +225,11 @@ var ctournament = (function() {
 		uiu.empty(main);
 		uiu.el(main, 'h1', {}, 'Tournaments');
 		tournaments.forEach(function (t) {
-			const link = uiu.el(main, 'div', 'vlink', t.name || t.key);
-			link.addEventListener('click', function () {
-				switch_tournament(t.key, ui_show);
-			});
+			const row = uiu.el(main, 'div');
+			crouting.render_link(row, 't/' + encodeURIComponent(t.key) + '/', t.name || t.key);
 		});
 
-		const create_btn = uiu.el(main, 'button', {
+		const create_btn = btsAdminButton(main, {
 			role: 'button',
 		}, 'Create tournament ...');
 			create_btn.addEventListener('click', ui_create);
@@ -856,6 +854,12 @@ var ctournament = (function() {
 			curt.official_rotation_selected_mode || 'umpire_and_service_judge';
 	}
 
+	function update_automation_child_switches(master) {
+		for (const input of master.closest('.settings-automation-controls').querySelectorAll('.settings-automation-child [data-bts-ui=switch]')) {
+			btsUI.switch.setPaused(input, !master.checked);
+		}
+	}
+
 	function update_settings_automation_info() {
 		const global_active = curt.automation_enabled !== false;
 		const active = {
@@ -867,13 +871,14 @@ var ctournament = (function() {
 		uiu.qsEach('[data-automation-scope]', element => {
 			const state = global_active && active[element.dataset.automationScope] ? 'active' : 'paused';
 			if (element.dataset.automationState !== state) element.dataset.automationState = state;
+			element.toggleAttribute('data-bts-ui-paused',state === 'paused');
 		});
 		uiu.qsEach('[name="official_rotation_enabled"]', element => {
 			if (element.checked !== active.officials) element.checked = active.officials;
 		});
 		uiu.qsEach('[name="official_rotation_selected_mode"]', element => {
 			const selected = selected_official_rotation_mode();
-			if (element.value !== selected) element.value = selected;
+			if (element.value !== selected) {element.value = selected;btsSettingsWorkspace.refreshDropdown(element); }
 		});
 		uiu.qsEach('.settings-automation-info', element => {
 			const areas = [...element.querySelectorAll('.settings-automation-area')];
@@ -895,6 +900,11 @@ var ctournament = (function() {
 			const hint = row.querySelector('.settings-tablet-umpire-hint');
 			if (hint.hidden !== !additional_operator) hint.hidden = !additional_operator;
 		}
+		uiu.qsEach('[data-automation-scope] [data-bts-ui=switch]', input => {
+			btsUI.switch.setPaused(input, !!input.closest('[data-automation-state=paused], [data-setting-state=inactive]'));
+		});
+		const master = document.querySelector('.settings-automation-controls [name=automation_enabled]');
+		if (master) update_automation_child_switches(master);
 		const rotation_active = active.officials;
 		const mode = curt.technical_official_auto_assignment_mode || 'manual_only';
 		for (const [name, supported] of [
@@ -951,16 +961,16 @@ var ctournament = (function() {
 		if (status_key === 'saved' && document.querySelector('.speech-infrastructure')?.btsSpeechInfrastructure?.dirty()) {
 			return set_live_settings_status_message('Serververbindung noch nicht gespeichert.', 'saving');
 		}
-		live_settings_status_el.className = 'live_settings_status live_settings_status_' + status_key;
-		uiu.text(live_settings_status_el, ci18n('tournament:edit:live_status:' + status_key));
+		set_live_settings_status_message(ci18n('tournament:edit:live_status:' + status_key), status_key);
 	}
 
-	function set_live_settings_status_message(message, status_key) {
+	function set_live_settings_status_message(message, status_key = 'saved') {
 		if (!live_settings_status_el) {
 			return false;
 		}
-		live_settings_status_el.className = 'live_settings_status live_settings_status_' + (status_key || 'saved');
-		uiu.text(live_settings_status_el, message);
+		live_settings_status_el.className = 'live_settings_status live_settings_status_' + status_key;
+		const state = {saved:['success','check'],saving:['warning','clock'],error:['error','alert']}[status_key];
+		btsUI.statusMessage(live_settings_status_el,{text:message,tone:state[0],icon:state[1]});
 		return true;
 	}
 
@@ -1038,7 +1048,7 @@ var ctournament = (function() {
 				if (err) {
 					if (el.btsDuration) {
 						if (el.value === submitted_text) el.btsDuration.restore(old_value);
-					} else on_error(el, old_value);
+					} else {on_error(el, old_value);if (el.tagName === 'SELECT') btsSettingsWorkspace.refreshDropdown(el); }
 					return cerror.net(err);
 				}
 				curt[field] = value;
@@ -1171,7 +1181,7 @@ var ctournament = (function() {
 	// 		rows: '4',
 	// 		maxlength: '175'
 	// 	});
-	// 	const btp_fetch_btn = uiu.el(form, 'button', {
+	// 	const btp_fetch_btn = btsAdminButton(form, {
 	// 		'class': 'match_save_button',
 	// 		role: 'submit',
 	// 	}, 'Ansage abspielen');
@@ -1198,6 +1208,7 @@ var ctournament = (function() {
 		const textarea = uiu.el(form, 'textarea', {
 			type: 'textarea',
 			id: 'custom_announcement',
+			'data-bts-ui-text-overlay': '',
 			name: 'custom_announcement',
 			'aria-label': 'Text der freien Durchsage',
 			cols: '50',
@@ -1206,24 +1217,16 @@ var ctournament = (function() {
 		});
 		const btn_container = uiu.el(form, 'div', 'announcements_btn_container');
 
-		// Button: Lokal
-		const local_btn = uiu.el(btn_container, 'button', {
-			type: 'button',
-			class: 'announce_button',
-			id: 'local_announce_btn'
-		}, 'Lokal');
-
-		// Button: Remote
-		const remote_btn = uiu.el(btn_container, 'button', {
-			type: 'submit',
-			class: 'announce_button',
-			id: 'remote_announce_btn'
-		}, 'Remote');
-		const emergency_btn = uiu.el(btn_container, 'button', {
-			type: 'button',
-			class: !curt.enable_emergency ? 'announce_emergency_button' : 'stop_emergency_button',
-			id: 'announce_emergency_btn'
-		}, !curt.enable_emergency ? 'Evakuierung' : 'Evakuierung stoppen');
+		const local_btn = btsUI.button.append(btn_container, {label:'Lokal', icon:'speaker', variant:'playback'});
+		local_btn.id = 'local_announce_btn';
+		const remote_btn = btsUI.button.append(btn_container, {label:'Remote', icon:'export', variant:'playback', type:'submit'});
+		remote_btn.id = 'remote_announce_btn';
+		const emergency_btn = btsUI.button.append(btn_container, {
+			label:curt.enable_emergency ? 'Evakuierung stoppen' : 'Evakuierung', icon:'alert',
+			variant:curt.enable_emergency ? 'warning' : 'danger'
+		});
+		emergency_btn.id = 'announce_emergency_btn';
+		emergency_btn.classList.add(curt.enable_emergency ? 'stop_emergency_button' : 'announce_emergency_button');
 
 		createFreeAnnouncementForm({
 			form, textarea, localButton: local_btn, remoteButton: remote_btn,
@@ -1256,7 +1259,7 @@ var ctournament = (function() {
 				if (!approved || !emergency_btn.isConnected || curt.key !== tournament_key || !!curt.enable_emergency !== was_enabled) return;
 				emergency_btn.disabled = true;
 				emergency_btn.setAttribute('aria-busy', 'true');
-				emergency_btn.textContent = enable ? 'Wird gestartet…' : 'Wird gestoppt…';
+				emergency_btn.querySelector('.bts-ui-button-label').textContent = enable ? 'Wird gestartet…' : 'Wird gestoppt…';
 				await new Promise((resolve, reject) => send({ type: 'emergency_announce', tournament_key, enable }, err => err ? reject(err) : resolve()));
 			} catch (err) {
 				if (emergency_btn.isConnected && curt.key === tournament_key) cerror.net(err);
@@ -1283,11 +1286,13 @@ var ctournament = (function() {
 		if (curt.enable_emergency) {
 			btn.classList.remove('announce_emergency_button');
 			btn.classList.add('stop_emergency_button');
-			btn.textContent = 'Evakuierung stoppen';
+			btn.dataset.variant = 'warning';
+			btn.querySelector('.bts-ui-button-label').textContent = 'Evakuierung stoppen';
 		} else {
 			btn.classList.remove('stop_emergency_button');
 			btn.classList.add('announce_emergency_button');
-			btn.textContent = 'Evakuierung';
+			btn.dataset.variant = 'danger';
+			btn.querySelector('.bts-ui-button-label').textContent = 'Evakuierung';
 		}
 	}
 
@@ -1317,11 +1322,17 @@ var ctournament = (function() {
 	}
 
 	function update_local_speech_output_status() {
-		uiu.qsEach('.local_speech_playback_status', el => { el.textContent = btsSpeechService.outputMessage(); });
+		const message = btsSpeechService.outputMessage();
+		uiu.qsEach('.local_speech_playback_status', el => {
+			el.textContent = message;
+			el.hidden = !message;
+		});
 	}
 
 	function render_local_speech_output_status(container) {
-		uiu.el(container, 'div', { class: 'local_speech_playback_status', 'aria-live': 'polite' }, btsSpeechService.outputMessage());
+		const message = btsSpeechService.outputMessage();
+		const notice = btsUI.notice(container, {className:'local_speech_playback_status', text:message});
+		notice.hidden = !message;
 		if (!local_speech_output_listener_registered) {
 			local_speech_output_listener_registered = true;
 			window.addEventListener('bts-speech-output-changed', update_local_speech_output_status);
@@ -1343,8 +1354,9 @@ var ctournament = (function() {
 	}
 
 	function render_speech_playback_controls(playback, refreshQueue) {
-		const status = uiu.el(playback, 'p', {class:'local_speech_status', 'aria-live':'polite'}, 'Cache-Status wird geladen …');
-		render_local_speech_output_status(playback);
+		const messages = btsUI.toolbar(playback, '', 'stacked');
+		const status = btsUI.notice(messages, {className:'local_speech_status', text:'Cache-Status wird geladen …'});
+		render_local_speech_output_status(messages);
 		const paintStatus = (response, counts) => {
 			if (!status.isConnected) return;
 			if (response?.speech) curt.speech = response.speech;
@@ -1360,25 +1372,26 @@ var ctournament = (function() {
 			if (status.textContent !== text) status.textContent = text;
 		};
 		uiu.el(playback, 'p', 'settings-speech-help', 'Stimme und Modus gelten für alle Clients dieses Turniers. Lokales Audio wird automatisch vorbereitet. Falls der Browser Audio sperrt, genügt ein normaler Klick oder Tastendruck im BTS.');
-		const actions = uiu.el(playback, 'div', 'settings-card-actions');
-		const test = uiu.el(actions, 'button', {type:'button', class:'btn', name:'speech_test'}, 'Sprachtest auf diesem Gerät');
+		const actions = btsUI.toolbar(playback, 'settings-card-actions');
+		const test = btsUI.button.append(actions, {name:'speech_test', label:'Sprachtest auf diesem Gerät'});
 		test.addEventListener('click', async () => {
 			if (test.disabled) return;test.disabled = true;
 			try {await runAnnouncementSpeechCheck();} finally {test.disabled = false;}
 		});
-		uiu.el(actions, 'button', {type:'button', class:'btn', name:'speech_stop_local'}, 'Ansage auf diesem Gerät stoppen')
+		btsUI.button.append(actions, {name:'speech_stop_local', label:'Ansage auf diesem Gerät stoppen'})
 			.addEventListener('click', cancelAnnouncementPlayback);
-		uiu.el(actions, 'button', {type:'button', class:'btn', name:'speech_refresh'}, 'Cache-Status aktualisieren')
+		btsUI.button.append(actions, {name:'speech_refresh', label:'Cache-Status aktualisieren'})
 			.addEventListener('click', () => {
 				refreshQueue?.();
 				if (typeof btsSpeechReadiness !== 'undefined') void btsSpeechReadiness.refresh(true);
 			});
-		const legend = uiu.el(playback, 'div', 'local_speech_legend');
+		const legend = btsUI.toolbar(playback, 'local_speech_legend');
 		for (const [state, label] of [['ready', 'Lokal bereit'], ['preparing', 'Wird vorbereitet'],
 			['missing', 'Noch nicht bereit'], ['unavailable', 'Status nicht verfügbar']]) {
-			uiu.el(legend, 'span', { class: 'local_speech_readiness', 'data-speech-state': state }, label);
+			btsUI.badge(legend,label,{className:'local_speech_readiness',variant:'indicator',
+				tone:{ready:'success',preparing:'warning',missing:'neutral',unavailable:'error'}[state]});
 		}
-		uiu.el(legend, 'small', {}, 'Haken: alle Ansageteile der gewählten Stimme gecacht und Audio auf diesem Gerät freigegeben. Details beim Darüberfahren. Hallen-Ansagen zusätzlich aktivieren.');
+		uiu.el(legend, 'small', {}, 'Lokal bereit: alle Ansageteile der gewählten Stimme gecacht und Audio auf diesem Gerät freigegeben. Details beim Darüberfahren. Hallen-Ansagen zusätzlich aktivieren.');
 		return paintStatus;
 	}
 
@@ -1441,7 +1454,7 @@ var ctournament = (function() {
 			const statusWrap = uiu.el(form, 'div', 'announcement_speech_check_status');
 			const statusLabel = uiu.el(statusWrap, 'span', 'announcement_speech_check_label', ci18n('announcements:speechcheck:label'));
 			const statusValue = uiu.el(statusWrap, 'span', 'announcement_speech_check_value');
-			const button = uiu.el(form, 'button', {
+			const button = btsAdminButton(form, {
 				type: 'button',
 			}, ci18n('announcements:speechcheck:button'));
 			if (typeof btsSpeechReadiness !== 'undefined') {
@@ -1738,142 +1751,40 @@ var ctournament = (function() {
 
 	function render_automation_controls(target) {
 		const container = uiu.el(target, 'div', 'automation_controls_panel');
-		const overall_active = curt.automation_enabled !== false;
-		const orbit = uiu.el(container, 'div', 'automation_orbit' + (overall_active ? ' is-global-active' : ' is-paused-global'));
+		const active = curt.automation_enabled !== false;
+		const group = btsUI.toolbar(container, '', 'toggle-group');
+		group.setAttribute('aria-label','Turnierautomatik');
+		group.dataset.paused = String(!active);
 
-		const add_outer_toggle = function(position_class, icon_class, active, on_toggle, title, extra_class) {
-			const button = uiu.el(orbit, 'button', {
-				type: 'button',
-				'class': [
-					'automation_outer_toggle',
-					position_class,
-					active ? 'is-active' : 'is-paused',
-					extra_class || '',
-				].filter(Boolean).join(' '),
-				'title': title,
-				'aria-label': title,
-			});
-			const icon = uiu.el(button, 'span', 'automation_outer_toggle_icon ' + icon_class);
-			if (icon_class === 'automation_icon_rotation_dual') {
-				uiu.el(icon, 'span', 'automation_icon_rotation_dual_swap', '⇄');
-			}
-			if (typeof on_toggle === 'function') {
-				button.addEventListener('click', on_toggle);
-			} else {
-				button.disabled = true;
-			}
-			return button;
-		};
-
-		const preparation_active = !!curt.call_preparation_matches_automatically_enabled;
-		const on_court_active = !!curt.call_next_possible_scheduled_match_in_preparation;
-		const rotation_mode = curt.official_rotation_mode || 'umpire_and_service_judge';
-		const next_rotation_mode = function(mode) {
-			if (mode === 'disabled') return 'umpire_only';
-			if (mode === 'umpire_only') return 'umpire_and_service_judge';
-			return 'disabled';
-		};
-		const orbit_segment_color = function(active, reserved) {
-			if (reserved) {
-				return '#8e948d';
-			}
-			return active ? '#00c000' : '#101010';
-		};
-		orbit.style.setProperty('--automation-segment-top', orbit_segment_color(rotation_mode !== 'disabled', false));
-		orbit.style.setProperty('--automation-segment-right', orbit_segment_color(preparation_active, false));
-		const tabletoperator_enabled = !!curt.tabletoperator_enabled;
-		orbit.style.setProperty('--automation-segment-bottom', orbit_segment_color(on_court_active, false));
-		orbit.style.setProperty('--automation-segment-left', orbit_segment_color(tabletoperator_enabled, false));
-
-		add_outer_toggle(
-			'automation_outer_top',
-			rotation_mode === 'disabled'
-				? 'automation_icon_rotation_disabled'
-				: (rotation_mode === 'umpire_only'
-					? 'automation_icon_rotation_umpire'
-					: 'automation_icon_rotation_dual'),
-			rotation_mode !== 'disabled',
-			function() {
-				send_single_prop('official_rotation_mode', next_rotation_mode(rotation_mode), function(err) {
-					if (err) {
-						return cerror.net(err);
-					}
-				});
-			},
-			rotation_mode === 'disabled'
-				? 'Rotation deaktiviert'
-				: (rotation_mode === 'umpire_only'
-					? 'Nur Schiedsrichterrotation'
-					: 'Schieds- und Aufschlagrichterrotation')
-		);
-
-		add_outer_toggle(
-			'automation_outer_right',
-			preparation_active
-				? 'automation_icon_preparation_enabled'
-				: 'automation_icon_preparation_disabled',
-			preparation_active,
-			function() {
-				send_single_prop('call_preparation_matches_automatically_enabled', !preparation_active, function(err) {
-					if (err) {
-						return cerror.net(err);
-					}
-				});
-			},
-			'Automatik fuer Spiele in Vorbereitung'
-		);
-
-		add_outer_toggle(
-			'automation_outer_bottom',
-			on_court_active
-				? 'automation_icon_oncourt_enabled'
-				: 'automation_icon_oncourt_disabled',
-			on_court_active,
-			function() {
-				send_single_prop('call_next_possible_scheduled_match_in_preparation', !on_court_active, function(err) {
-					if (err) {
-						return cerror.net(err);
-					}
-				});
-			},
-			'Automatik fuer Spiele aufs Feld'
-		);
-
-		add_outer_toggle(
-			'automation_outer_left',
-			tabletoperator_enabled
-				? 'automation_icon_tablet_enabled'
-				: 'automation_icon_tablet_disabled',
-			tabletoperator_enabled,
-			function() {
-				send_single_prop('tabletoperator_enabled', !tabletoperator_enabled, function(err) {
-					if (err) {
-						return cerror.net(err);
-					}
-				});
-			},
-			'Tabletbediener einsetzen'
-		);
-
-		const center = uiu.el(orbit, 'button', {
-			type: 'button',
-			'class': 'automation_center_toggle ' + (overall_active ? 'is-active' : 'is-paused'),
-			'title': overall_active ? 'Gesamte Automatik pausieren' : 'Gesamte Automatik starten',
-			'aria-label': overall_active ? 'Gesamte Automatik pausieren' : 'Gesamte Automatik starten',
+		function change_setting(key, value) {
+			send_single_prop(key, value, err => { if (err) cerror.net(err); });
+		}
+		const master = btsUI.button.append(group, {
+			label:active ? 'Automatik aktiv' : 'Automatik pausiert', icon:active ? 'play' : 'pause', variant:'master-toggle'
 		});
-		uiu.el(center, 'span', 'automation_center_toggle_label', 'AUTO');
-		const center_icon_slot = uiu.el(center, 'span', 'automation_center_toggle_icon_slot');
-		uiu.el(center_icon_slot, 'span', 'automation_center_toggle_icon automation_center_toggle_icon_current ' + (overall_active ? 'is-play' : 'is-pause'), overall_active ? '▶' : '❚❚');
-		uiu.el(center_icon_slot, 'span', 'automation_center_toggle_icon automation_center_toggle_icon_preview ' + (overall_active ? 'is-pause' : 'is-play'), overall_active ? '❚❚' : '▶');
-		center.addEventListener('click', function() {
-			const next_value = !overall_active;
-			send_single_prop('automation_enabled', next_value, function(err) {
-				if (err) {
-					return cerror.net(err);
-				}
-			});
-		});
-		if (typeof cleitstand !== 'undefined') cleitstand.automation(container);
+		master.classList.add('automation_center_toggle');
+		master.setAttribute('aria-pressed',String(active));
+		master.title = active ? 'Gesamte Automatik pausieren' : 'Gesamte Automatik starten';
+		master.append(btsUI.icons.create(active ? 'pause' : 'play',master.ownerDocument));
+		master.onclick = () => change_setting('automation_enabled', !active);
+
+		const parts = btsUI.toolbar(group, '', 'toggle-row');
+		const rotation = curt.official_rotation_mode || 'umpire_and_service_judge';
+		const nextRotation = {disabled:'umpire_only', umpire_only:'umpire_and_service_judge'};
+		const rotationTitles = {disabled:'Rotation deaktiviert', umpire_only:'Nur Schiedsrichterrotation'};
+		function add_toggle(label, icon, key, enabled, title, nextValue = !enabled) {
+			const button = btsUI.button.append(parts,{label,icon,variant:'compact-toggle'});
+			button.setAttribute('aria-pressed',String(enabled));
+			button.title = title;
+			button.onclick = () => change_setting(key,nextValue);
+		}
+		add_toggle('Rotation','people','official_rotation_mode',rotation !== 'disabled',
+			rotationTitles[rotation] || 'Schieds- und Aufschlagrichterrotation', nextRotation[rotation] || 'disabled');
+		add_toggle('Vorbereitung','mic','call_preparation_matches_automatically_enabled',
+			!!curt.call_preparation_matches_automatically_enabled,'Automatik für Spiele in Vorbereitung');
+		add_toggle('Feldaufruf','court','call_next_possible_scheduled_match_in_preparation',
+			!!curt.call_next_possible_scheduled_match_in_preparation,'Automatik für Spiele aufs Feld');
+		add_toggle('Tablet','tablet','tabletoperator_enabled',!!curt.tabletoperator_enabled,'Tabletbediener einsetzen');
 	}
 
 	function update_show_automation_controls() {
@@ -2052,7 +1963,7 @@ var ctournament = (function() {
 		test_clock_controls.real_section.style.display = mode === 'real' ? '' : 'none';
 		test_clock_controls.fixed_section.style.display = mode === 'fixed' ? '' : 'none';
 		test_clock_controls.offset_section.style.display = mode === 'offset' ? '' : 'none';
-		test_clock_controls.freeze_now_btn.style.display = mode === 'fixed' ? '' : 'none';
+		test_clock_controls.freeze_now_btn.hidden = mode !== 'fixed';
 	}
 
 	function ensure_test_clock_status_interval() {
@@ -2077,6 +1988,7 @@ var ctournament = (function() {
 		const clock = curt?.test_clock || { mode: 'real', fixed_ts: null, offset_ms: 0 };
 		const mode = clock.mode || 'real';
 		test_clock_controls.mode_select.value = mode;
+		btsSettingsWorkspace.refreshDropdown(test_clock_controls.mode_select);
 		test_clock_controls.fixed_input.value =
 			(mode === 'fixed' && Number.isFinite(Number(clock.fixed_ts)))
 				? format_datetime_local_input_value(new Date(Number(clock.fixed_ts)))
@@ -2137,7 +2049,7 @@ var ctournament = (function() {
 			owner, tournament, getTournament: () => curt, request: send_with_live_status,
 			exportFile: (format, options) => ccsvexport.export_certificate_file(format, options),
 			onDispose: () => {
-				if (certificatePage === view) {certificatePage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting')) cleitstand.unmount();}
+				if (certificatePage === view) {certificatePage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting,.page-ui-catalog')) cleitstand.unmount();}
 			},
 		});
 		for (const link of document.querySelectorAll('.toprow > .toprow_link.vlink')) {
@@ -2269,9 +2181,6 @@ var ctournament = (function() {
 			name: 'veranstaltung_1',
 			value: tournament.certificate_title_line_1 || title.veranstaltung_1 || '',
 		});
-		title1Input.style.display = 'block';
-		title1Input.style.width = '100%';
-		title1Input.style.boxSizing = 'border-box';
 
 		const title2Label = uiu.el(details, 'label');
 		title2Label.style.display = 'block';
@@ -2282,9 +2191,6 @@ var ctournament = (function() {
 			name: 'veranstaltung_2',
 			value: tournament.certificate_title_line_2 || title.veranstaltung_2 || '',
 		});
-			title2Input.style.display = 'block';
-			title2Input.style.width = '100%';
-			title2Input.style.boxSizing = 'border-box';
 
 			const locationLabel = uiu.el(details, 'label');
 			locationLabel.style.display = 'block';
@@ -2295,9 +2201,6 @@ var ctournament = (function() {
 				name: 'ort',
 				value: tournament.certificate_export_location || '',
 			});
-			locationInput.style.display = 'block';
-			locationInput.style.width = '100%';
-			locationInput.style.boxSizing = 'border-box';
 
 		const countLabel = uiu.el(details, 'label');
 		countLabel.style.display = 'block';
@@ -2354,9 +2257,7 @@ var ctournament = (function() {
 					uiu.el(disciplineReplacementWrap, 'h4', {
 						style: 'margin: 0 0 0.4em 0;',
 					}, 'Disziplintexte');
-					const table = uiu.el(disciplineReplacementWrap, 'table', {
-						style: 'border-collapse: collapse;',
-					});
+					const table = btsUI.table(disciplineReplacementWrap,'',{label:'Disziplintexte'});
 					const tbody = uiu.el(table, 'tbody');
 					const header = uiu.el(tbody, 'tr');
 					uiu.el(header, 'th', {}, 'Disziplin');
@@ -2371,7 +2272,7 @@ var ctournament = (function() {
 							style: 'padding-right: 0.4em;',
 						}, replacement.replace);
 						const actionCell = uiu.el(row, 'td');
-						const deleteBtn = uiu.el(actionCell, 'button', {
+						const deleteBtn = btsAdminButton(actionCell, {
 							type: 'button',
 						}, 'Löschen');
 						deleteBtn.addEventListener('click', () => {
@@ -2394,7 +2295,7 @@ var ctournament = (function() {
 						style: 'width: 11em;',
 					});
 					const addCell = uiu.el(inputRow, 'td');
-					const addBtn = uiu.el(addCell, 'button', {
+					const addBtn = btsAdminButton(addCell, {
 						type: 'button',
 					}, 'Hinzufügen');
 					const updateAdd = () => {
@@ -2588,9 +2489,16 @@ var ctournament = (function() {
 		set_badge_text(timer, format_btp_next_fetch_remaining(ms_remaining));
 	}
 
+ function sync_service_badge(badge) {
+  const mark = badge.parentElement;
+  if (mark?.dataset.variant !== 'service') return;
+  const tone = badge.matches('.status_error') ? 'error' : badge.matches('.status_connecting,.status_waiting,.is-fetching') ? 'warning' : badge.matches('.status_connected') ? 'success' : 'neutral';
+  btsUI.setStatusTone(mark,tone);
+ }
 	function set_badge_state(badge, classes, title) {
 		if (badge.className !== classes) badge.className = classes;
 		if (badge.title !== title) badge.title = title;
+		sync_service_badge(badge);
 	}
 
 	function service_badge_text(status_name) {
@@ -2854,7 +2762,7 @@ var ctournament = (function() {
 			if (typeof cleitstand !== 'undefined') {
 				cmatch.render_courts(uiu.qs('.courts_container'));
 				// Empty table bodies also accept changes arriving before the second phase.
-				for (const selector of ['.unassigned_container', '.finished_container']) uiu.el(uiu.el(main.querySelector(selector), 'table', 'match_table'), 'tbody');
+				for (const selector of ['.unassigned_container', '.finished_container']) uiu.el(btsUI.table(main.querySelector(selector), 'match_table', {variant:'schedule',fixed:true}), 'tbody');
 				update_location_preparation_need_labels();
 			} else _show_render_matches();
 
@@ -2938,16 +2846,15 @@ var ctournament = (function() {
 			owner, tournamentKey:curt.key, service:btsSpeechService, request:speech_admin_request, section:selected,
 			onSelect:id => crouting.navigate_to('t/' + encodeURIComponent(curt.key) + '/speech-planning/' + (id === 'preparation' ? '' : id)),
 			onDispose:() => {
-				if (speechPage === view) {speechPage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting')) cleitstand.unmount();}
+				if (speechPage === view) {speechPage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting,.page-ui-catalog')) cleitstand.unmount();}
 			},
 		});
 		live_settings_status_el = view.status;set_live_settings_status(live_settings_pending_requests ? 'saving' : 'saved');
 		let queue;
 		const paintStatus = render_speech_playback_controls(view.playback, () => {void queue?.refresh();});
-		const links = uiu.el(view.playback, 'div', 'settings-speech-links');
-		view.link(links, '/edit/speech', 'Server & Sprachhelfer verwalten →');
+		const links = btsUI.toolbar(view.playback, 'settings-speech-links');
 		view.link(links, '/edit/calls', 'Audio-Ausgabe je Gerät einstellen →');
-		queue = createSpeechQueue({root:uiu.el(view.playback, 'section', 'speech_queue'), service:btsSpeechService, onSnapshot:paintStatus});
+		queue = createSpeechQueue({root:uiu.el(view.recordings, 'section', 'speech_queue'), service:btsSpeechService, onSnapshot:paintStatus});
 		view.onDispose(queue.stop);
 		render_normalisation_values(uiu.el(view.pronunciation, 'div', 'normalizations_values_div'));
 	}
@@ -2976,18 +2883,28 @@ var ctournament = (function() {
 		if (['props','prop_changed','courts_changed','court_changed','location_changed','location_deleted'].includes(event.ctype)) devicesPage?.update();
 	});
 
+	function ui_library() {
+		settingsPage?.dispose();devicesPage?.dispose();speechPage?.dispose();cleitstand.unmount();
+		current_view = 'ui-library';render_edit_toprow();
+		const main = document.querySelector('.main');main.replaceChildren();main.className = 'main';
+		cleitstand.navigation(document.querySelector('.toprow'), curt, '/edit', {syncBtp:ui_btp_fetch});
+		btsUICatalog.mount(main, {tournamentKey:curt.key, navigate:path => crouting.navigate_to(path)});
+	}
+	_route_single(/^t\/([a-z0-9]+)\/ui-library$/, ui_library,
+		change.default_handler(() => {}, {btp_status:btp_status_changed, ticker_status:ticker_status_changed}));
+
 	function render_settings(target) {
 		const settings_div = uiu.el(target, 'div', 'metadata_right_container_2');
 		uiu.el(settings_div, 'h3', {}, 'Turnier-Einstellungen');
 
-		const settings_table = uiu.el(settings_div, 'table');
+		const settings_table = btsUI.table(settings_div,'',{variant:'compact',label:'Turnier-Einstellungen'});
 		var tr = uiu.el(settings_table, 'tr');
 		var td = uiu.el(tr, 'td');
 		uiu.el(td, 'div', 'status_label', 'BTS');
 		var td = uiu.el(tr, 'td');
 		uiu.el(td, 'div', 'status status_connected','');
 		var td = uiu.el(tr, 'td');
-		const settings_btn = uiu.el(td, 'button', 'tournament_settings_link vlink', ci18n('edit tournament'));
+		const settings_btn = btsAdminButton(td, 'tournament_settings_link vlink', ci18n('edit tournament'));
 		settings_btn.addEventListener('click', ui_edit);
 
 		var tr = uiu.el(settings_table, 'tr');
@@ -2998,7 +2915,7 @@ var ctournament = (function() {
 		btp_status_changed({ val: curt.btp_status });
 		var td = uiu.el(tr, 'td');
 		if (curt.btp_enabled) {
-			const btp_fetch_btn = uiu.el(td, 'button', 'tournament_btp_fetch vlink', ci18n('update from BTP'));
+			const btp_fetch_btn = btsAdminButton(td, 'tournament_btp_fetch vlink', ci18n('update from BTP'));
 			btp_fetch_btn.addEventListener('click', ui_btp_fetch);
 		}
 		var tr = uiu.el(settings_table, 'tr');
@@ -3009,7 +2926,7 @@ var ctournament = (function() {
 		ticker_status_changed({ val: curt.ticker_status });
 		var td = uiu.el(tr, 'td');
 		if (curt.ticker_enabled) {
-			const ticker_push_btn = uiu.el(td, 'button', 'tournament_ticker_push vlink', ci18n('update ticker'));
+			const ticker_push_btn = btsAdminButton(td, 'tournament_ticker_push vlink', ci18n('update ticker'));
 			ticker_push_btn.addEventListener('click', ui_ticker_push);
 		}
 	}
@@ -3046,6 +2963,8 @@ var ctournament = (function() {
 		const label = ci18n('settings:btp:status:' + state);
 		if (badge.textContent !== label) badge.textContent = label;
 		if (badge.dataset.state !== state) badge.dataset.state = state;
+		const tone = {connected:'success',connecting:'warning',syncing:'warning',error:'error'}[state] || 'neutral';
+		if (badge.dataset.tone !== tone) badge.dataset.tone = tone;
 		const detail = state === 'error' ? status.message || ci18n('settings:btp:connection_error') : '';
 		if (message.textContent !== detail) message.textContent = detail;
 		if (message.hidden !== !detail) message.hidden = !detail;
@@ -3124,7 +3043,7 @@ var ctournament = (function() {
 	}
 
 	function ui_edit(section) {
-		let dispose_audio_devices, speech_infrastructure;
+		let dispose_audio_devices, speech_infrastructure, dispose_ui_library;
 		const selectedSection = btsSettingsWorkspace.resolve(typeof section === 'string' ? section : settingsPage?.selected());
 		settingsPage?.dispose();
 		cleitstand.unmount();
@@ -3149,16 +3068,16 @@ var ctournament = (function() {
 			const tournament = btsSettingsWorkspace.card(general, {
 				title: ci18n('tournament:edit:tournament'), description: general_text('description'), badge: general_text('scope'),
 			});
-			input.name = btsSettingsWorkspace.field(tournament, {
+			input.name = btsSettingsWorkspace.textField(tournament, {
 				label: general_text('name'), description: general_text('name:hint'),
 				attributes: {type: 'text', name: 'name', required: 'required', value: curt.name || curt.key, class: 'ct_name'},
 			});
 			bind_live_prop(input.name, 'name', {event_name: 'blur'});
-			btsSettingsWorkspace.field(tournament, {
+			btsSettingsWorkspace.textField(tournament, {
 				label: general_text('key'), description: general_text('key:hint'),
 				attributes: {type: 'text', name: 'key', readonly: 'readonly', disabled: 'disabled', value: curt.key},
 			});
-			input.tguid = btsSettingsWorkspace.field(tournament, {
+			input.tguid = btsSettingsWorkspace.textField(tournament, {
 				label: general_text('tguid'), description: general_text('tguid:hint'),
 				attributes: {type: 'text', name: 'tguid', value: curt.tguid || '', class: 'ct_tguid'},
 			});
@@ -3221,19 +3140,19 @@ var ctournament = (function() {
 				title: ci18n('tournament:edit:btp_connection'), description: btp_text('connection:hint'), badge: btp_text('status:deactivated'),
 			});
 			const status = connection.parentElement.querySelector('.settings-card-badge');
-			status.classList.add('settings-btp-status');status.setAttribute('role', 'status');
+			status.dataset.variant = 'connection';status.classList.add('settings-btp-status');status.setAttribute('role', 'status');
 			input.btp_enabled = btsSettingsWorkspace.field(connection, {
 				label: ci18n('tournament:edit:btp:enabled'), description: btp_text('enabled:hint'),
 				attributes: {type: 'checkbox', role: 'switch', name: 'btp_enabled'},
 			});
 			input.btp_enabled.checked = !!curt.btp_enabled;
 			bind_live_prop(input.btp_enabled, 'btp_enabled');
-			input.btp_ip = btsSettingsWorkspace.field(connection, {
+			input.btp_ip = btsSettingsWorkspace.textField(connection, {
 				label: btp_text('address'), description: btp_text('address:hint'),
 				attributes: {type: 'text', name: 'btp_ip', value: curt.btp_ip || '', spellcheck: 'false'},
 			});
 			bind_live_prop(input.btp_ip, 'btp_ip', {event_name: 'blur'});
-			input.btp_password = btsSettingsWorkspace.field(connection, {
+			input.btp_password = btsSettingsWorkspace.textField(connection, {
 				label: btp_text('password'), description: btp_text('password:hint'),
 				attributes: {type: 'password', name: 'btp_password', value: curt.btp_password || '', autocomplete: 'off'},
 			});
@@ -3247,7 +3166,7 @@ var ctournament = (function() {
 				if (tz === curt.btp_timezone) option.selected = true;
 			}
 			bind_live_prop(input.btp_timezone, 'btp_timezone');
-			uiu.el(connection.parentElement, 'p', {class: 'settings-btp-message', hidden: 'hidden', role: 'alert'});
+			btsUI.notice(connection.parentElement,{className:'settings-btp-message',tone:'error',role:'alert'}).hidden = true;
 
 			const synchronization = btsSettingsWorkspace.card(btp_connection_div, {
 				title: btp_text('synchronization'), description: btp_text('synchronization:hint'),
@@ -3266,7 +3185,7 @@ var ctournament = (function() {
 				attributes: {type: 'text', name: 'btp_autofetch_timeout_intervall'},
 			});
 			btsDurationInput.attach(input.btp_autofetch_timeout_intervall, {
-				unit: 'seconds', value: Number(curt.btp_autofetch_timeout_intervall) > 0 && Number.isFinite(Number(curt.btp_autofetch_timeout_intervall)) ? curt.btp_autofetch_timeout_intervall : 30, min: .001,
+				unit: 'seconds', intervalMs:1, value: Number(curt.btp_autofetch_timeout_intervall) > 0 && Number.isFinite(Number(curt.btp_autofetch_timeout_intervall)) ? curt.btp_autofetch_timeout_intervall : 30, min: .001,
 			});
 			bind_live_prop(input.btp_autofetch_timeout_intervall, 'btp_autofetch_timeout_intervall');
 			input.btp_readonly = btsSettingsWorkspace.field(synchronization, {
@@ -3277,9 +3196,9 @@ var ctournament = (function() {
 			bind_live_prop(input.btp_readonly, 'btp_readonly');
 			const fetch_button = btsSettingsWorkspace.field(synchronization, {
 				label: btp_text('manual'), description: btp_text('manual:hint'), tag: 'button',
-				attributes: {type: 'button', name: 'btp_fetch', class: 'btn settings-btp-sync'},
+				buttonOptions: {name:'btp_fetch', label:btp_text('fetch'), icon:'refresh'},
 			});
-			fetch_button.innerHTML = cleitstand.icon('refresh');uiu.el(fetch_button, 'span', {}, btp_text('fetch'));
+			fetch_button.classList.add('settings-btp-sync');
 			const last_sync = uiu.el(fetch_button.closest('.settings-row').querySelector('.settings-row-info'), 'p', {
 				class: 'settings-btp-last-sync', id: 'settings-btp-last-sync',
 			});
@@ -3313,7 +3232,11 @@ var ctournament = (function() {
 				});
 				control.checked = tournament[name] == null ? default_value : !!tournament[name];
 				bind_live_prop(control, name, {
-					on_error: (element, old_value) => {element.checked = old_value == null ? default_value : !!old_value;},
+					on_before_send: name === 'automation_enabled' ? update_automation_child_switches : undefined,
+					on_error: (element, old_value) => {
+						element.checked = old_value == null ? default_value : !!old_value;
+						if (name === 'automation_enabled') update_automation_child_switches(element);
+					},
 				});
 				return control;
 			};
@@ -3340,7 +3263,7 @@ var ctournament = (function() {
 			};
 			const flow_duration = (tournament, parent, name, min, max, default_value, step) => {
 				const control = flow_number(tournament, parent, name, min, max, default_value, step);
-				btsDurationInput.attach(control, {unit: 'seconds', value: control.value, min: min ?? 0, max});
+				btsDurationInput.attach(control, {unit: 'seconds', intervalMs:step * 1000, value: control.value, min: min ?? 0, max});
 				return control;
 			};
 			const flow_limit = (tournament, parent, enabled_name, value_name, default_value, min, max, step, unit_key) => {
@@ -3353,6 +3276,7 @@ var ctournament = (function() {
 				const box = value_input.closest('.settings-row');box.classList.add('automation_rule_box', 'settings-flow-limit');
 				const controls = value_input.parentElement;controls.classList.add('has-unit');
 				const enabled_input = uiu.el(controls, 'input', {type: 'checkbox', role: 'switch', name: enabled_name, id: value_input.id + '-enabled'});
+				btsUI.switch.enhance(enabled_input);
 				controls.prepend(enabled_input);enabled_input.checked = enabled;
 				const label = box.querySelector('.settings-field-label');label.htmlFor = enabled_input.id;
 				value_input.setAttribute('aria-label', property_text(value_name));
@@ -3388,7 +3312,7 @@ var ctournament = (function() {
 				uiu.el(state, 'span', 'settings-automation-global');
 				for (const subarea of subareas) uiu.el(state, 'span', {class: 'settings-automation-area', 'data-automation-subarea': subarea});
 				uiu.el(info, 'p', {}, ci18n('settings:automation:editable'));
-				uiu.el(info, 'a', {href: '/admin/t/' + encodeURIComponent(curt.key) + '/edit/flow', 'data-settings-target': 'flow'}, ci18n('settings:automation:configure'));
+				btsUI.link(info,{href:'/admin/t/' + encodeURIComponent(curt.key) + '/edit/flow',label:ci18n('settings:automation:configure')}).dataset.settingsTarget = 'flow';
 			}
 			const warmup_body = flow_card('warmup');
 			// Warmup Timer
@@ -3661,7 +3585,7 @@ var ctournament = (function() {
 			input.preparation_meetingpoint_enabled = flow_checkbox(curt, sound, 'preparation_meetingpoint_enabled');
 			input.preparation_tabletoperator_setup_enabled = flow_checkbox(curt, sound, 'preparation_tabletoperator_setup_enabled');
 			sound.closest('.settings-card').classList.add('settings-announcements');
-			uiu.el(sound, 'a', {class: 'settings-related-link', href: '/admin/t/' + encodeURIComponent(curt.key) + '/edit/speech', 'data-settings-target': 'speech'}, ci18n('settings:announcements:general'));
+			btsUI.link(sound, {className:'settings-related-link', href:'/admin/t/' + encodeURIComponent(curt.key) + '/edit/speech', label:ci18n('settings:announcements:general')}).dataset.settingsTarget = 'speech';
 			const audio = btsSettingsWorkspace.card(calls_page, {title: ci18n('settings:audio:title'), description: ci18n('settings:audio:description')});
 			audio.closest('.settings-card').classList.add('settings-audio-devices');
 			dispose_audio_devices = btsAudioDevices.mount(audio, {tournament: curt,
@@ -3691,7 +3615,7 @@ var ctournament = (function() {
 			input.announcement_speed = btsSettingsWorkspace.field(behavior, {label:'Ansagegeschwindigkeit', description:'Von 0,8 bis 1,3. Der Standardwert ist 1,05.', attributes:{type:'number', name:'announcement_speed', min:.8, max:1.3, step:.01, value:curt.announcement_speed ?? 1.05}});
 			bind_live_prop(input.announcement_speed, 'announcement_speed', {get_value:el => Number(el.value), on_error:el => {el.value = curt.announcement_speed ?? 1.05;}});
 			input.announcement_pause_time_ms = btsSettingsWorkspace.field(behavior, {label:'Pause zwischen Ansagen', description:'Wartezeit zwischen aufeinanderfolgenden Durchsagen, maximal fünf Sekunden.', attributes:{name:'announcement_pause_time_ms'}});
-			btsDurationInput.attach(input.announcement_pause_time_ms, {value:curt.announcement_pause_time_ms ?? 2, min:0, max:5});
+			btsDurationInput.attach(input.announcement_pause_time_ms, {intervalMs:1, value:curt.announcement_pause_time_ms ?? 2, min:0, max:5});
 			bind_live_prop(input.announcement_pause_time_ms, 'announcement_pause_time_ms');
 			input.no_match_cascade_announcements_enabled = btsSettingsWorkspace.field(behavior, {label:'Weitere Kampflos-Ergebnisse automatisch ansagen', description:'Auch Folgeergebnisse ansagen, die durch das kampflose Ergebnis entstehen.', attributes:{type:'checkbox', role:'switch', name:'no_match_cascade_announcements_enabled'}});
 			input.no_match_cascade_announcements_enabled.checked = !!curt.no_match_cascade_announcements_enabled;
@@ -3701,7 +3625,7 @@ var ctournament = (function() {
 				request:speech_admin_request, onPending:begin_live_settings_request, onResult:end_live_settings_request,
 				onDraft:() => set_live_settings_status(live_settings_pending_requests ? 'saving' : 'saved'),
 			});
-			const link = uiu.el(speech, 'a', {class:'settings-related-link settings-speech-system-link', href:'/admin/t/' + encodeURIComponent(curt.key) + '/speech-planning/'}, 'Sprachsystem öffnen: Vorbereitung, Wiedergabe und Aussprache →');
+			const link = btsUI.link(speech, {className:'settings-related-link settings-speech-system-link', href:'/admin/t/' + encodeURIComponent(curt.key) + '/speech-planning/', label:'Sprachsystem öffnen: Vorbereitung, Wiedergabe und Aussprache →'});
 			link.addEventListener('click', event => {
 				if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
 				event.preventDefault();crouting.navigate_to('t/' + encodeURIComponent(curt.key) + '/speech-planning/');
@@ -3714,14 +3638,14 @@ var ctournament = (function() {
 			const upcoming_div = createSection('upcoming');
 			uiu.el(upcoming_div, 'h2', 'edit', ci18n('tournament:edit:upcoming_matches_settings'));
 			uiu.el(upcoming_div, 'p', {}, 'Diese Einstellungen gelten für die bisherigen Web-Spielübersichten und die Selbstanmeldung.');
-			uiu.el(upcoming_div, 'a', {'data-settings-target':'devices', href:'/admin/t/' + encodeURIComponent(curt.key) + '/edit/devices'}, 'Zu Oberflächen & Profile →');
+			btsUI.link(upcoming_div,{href:'/admin/t/' + encodeURIComponent(curt.key) + '/edit/devices',label:'Zu Oberflächen & Profile →'}).dataset.settingsTarget='devices';
 
-			const upcoming_fieldset = uiu.el(upcoming_div, 'fieldset');
+			const upcoming_fieldset = btsUI.fieldset(upcoming_div,{variant:'plain'});
 			input.upcoming_animation_speed = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_animation_speed', 0, 10, 2, 1);
 			input.upcoming_animation_pause = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_animation_pause', 1, 20, 4, 1);
 			btsDurationInput.attach(input.upcoming_animation_pause, {value: curt.upcoming_matches_animation_pause ?? 4, min: 1, max: 20});
 			input.upcoming_matches_max_count = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_max_count', 10, 50, 15, 1);
-			input.self_check_in_called_overlay_duration_ms = create_duration_seconds_input(curt, upcoming_fieldset, 'self_check_in_called_overlay_duration_ms', 1, 60, 12, 0.5);
+			input.self_check_in_called_overlay_duration_ms = create_duration_seconds_input(curt, upcoming_fieldset, 'self_check_in_called_overlay_duration_ms', 1, 60, 12, 1);
 		}
 
 		// devices-div##################################################################################
@@ -3733,6 +3657,7 @@ var ctournament = (function() {
 		// debug-div##################################################################################
 		{
 			const debug = createSection('debug', 'settings-debug');
+			dispose_ui_library = btsUICatalog.mountDebug(debug, {tournamentKey:curt.key, navigate:path => crouting.navigate_to(path)});
 			const create_debug_switch = (parent, field, options = {}) => {
 				input[field] = btsSettingsWorkspace.field(parent, {
 					label: ci18n('tournament:edit:' + field), description: ci18n('tournament:edit:' + field + ':hint'),
@@ -3749,7 +3674,7 @@ var ctournament = (function() {
 				create_debug_switch(logging, field);
 			}
 			const diagnosticsPath = 't/' + encodeURIComponent(curt.key) + '/devices/logs';
-			const diagnosticsLink = uiu.el(logging, 'a', {class:'settings-related-link', href:'/admin/' + diagnosticsPath}, 'Logs und verbundene Seiten öffnen →');
+			const diagnosticsLink = btsUI.link(logging, {className:'settings-related-link', href:'/admin/' + diagnosticsPath, label:'Logs und verbundene Seiten öffnen →'});
 			diagnosticsLink.addEventListener('click', event => {
 				if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
 				event.preventDefault();crouting.navigate_to(diagnosticsPath);
@@ -3794,15 +3719,15 @@ var ctournament = (function() {
 			const clock_offset_input = btsSettingsWorkspace.field(clock_offset_section, {
 				label: 'Offset', attributes: {type: 'text', name: 'test_clock_offset_minutes'},
 			});
-			btsDurationInput.attach(clock_offset_input, {unit: 'milliseconds', value: 0, min: null, signed: true});
+			btsDurationInput.attach(clock_offset_input, {unit: 'milliseconds', intervalMs:1, value: 0, min: null, signed: true});
 			const clock_offset_target_input = btsSettingsWorkspace.field(clock_offset_section, {
 				label: 'Offset-Zielzeit (optional)', attributes: {type: 'datetime-local', name: 'test_clock_offset_target'},
 			});
 
 			const clock_actions = uiu.el(clock_fieldset, 'div', 'settings-card-actions');
-			const apply_clock_btn = uiu.el(clock_actions, 'button', {type: 'button', class: 'btn'}, 'Übernehmen');
-			const freeze_now_btn = uiu.el(clock_actions, 'button', {type: 'button', class: 'btn'}, 'Jetzt einfrieren');
-			const reset_clock_btn = uiu.el(clock_actions, 'button', {type: 'button', class: 'btn', name: 'test_clock_reset'}, ci18n('settings:debug:clock:reset'));
+			const apply_clock_btn = btsUI.button.append(clock_actions, {label:'Übernehmen'});
+			const freeze_now_btn = btsUI.button.append(clock_actions, {label:'Jetzt einfrieren'});
+			const reset_clock_btn = btsUI.button.append(clock_actions, {name:'test_clock_reset', label:ci18n('settings:debug:clock:reset')});
 			const clock_status = uiu.el(clock_fieldset, 'p', 'settings-clock-status');
 
 			test_clock_controls = {
@@ -3887,15 +3812,17 @@ var ctournament = (function() {
 			live_settings_status_el = uiu.el(maintenance, 'div', {
 				class:'live_settings_status live_settings_status_' + (live_settings_pending_requests ? 'saving' : 'saved'),
 			}, ci18n('tournament:edit:live_status:' + (live_settings_pending_requests ? 'saving' : 'saved')));
-			const back = uiu.el(maintenance, 'button', {type:'button',class:'settings-back-button'}, ci18n('Back'));
+			const back = btsUI.button.append(maintenance, {name:'settings_back', label:'Zur Turnierleitung'});
+			back.classList.add('settings-back-button');
 			back.addEventListener('click', () => crouting.navigate_to('t/' + encodeURIComponent(curt.key) + '/'));
 		}
 			update_edit_dependencies();
 			const view = settingsPage = btsSettingsWorkspace.create({
 				owner: main, content: form, tournamentKey: curt.key, section: selectedSection,
-				status: live_settings_status_el, back: form.querySelector('.settings-back-button'),
+				status: live_settings_status_el, back: form.querySelector('[name=settings_back]'),
 				onSelect: id => crouting.navigate_to('t/' + encodeURIComponent(curt.key) + '/edit' + (id === 'general' ? '' : '/' + id)),
 				onDispose: () => {
+					dispose_ui_library?.();
 					dispose_audio_devices?.();
 					speech_infrastructure?.dispose();
 					form.querySelector('.location_settings_section')?.btsLocationSettings?.destroy();
@@ -3904,7 +3831,7 @@ var ctournament = (function() {
 					form.querySelector('.settings-ticker')?.btsTickerSettings?.destroy();
 					form.querySelector('.settings-maintenance')?.btsMaintenanceSettings?.destroy();
 					form.querySelector('.settings-debug')?.btsRandomResultsSettings?.destroy();
-					if (settingsPage === view) {settingsPage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting')) cleitstand.unmount();}
+					if (settingsPage === view) {settingsPage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting,.page-ui-catalog')) cleitstand.unmount();}
 				},
 			});
 		}
@@ -4032,7 +3959,7 @@ var ctournament = (function() {
 		if (checked) {
 			attrs.checked = 'checked';
 		}
-		return uiu.el(uiu.el(row, 'div', 'scoring_format_edit_control'), 'input', attrs);
+		return btsUI.switch.enhance(uiu.el(uiu.el(row, 'div', 'scoring_format_edit_control'), 'input', attrs));
 	}
 
 	function is_scoring_value_editable(setPoints, fieldName) {
@@ -4040,8 +3967,7 @@ var ctournament = (function() {
 	}
 
 	function render_scoring_format_edit_section(parent, prefix, title, setPoints) {
-		const fieldset = uiu.el(parent, 'fieldset', 'scoring_format_edit_section');
-		uiu.el(fieldset, 'legend', {}, title);
+		const fieldset = btsUI.fieldset(parent, {title,className:'scoring_format_edit_section'});
 		const endPointAttrs = { min: 1, step: 1 };
 		if (!is_scoring_value_editable(setPoints, "end_points")) {
 			endPointAttrs.disabled = 'disabled';
@@ -4060,9 +3986,9 @@ var ctournament = (function() {
 		const breakEnabled = create_scoring_format_checkbox(fieldset, ci18n("tournament:edit:scoring_formats:break_in_set_enabled"), `${prefix}_break_in_set_enabled`, hasBreakInSet);
 		const intervalAtInput = create_scoring_format_field(fieldset, ci18n("tournament:edit:scoring_formats:interval_at"), `${prefix}_interval_at`, setPoints?.interval_at, "number", { min: 0, step: 1 });
 		const intervalDurationInput = create_scoring_format_field(fieldset, ci18n('tournament:edit:scoring_formats:interval_duration'), `${prefix}_interval_duration_s`, '');
-		btsDurationInput.attach(intervalDurationInput, {unit: 'milliseconds', value: setPoints?.interval_duration_ms ?? null, nullable: true});
+		btsDurationInput.attach(intervalDurationInput, {unit: 'milliseconds', intervalMs:1, value: setPoints?.interval_duration_ms ?? null, nullable: true});
 		const breakDurationInput = create_scoring_format_field(fieldset, ci18n('tournament:edit:scoring_formats:break_before_set'), `${prefix}_break_before_set_duration_s`, '');
-		btsDurationInput.attach(breakDurationInput, {unit: 'milliseconds', value: setPoints?.break_before_set_duration_ms ?? null, nullable: true});
+		btsDurationInput.attach(breakDurationInput, {unit: 'milliseconds', intervalMs:1, value: setPoints?.break_before_set_duration_ms ?? null, nullable: true});
 
 		function normalizeScoreInputs() {
 			if (!endPointsInput.disabled) {
@@ -4149,21 +4075,14 @@ var ctournament = (function() {
 		if (!baseFormat || document.querySelector('.scoring_format_edit_dialog')) return;
 
 		const opener = document.activeElement, owner = settingsPage?.page || uiu.qs('.main');
-		const dialog = uiu.el(document.body, 'dialog', {
-			class: 'leitstand-dialog scoring_format_edit_dialog',
-			'data-scoring-format-id': scoringFormatId,
-			'aria-labelledby': 'scoring-format-dialog-title',
-			'aria-describedby': 'scoring-format-dialog-help',
-			'aria-modal': 'true',
+		const {dialog, close, form, content:container, footer} = btsUI.dialog.frame(owner, {
+			title:ci18n('tournament:edit:scoring_formats:dialog_title'), id:'scoring-format-dialog-title',
+			className:'leitstand-dialog scoring_format_edit_dialog', contentClass:'dialog-content scoring_format_edit_container',
+			closeLabel:ci18n('dialog:close'), icon:'sheet', size:'wide',
 		});
-		const header = uiu.el(dialog, 'header', 'dialog-heading');
-		const title = uiu.el(header, 'h2', {id: 'scoring-format-dialog-title'});
-		title.innerHTML = cleitstand.icon('sheet');uiu.el(title, 'span', {}, ci18n('tournament:edit:scoring_formats:dialog_title'));
-		const close = uiu.el(header, 'button', {type: 'button', class: 'ls-dialog-close', 'aria-label': ci18n('dialog:close')});
-		close.innerHTML = cleitstand.icon('close');
-
-		const form = uiu.el(dialog, 'form');
-		const container = uiu.el(form, 'div', 'dialog-content scoring_format_edit_container');
+		dialog.dataset.scoringFormatId = scoringFormatId;
+		dialog.setAttribute('aria-describedby', 'scoring-format-dialog-help');
+		dialog.setAttribute('aria-modal', 'true');
 		uiu.el(container, 'p', {class: 'scoring-format-dialog-help', id: 'scoring-format-dialog-help'}, ci18n('tournament:edit:scoring_formats:dialog_hint'));
 		const metadata = uiu.el(container, 'div', 'scoring-format-dialog-metadata');
 		create_scoring_format_field(metadata, ci18n('tournament:edit:scoring_formats:name'), 'name', baseFormat.name, 'text', {disabled: 'disabled'});
@@ -4172,11 +4091,12 @@ var ctournament = (function() {
 		render_scoring_format_edit_section(rules, 'set_points', ci18n('tournament:edit:scoring_formats:regular_sets'), baseFormat.set_points);
 		render_scoring_format_edit_section(rules, 'last_set_points', ci18n('tournament:edit:scoring_formats:last_set'), baseFormat.last_set_points);
 
-		const footer = uiu.el(form, 'footer', 'ls-dialog-footer');
 		const hint = uiu.el(footer, 'p', {class: 'scoring-format-dialog-status', id: 'scoring-format-dialog-status', role: 'status'});
 		const actions = uiu.el(footer, 'div', 'scoring-format-dialog-actions');
-		const cancel = uiu.el(actions, 'button', {type: 'button', class: 'btn'}, ci18n('dialog:close'));
-		const saveButton = uiu.el(actions, 'button', {type: 'submit', class: 'btn primary match_save_button', 'aria-describedby': hint.id}, ci18n('dialog:save'));
+		const cancel = btsUI.button.create({label: ci18n('dialog:close')});
+		const saveButton = btsUI.button.create({label: ci18n('dialog:save'), type: 'submit', variant: 'primary'});
+		saveButton.setAttribute('aria-describedby', hint.id);
+		actions.append(cancel, saveButton);
 		let errorMessage = '', controller, observer, disposed = false;
 		const render = ({dirty, busy}) => {
 			for (const input of form.querySelectorAll('.duration-input')) input.btsDuration.validate();
@@ -4270,19 +4190,22 @@ var ctournament = (function() {
 		const form = uiu.el(main, 'form', 'settings-normalization-form');
 		const inputs = {};
 		for (const [field, label] of [['origin', 'Original'], ['replace', 'Ersetzung'], ['language', 'Sprache']]) {
-			const wrapper = uiu.el(form, 'label', {});
-			uiu.el(wrapper, 'span', {}, label);
-			inputs[field] = uiu.el(wrapper, field === 'language' ? 'select' : 'input', {name:'normalizations_' + field, id:'normalizations_' + field});
-			wrapper.htmlFor = inputs[field].id;
+			inputs[field] = btsUI.field(form, {label, variant:'stacked', tag:field === 'language' ? 'select' : 'input',
+				attributes:{name:'normalizations_' + field, id:'normalizations_' + field}});
+			if (field === 'language') btsUI.native.sync(inputs[field]);
+			else btsUI.text.enhance(inputs[field]);
 		}
 		for (const language of ci18n.get_all_languages()) uiu.el(inputs.language, 'option', {value:language['announcements:lang']}, language._name);
 		inputs.language.value = ci18n('announcements:lang');
-		const add = uiu.el(form, 'button', {type:'submit', class:'btn', disabled:'disabled'}, ci18n('tournament:edit:add'));
-		const status = uiu.el(main, 'p', {class:'settings-normalization-status', role:'status'});
-		const empty = uiu.el(main, 'p', 'settings-speech-help', 'Noch keine Aussprache-Ersetzungen vorhanden.');
-		const table = uiu.el(main, 'table', 'settings-normalizations-table'), heading = uiu.el(uiu.el(table, 'thead'), 'tr');
+		const add = btsUI.button.append(form, {type:'submit', disabled:true, icon:'plus', label:ci18n('tournament:edit:add')});
+		const status = btsUI.notice(main, {className:'settings-normalization-status', tone:'error', inline:true});
+		const empty = btsUI.empty(main,'','Noch keine Aussprache-Ersetzungen vorhanden.');
+		const table = btsUI.table(main,'settings-normalizations-table',{fixed:true,variant:'responsive',label:'Aussprache-Ersetzungen'}), heading = uiu.el(uiu.el(table, 'thead'), 'tr');
 		const labels = ['Original', 'Ersetzung', 'Sprache', 'Aktionen'];
-		for (const label of labels) uiu.el(heading, 'th', {scope:'col'}, label);
+		for (const label of labels) {
+			const cell = uiu.el(heading, 'th', {scope:'col'}, label);
+			if (label === 'Sprache' || label === 'Aktionen') cell.dataset.width = 'compact';
+		}
 		const body = uiu.el(table, 'tbody');
 		let pending = false;
 		const values = () => Object.fromEntries(Object.entries(inputs).map(([key, input]) => [key, input.value]));
@@ -4315,10 +4238,11 @@ var ctournament = (function() {
 				if (!entry) {
 					const row = uiu.el(body, 'tr', {'data-normalization-id':id}), cells = [];
 					for (const label of labels.slice(0,3)) {
-						const cell = uiu.el(row, 'td');uiu.el(cell, 'span', {class:'settings-normalization-mobile-label', 'aria-hidden':'true'}, label);
+						const cell = uiu.el(row, 'td');uiu.el(cell, 'span', {class:'bts-ui-cell-label', 'aria-hidden':'true'}, label);
 						cells.push(uiu.el(cell, 'span'));
 					}
-					const button = uiu.el(uiu.el(row, 'td'), 'button', {class:'btn', type:'button', 'data-normalization-id':id}, ci18n('tournament:edit:delete'));
+					const button = btsUI.button.append(uiu.el(row, 'td', {'data-align':'end'}), {icon:'trash', label:ci18n('tournament:edit:delete')});
+					button.dataset.normalizationId = id;
 					button.addEventListener('click', () => remove(id));entry = {row,cells,button};rows.set(id,entry);
 				}
 				[rule.origin || '', rule.replace || '—', rule.language || '—'].forEach((value, offset) => {if (entry.cells[offset].textContent !== value) entry.cells[offset].textContent = value;});
@@ -4410,15 +4334,18 @@ var ctournament = (function() {
 
 	function render_logo_preview(main) {
 		main.classList.add('settings-branding');
-		const preview = uiu.el(main, 'div', {class:'settings-logo-preview', name:'logo_preview', 'aria-label':'Vorschau des Turnierlogos'});
-		preview.style.background = curt.logo_background_color || '#000000';preview.style.color = curt.logo_foreground_color || '#aaaaaa';
+		const preview = btsUI.preview(main,{variant:'branding',className:'settings-logo-preview',label:'Vorschau des Turnierlogos'});
+		preview.setAttribute('name','logo_preview');
+		btsUI.setPreviewColors(preview,curt.logo_background_color,curt.logo_foreground_color);
 		const image = uiu.el(preview, 'img', {name:'logo_preview_img', alt:curt.name || curt.key});
 		if (curt.logo_id) image.src = '/h/' + encodeURIComponent(curt.key) + '/logo/' + encodeURIComponent(curt.logo_id);else image.hidden = true;
 		uiu.el(preview, 'span', {}, 'Feld 1');
 		const form = uiu.el(main, 'form', 'logo_form');
 		const file = btsSettingsWorkspace.field(form, {label:'Turnierlogo auswählen', attributes:{id:'logo_upload_input', type:'file', accept:'image/*'}});
 		file.addEventListener('change', _upload_logo);
-		const choose = uiu.el(file.parentElement, 'button', {type:'button', class:'btn settings-logo-library-button'}, 'Vorhandenes Logo auswählen');
+		const logoActions = uiu.el(file.parentElement, 'div', 'settings-logo-actions');
+		const choose = cleitstand.actionButton(logoActions, 'Vorhandenes Logo auswählen');
+		choose.classList.add('settings-logo-library-button');
 		choose.addEventListener('click', () => btsLogoPicker.open({
 			owner:form, tournament:() => curt,
 			load:(key, callback) => send({type:'tournament_logo_list', tournament_key:key}, callback),
@@ -4439,7 +4366,7 @@ var ctournament = (function() {
 
 	function update_logo() {
 		const preview = document.querySelector('[name="logo_preview"]');if (!preview) return;
-		preview.style.background = curt.logo_background_color || '#000000';preview.style.color = curt.logo_foreground_color || '#aaaaaa';
+		btsUI.setPreviewColors(preview,curt.logo_background_color,curt.logo_foreground_color);
 		for (const field of ['logo_background_color', 'logo_foreground_color']) {
 			const input = document.querySelector('[name="' + field + '"]');
 			if (input && input.value !== curt[field]) input.value = curt[field] || (field === 'logo_background_color' ? '#000000' : '#aaaaaa');
@@ -4540,28 +4467,23 @@ var ctournament = (function() {
 		const display_setting = structuredClone(opts.display_setting || (curt.displaysettings || []).find(setting => setting.id === display_setting_id));
 		if (!display_setting) return;
 		const opener = document.activeElement, owner = settingsPage?.page || document.querySelector('.main');
-		const dialog = uiu.el(document.body, 'dialog', {
-			class:'leitstand-dialog display_setting_edit_dialog', 'data-display_setting_id':display_setting_id,
-			'data-is-new':String(is_new), 'aria-labelledby':'display-setting-dialog-title', 'aria-modal':'true',
+		const {dialog, close, form, content, footer} = btsUI.dialog.frame(owner, {
+			title:is_new ? 'Profil anlegen' : 'Profil bearbeiten', id:'display-setting-dialog-title',
+			className:'leitstand-dialog display_setting_edit_dialog', contentClass:'display-setting-content',
+			closeLabel:ci18n('dialog:close'), icon:display_setting.devicemode === 'umpire' ? 'edit' : 'monitor', size:'expanded',
 		});
-		const header = uiu.el(dialog, 'header', 'dialog-heading');
-		const title = uiu.el(header, 'h2', {id:'display-setting-dialog-title'});
-		title.innerHTML = cleitstand.icon(display_setting.devicemode === 'umpire' ? 'edit' : 'monitor');
-		uiu.el(title, 'span', {}, is_new ? 'Profil anlegen' : 'Profil bearbeiten');
-		const close = uiu.el(header, 'button', {type:'button', class:'ls-dialog-close', 'aria-label':ci18n('dialog:close')});
-		close.innerHTML = cleitstand.icon('close');
-		const form = uiu.el(dialog, 'form');
+		dialog.setAttribute('data-display_setting_id', display_setting_id);
+		dialog.dataset.isNew = String(is_new);
+		dialog.setAttribute('aria-modal', 'true');
 		uiu.el(form, 'input', {type:'hidden', name:'display_setting_id', value:display_setting.id});
-		const content = uiu.el(form, 'div', 'display-setting-content');
 		uiu.el(content, 'p', 'display-setting-help', 'Änderungen am Profil gelten für alle Geräte, denen es zugewiesen ist.');
 		render_edit_display_setting(form, display_setting);
 		content.append(form.querySelector('.edit_display_setting_container'));
 		const originalValues = create_displaysettings_object(Object.fromEntries(new FormData(form).entries()));
-		const footer = uiu.el(form, 'footer', 'ls-dialog-footer');
 		const status = uiu.el(footer, 'p', {class:'display-setting-status', role:'status'});
 		const actions = uiu.el(footer, 'div', 'display-setting-actions');
-		const cancel = uiu.el(actions, 'button', {type:'button', class:'btn'}, ci18n('Cancel'));
-		const save = uiu.el(actions, 'button', {type:'submit', class:'btn primary match_save_button'}, ci18n('dialog:save'));
+		const cancel = btsUI.button.append(actions, {label:ci18n('Cancel')});
+		const save = btsUI.button.append(actions, {label:ci18n('dialog:save'), type:'submit', variant:'primary'});
 		let controller, observer, disposed = false, errorMessage = '';
 		const render = ({dirty, busy}) => {
 			for (const input of form.querySelectorAll('.duration-input')) input.btsDuration.validate();
@@ -6990,7 +6912,7 @@ var ctournament = (function() {
 			value: value || 0,
 		});
 		if (['button_block_timeout', 'network_timeout', 'network_update_interval'].includes(input_name)) {
-			btsDurationInput.attach(input, {unit: 'milliseconds', value: value || 0, min: min_value, max: max_value});
+			btsDurationInput.attach(input, {unit: 'milliseconds', intervalMs:1, value: value || 0, min: min_value, max: max_value});
 		}
 
 		uiu.visible(div, (displaystyle === true ||displaymode.option_applies(displaystyle, input_name)));
@@ -8012,19 +7934,11 @@ function update_official_tables(officials_host, { compact = false } = {}) {
       bgColor: '#ff0000',
     };
   };
-  const official_card_variant_class = (variant, official = null) => {
-    switch (variant) {
-      case 'on_court':
-        return 'official_card_variant_on_court';
-      case 'assignment':
-        return official && official.checked_in
-          ? 'official_card_variant_checked_in'
-          : 'official_card_variant_not_checked_in';
-      case 'list':
-      default:
-        return 'official_card_variant_list';
-    }
-  };
+  const officialCardTone = (variant, official) => variant === 'on_court' ? 'muted' :
+    variant === 'assignment' ? (official?.checked_in ? 'success' : 'error') : 'neutral';
+  const official_card_variant_class = (variant, official) => 'official_card_variant_' + (
+    variant === 'assignment' ? (official?.checked_in ? 'checked_in' : 'not_checked_in') : variant
+  );
   const role_state_from_official = (official) => {
     if (!!official.is_umpire && !!official.is_service_judge) return 'all';
     if (!!official.is_umpire) return 'umpire_only';
@@ -8040,7 +7954,7 @@ function update_official_tables(officials_host, { compact = false } = {}) {
   };
   const clear_same_stack_active_drop = () => {
     officials_div.querySelectorAll('.official_card_drop_hover_expand').forEach((el) => {
-      el.classList.remove('official_card_drop_hover_expand', 'official_card_drop_hover');
+      el.classList.remove('official_card_drop_hover_expand', 'bts-drop-hover');
     });
     officials_div.querySelectorAll('.official_card_stack_has_nonterminal_hover').forEach((el) => {
       el.classList.remove('official_card_stack_has_nonterminal_hover');
@@ -8057,10 +7971,10 @@ function update_official_tables(officials_host, { compact = false } = {}) {
       if (previous_stack?.classList.contains('official_card_stack')) {
         previous_stack.classList.remove('official_card_stack_has_nonterminal_hover');
       }
-      dragged_meta.active_drop.classList.remove('official_card_drop_hover', 'official_card_drop_hover_expand');
+      dragged_meta.active_drop.classList.remove('bts-drop-hover', 'official_card_drop_hover_expand');
     }
     dragged_meta.active_drop = drop;
-    drop.classList.add('official_card_drop_hover');
+    drop.classList.add('bts-drop-hover');
     if (drop.parentElement?.classList.contains('official_card_stack')) {
       if (!drop.classList.contains('official_card_drop_terminal')) {
         drop.parentElement.classList.add('official_card_stack_has_nonterminal_hover');
@@ -8091,7 +8005,7 @@ function update_official_tables(officials_host, { compact = false } = {}) {
   };
   const set_drop_highlight = (drop, active) => {
     if (drop.classList.contains('official_card_drop_suppressed')) {
-      drop.classList.remove('official_card_drop_hover', 'official_card_drop_hover_expand');
+      drop.classList.remove('bts-drop-hover', 'official_card_drop_hover_expand');
       return;
     }
     const same_stack = !!dragged_meta?.source_stack && drop.parentElement === dragged_meta.source_stack;
@@ -8100,7 +8014,7 @@ function update_official_tables(officials_host, { compact = false } = {}) {
         activate_drop_target(drop);
         set_source_placeholder_state('active');
       } else if (dragged_meta?.active_drop !== drop) {
-        drop.classList.remove('official_card_drop_hover', 'official_card_drop_hover_expand');
+        drop.classList.remove('bts-drop-hover', 'official_card_drop_hover_expand');
       }
       document.querySelectorAll('.official_card_drop_suppressed').forEach((el) => {
         el.classList.remove('official_card_drop_suppressed');
@@ -8126,6 +8040,7 @@ function update_official_tables(officials_host, { compact = false } = {}) {
     }
   };
   const register_drop_target = (drop, can_drop) => {
+    btsUI.dropTarget(drop,{compact});
     drop._officialCanDrop = can_drop;
   };
   const update_source_placeholder_suppression = () => {
@@ -8159,23 +8074,23 @@ function update_official_tables(officials_host, { compact = false } = {}) {
     }
   };
   const set_all_drop_targets_active = (active) => {
-    officials_div.classList.toggle('officials_drag_active', !!active && !!dragged_meta);
+    officials_div.classList.toggle('bts-drag-active', !!active && !!dragged_meta);
     officials_div.querySelectorAll('.official_card_drop').forEach((drop) => {
       if (drop.classList.contains('official_card_drop_suppressed')) {
-        drop.classList.remove('official_card_drop_active');
+        drop.classList.remove('bts-drop-active');
         return;
       }
       const can_drop = typeof drop._officialCanDrop === 'function' ? drop._officialCanDrop(dragged_meta) : false;
-      drop.classList.toggle('official_card_drop_active', !!active && !!dragged_meta && can_drop);
+      drop.classList.toggle('bts-drop-active', !!active && !!dragged_meta && can_drop);
     });
   };
   const clear_all_drop_states = () => {
-    officials_div.classList.remove('officials_drag_active');
-    document.querySelectorAll('.official_card_drop_active').forEach((drop) => {
-      drop.classList.remove('official_card_drop_active');
+    officials_div.classList.remove('bts-drag-active');
+    document.querySelectorAll('.bts-drop-active').forEach((drop) => {
+      drop.classList.remove('bts-drop-active');
     });
-    document.querySelectorAll('.official_card_drop_hover').forEach((drop) => {
-      drop.classList.remove('official_card_drop_hover');
+    document.querySelectorAll('.bts-drop-hover').forEach((drop) => {
+      drop.classList.remove('bts-drop-hover');
     });
     document.querySelectorAll('.official_card_drop_hover_expand').forEach((drop) => {
       drop.classList.remove('official_card_drop_hover_expand');
@@ -8278,7 +8193,10 @@ function update_official_tables(officials_host, { compact = false } = {}) {
     });
   };
   const render_official_card = (parent, official, icon_class, drag_meta_factory = null, stack_drop_options = null, variant = 'list', timer_state = null) => {
-    const card = uiu.el(compact ? null : parent, 'div', `official_card_frame official_card_skin ${official_card_variant_class(variant, official)}`);
+    const card = btsUI.card(compact ? document.createDocumentFragment() : parent, {
+      variant:'row', compact, className:`official_card_frame official_card_skin ${official_card_variant_class(variant, official)}`,
+    }).node;
+    card.dataset.tone = officialCardTone(variant,official);
     card.setAttribute('data-official-id', official._id);
     card.draggable = !!drag_meta_factory;
     uiu.el(card, 'div', `official_card_icon ${icon_class}`);
@@ -8291,8 +8209,7 @@ function update_official_tables(officials_host, { compact = false } = {}) {
     }
     const icon_trail = uiu.el(card, 'div', 'official_card_trail');
     if (compact) {
-      icon_trail.setAttribute('role', 'button');
-      icon_trail.tabIndex = 0;
+      btsUI.button.inline(icon_trail,{size:'roles',label:'Zugelassene Rollen für ' + official_display_name(official) + ' wechseln'});
       icon_trail.title = 'Zugelassene Rollen wechseln';
       icon_trail.setAttribute('aria-label', 'Zugelassene Rollen für ' + official_display_name(official) + ' wechseln');
     }
@@ -8304,6 +8221,8 @@ function update_official_tables(officials_host, { compact = false } = {}) {
       official = next;
       const name = official_display_name(official), classes = `official_card_frame official_card_skin ${official_card_variant_class(variant,official)}`;
       if (card.className !== classes) card.className = classes;
+      const tone = officialCardTone(variant,official);
+      if (card.dataset.tone !== tone) card.dataset.tone = tone;
       if (card.title !== name) card.title = name;
       const caption = card.querySelector('.official_card_name');if (caption.textContent !== name) caption.textContent = name;
       const image = card.querySelector('.official_card_icon'), image_class = 'official_card_icon '+icon_class;
@@ -8597,7 +8516,7 @@ function update_official_tables(officials_host, { compact = false } = {}) {
         return true;
       });
       if (!slot_enabled() && !setup[role]) {
-        slot.classList.add('official_card_drop_disabled');
+        slot.classList.add('bts-drop-disabled');
       }
       slot.addEventListener('dragover', (e) => {
         if (!dragged_meta || !['list', 'preparation', 'assigned'].includes(dragged_meta.source_type)) return;
@@ -8742,18 +8661,18 @@ function update_official_tables(officials_host, { compact = false } = {}) {
       should_dim_court_icon ? 'officials_table_court_inactive' : ''
     ].filter(Boolean).join(' ');
     uiu.el(court_leading, 'div', court_icon_class, is_active_court ? String(court.num || '') : '');
-    const umpire_slot = uiu.el(court_row, 'div', 'official_on_court_slot official_card_frame official_card_drop official_card_drop_disabled');
+    const umpire_slot = uiu.el(court_row, 'div', 'official_on_court_slot official_card_frame official_card_drop bts-drop-disabled');
     const service_judge_slot = include_service_judges
-      ? uiu.el(court_row, 'div', 'official_on_court_slot official_card_frame official_card_drop official_card_drop_disabled')
+      ? uiu.el(court_row, 'div', 'official_on_court_slot official_card_frame official_card_drop bts-drop-disabled')
       : null;
     register_drop_target(umpire_slot, () => false);
     if (service_judge_slot) {
       register_drop_target(service_judge_slot, () => false);
     }
     if (!has_match_on_court) {
-      umpire_slot.classList.add('official_card_drop_disabled');
+      umpire_slot.classList.add('bts-drop-disabled');
       if (service_judge_slot) {
-        service_judge_slot.classList.add('official_card_drop_disabled');
+        service_judge_slot.classList.add('bts-drop-disabled');
       }
     }
     if (court_umpire) {
@@ -8976,7 +8895,7 @@ function update_officials() {
 	}
 
 	function create_rule_select_input(curt, parent_el, filed_id, values, fallback_value_fn) {
-		const box = uiu.el(parent_el, 'fieldset', 'automation_rule_box');
+		const box = btsUI.fieldset(parent_el, {className:'automation_rule_box', variant:'plain'});
 		const legend = uiu.el(box, 'legend');
 		uiu.el(legend, 'span', {}, ci18n('tournament:edit:' + filed_id));
 		const value_label = uiu.el(box, 'label', 'automation_rule_value');
@@ -9005,7 +8924,7 @@ function update_officials() {
 		const enabled_value = curt[enabled_field_id] != null ? !!curt[enabled_field_id] : value_is_set;
 		const numeric_value = value_is_set ? Number(curt[value_field_id]) : default_value;
 
-		const box = uiu.el(parent_el, 'fieldset', 'automation_rule_box');
+		const box = btsUI.fieldset(parent_el, {className:'automation_rule_box', variant:'plain'});
 		const legend = uiu.el(box, 'legend');
 		const enabled_input = uiu.el(legend, 'input', {
 			type: 'checkbox',
@@ -9061,7 +8980,7 @@ function update_officials() {
 			max: max_seconds,
 			step: step_seconds
 		});
-		btsDurationInput.attach(result, {unit: 'milliseconds', value: value_seconds * 1000, min: min_seconds * 1000, max: max_seconds * 1000});
+		btsDurationInput.attach(result, {unit: 'milliseconds', intervalMs:step_seconds * 1000, value: value_seconds * 1000, min: min_seconds * 1000, max: max_seconds * 1000});
 		bind_live_prop(result, filed_id, {
 			get_value: input_el => Number(input_el.value) * 1000,
 		});
@@ -9732,50 +9651,7 @@ function update_officials() {
 	}
 
 	function registration_btp_payments() {
-		const entries = registration_accounting_entries(true);
-		const cancelled = new Set(entries.filter(entry => entry.kind === 'payment' && entry.is_cancellation).map(entry => entry.voids_entry_id));
-		const suppressed = entries.filter(entry => entry.kind === 'payment' && (entry.is_cancellation || cancelled.has(entry.id)));
-		const ignored = new Set(suppressed.flatMap(entry => [...(entry.btp_payment_transfers || []),...(entry.original_btp_payment_transfers || [])].map(transfer => transfer.guid)).filter(Boolean));
-		const ignored_ids = new Set(entries.filter(entry => entry.is_cancellation && entry.btp_source_payment).map(entry => String(entry.btp_source_payment.id)));
-		const payments = curt?.btp_payments?.payments || [];
-		// Some BTP versions omit GUIDs on readback. Match only unique original
-		// records, including date, amount, payment method and player, never totals.
-		const allTransfers = new Map();
-		entries.filter(entry=>entry.kind==='payment').forEach(entry=>{
-			[...(entry.btp_payment_transfers || []),...(entry.original_btp_payment_transfers || [])].forEach(transfer=>{
-				if (transfer.guid) allTransfers.set(transfer.guid,transfer);
-			});
-		});
-		const dateCache = new Map();
-		const dateKeys = (value, omitSeconds) => {
-			const text=String(value || '');
-			const cacheKey=text+'|'+omitSeconds;
-			if(dateCache.has(cacheKey)) return dateCache.get(cacheKey);
-			// Older BTS imports omitted seconds from the BTP date object.
-			const legacy=text.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})\.(\d{3})$/);
-			if(legacy) return [legacy[1]+' '+legacy[2]+'.'+legacy[3]];
-			const date=new Date(value);
-			if(!Number.isFinite(date.getTime())) return [];
-			const zones=['UTC','Europe/Berlin'];
-			const keys=zones.map(timeZone=>{
-				const parts=Object.fromEntries(new Intl.DateTimeFormat('sv-SE',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(date).map(p=>[p.type,p.value]));
-				return parts.year+'-'+parts.month+'-'+parts.day+' '+parts.hour+':'+parts.minute+(omitSeconds?'':':'+parts.second)+'.'+String(date.getUTCMilliseconds()).padStart(3,'0');
-			});
-			dateCache.set(cacheKey,keys);return keys;
-		};
-		const matches=(payment,transfer)=>String(payment.player_id)===String(transfer.player_id) &&
-			registration_money_number(payment.amount)===registration_money_number(transfer.amount) &&
-			Number(payment.payment_type)===Number(transfer.payment_type) &&
-			dateKeys(payment.payment_date).some(date=>dateKeys(transfer.payment_date,/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}\.\d{3}$/.test(String(payment.payment_date))).includes(date));
-		const fallbackIgnored=new Set();
-		for(const [guid,transfer] of allTransfers) {
-			if(!ignored.has(guid)) continue;
-			const candidates=payments.filter(payment=>!(payment.guid || payment.GUID) && matches(payment,transfer));
-			if(candidates.length!==1) continue;
-			const candidate=candidates[0];
-			if([...allTransfers.values()].filter(other=>matches(candidate,other)).length===1) fallbackIgnored.add(candidate);
-		}
-		return payments.filter(payment => !ignored.has(payment.guid || payment.GUID) && !ignored_ids.has(String(payment.id)) && !fallbackIgnored.has(payment));
+		return payment_readbacks.external_payments(curt);
 	}
 
 	function registration_money_number(value) {
@@ -9889,13 +9765,7 @@ function update_officials() {
 		none: 'Nicht anzeigen',
 	};
 
-	const accounting_payment_default_details = {
-		recipient: 'Bremer Badminton Verband e.V.',
-		bank: 'Die Sparkasse Bremen AG',
-		iban: 'DE33 2905 0101 0082 3932 81',
-		bic: 'SBREDE22XXX',
-		due_days: 14,
-	};
+	const accounting_payment_default_details = btsAccountingDefaults.payment;
 
 	const accounting_letterhead_default_layout = {
 		first: {
@@ -10187,7 +10057,7 @@ function update_officials() {
 		);
 		const actions = uiu.el(form, 'div', 'accounting_payment_settings_actions');
 		const status = uiu.el(actions, 'span', 'accounting_payment_settings_status', '');
-		uiu.el(actions, 'button', { type: 'submit' }, 'Speichern');
+		btsAdminButton(actions, { type: 'submit' }, 'Speichern');
 		form.addEventListener('submit', (event) => {
 			event.preventDefault();
 			const next_due_days = Math.round(Number(due_days.value));
@@ -10288,6 +10158,9 @@ function update_officials() {
 			club: player?.club || '',
 			state: player?.state || '',
 		});
+		const subaccounts = new Map((curt.accounting_subaccounts || []).map(account => [account.id, account]));
+		(curt.accounting_entries || []).forEach(entry => (entry.checkout_customers || []).forEach(account => subaccounts.set(account.id, account)));
+		subaccounts.forEach(account => ensure_player_account({btp_id:account.id,name:account.name,club:account.club,state:account.state}));
 		const clubs = new Map();
 		const states = new Map();
 		const remember_buyer_groups = (player) => {
@@ -10496,26 +10369,7 @@ function update_officials() {
 				}
 			});
 		});
-			const imported_btp_payment_guids = new Set(registration_btp_payments()
-				.map((payment) => String(payment?.guid ?? payment?.GUID ?? '').trim())
-				.filter(Boolean));
-			const local_btp_payment_coverage_by_player = new Map();
-			local_accounting_entries
-				.filter((entry) => entry && entry.kind === 'payment' && !entry.is_cancellation)
-				.forEach((entry) => {
-					(Array.isArray(entry.btp_payment_transfers) ? entry.btp_payment_transfers : [])
-						.forEach((transfer) => {
-							const player_id = String(transfer?.player_id ?? transfer?.PlayerID ?? '').trim();
-							const amount = registration_money_number(transfer?.amount ?? transfer?.Amount);
-							if (!player_id || amount <= 0) {
-								return;
-							}
-							local_btp_payment_coverage_by_player.set(
-								player_id,
-								registration_money_number((local_btp_payment_coverage_by_player.get(player_id) || 0) + amount)
-							);
-						});
-				});
+
 		const add_payment_share_to_account = (entry, target_account, amount, position_ids, allocation) => {
 			const share = registration_money_number(amount);
 			if (!target_account || share <= 0) {
@@ -10545,12 +10399,7 @@ function update_officials() {
 			add_local_entry_to_account(distributed_entry, target_account, share);
 		};
 		const distribute_payment_entry = (entry) => {
-			const transfer_guids = (Array.isArray(entry?.btp_payment_transfers) ? entry.btp_payment_transfers : [])
-				.map((transfer) => String(transfer?.guid || '').trim())
-				.filter(Boolean);
-			if (transfer_guids.length > 0 && transfer_guids.every((guid) => imported_btp_payment_guids.has(guid))) {
-				return;
-			}
+
 			const amount = registration_money_number(entry.amount);
 			const allocations = accounting_payment_allocations(entry);
 			let distributed_total = 0;
@@ -10655,10 +10504,7 @@ function update_officials() {
 				if (!account) {
 					return;
 				}
-				const local_coverage = registration_money_number(local_btp_payment_coverage_by_player.get(player_id) || 0);
-				const amount = payment.amount > 0 && local_coverage > 0
-					? registration_money_number(payment.amount - Math.min(payment.amount, local_coverage))
-					: registration_money_number(payment.amount);
+				const amount = registration_money_number(payment.amount);
 				if (amount === 0) {
 					return;
 				}
@@ -10692,7 +10538,15 @@ function update_officials() {
 		return accounts;
 	}
 
+	function remember_accounting_checkout_customers(record) {
+		if (!record?.checkout_customers?.length) return;
+		const subaccounts = new Map((curt.accounting_subaccounts || []).map(account => [account.id, account]));
+		record.checkout_customers.forEach(account => subaccounts.set(account.id, account));
+		curt.accounting_subaccounts = [...subaccounts.values()];
+	}
+
 	function remember_registration_accounting_entry(entry) {
+		remember_accounting_checkout_customers(entry);
 		if (!entry || !entry.id) {
 			return;
 		}
@@ -10723,6 +10577,7 @@ function update_officials() {
 	}
 
 	function remember_registration_accounting_document(document) {
+		remember_accounting_checkout_customers(document);
 		if (!document || !document.id) {
 			return;
 		}
@@ -11210,7 +11065,11 @@ function update_officials() {
 	}
 
 	function accounting_document_with_payment_status(document) {
-		if (document?.status === 'cancelled') return {...document, open_total:0, note:'BELEG STORNIERT: ' + (document.cancellation_document_number || '') + ' · ' + (document.cancellation_reason || '') + '\n' + (document.note || '')};
+		if (document?.status === 'cancelled') {
+			const prefix = 'BELEG STORNIERT: ' + (document.cancellation_document_number || '') + ' · ' + (document.cancellation_reason || '');
+			const note = String(document.note || '');
+			return {...document, open_total:0, note:note.startsWith(prefix) ? note : prefix + '\n' + note};
+		}
 		if (document?.document_type === 'receipt') {
 			const cancellation = registration_accounting_entries(true).find(entry => entry.kind === 'payment' && entry.is_cancellation && entry.voids_entry_id === document.payment_entry_id);
 			if (cancellation && document.status !== 'cancelled') return {...document,status:'cancelled',note:'ZAHLUNG STORNIERT: ' + cancellation.note + '\n' + (document.note || '')};
@@ -11293,7 +11152,46 @@ function update_officials() {
 		});
 	}
 
-	function accounting_receipt_display_lines(document) {
+	function accounting_document_display_lines(document, pending_entries = []) {
+		const events = new Map((curt?.events?.events || []).map(event => [String(event.id), event.name]));
+		const players = new Map();
+		for (const event of curt?.events?.events || []) for (const stage of event.stages || []) {
+			for (const entry of stage.entries || []) for (const player of entry.team?.players || []) players.set(String(registration_accounting_player_id(player)), person_display_name(player));
+		}
+		const entries = new Map([...(curt?.accounting_entries || []), ...pending_entries].map(entry => ['local:' + entry.id, entry]));
+		const lines = (document.lines || []).map(line => {
+			const ids = (line.position_ids || [line.position_id || line.entry_id]).filter(Boolean);
+			const description = accounting_document_display_description(line);
+			const fee = ids.length > 0 && ids.every(id => String(id).startsWith('fee:')) ||
+				/^Meldegeld(?:\s+(?:HE|DE|HD|DD|GD|JE|ME|JD|MD|MX))?$/.test(description);
+			const remainder = description.match(/^(Restbetrag|Teilzahlung|Teilbetrag):\s*/)?.[0] || '';
+			const detail = fee ? description.slice(remainder.length).replace(/^(?:Unterkonten:\s*)?Meldegeld\s*/, '').trim() : accounting_document_detail_from_description(line);
+			const causes = accounting_document_caused_by(line).map(cause => {
+				if (cause.detail) return {...cause};
+				if (detail && (!fee || detail !== description)) return {...cause, detail};
+				const label = String(cause.label || '').trim();
+				const details = [];
+				for (const id of ids) {
+					const feeId = String(id).match(/^fee:([^:]+):([^:]+):/);
+					if (fee && feeId) {
+						const name = players.get(feeId[1]);
+						if (name && (label === name || label.startsWith(name + ' (')) && events.get(feeId[2])) details.push(events.get(feeId[2]));
+					} else if (!fee) {
+						const entry = entries.get(id), name = entry && (entry.buyer_name || entry.player_name || entry.club);
+						if (!name || !(label === name || label.startsWith(name + ' ('))) continue;
+						const date = entry.purchase_at || entry.created_at;
+						if (date) details.push([registration_datetime_display_value(date), accounting_document_quantity_label(entry.quantity || 1, entry.item_sale_unit || line.sale_unit || 'Stk.')].join(', '));
+					}
+				}
+				return {...cause, ...(details.length ? {detail:[...new Set(details)].join(', ')} : {})};
+			});
+			return {...line, ...(fee ? {description:remainder + 'Meldegeld',sale_unit:line.sale_unit || (remainder ? '' : 'Meldung')} : {}), caused_by:causes};
+		});
+		return accounting_document_merge_lines(lines);
+	}
+
+	function accounting_receipt_display_lines(document, pending_entries = []) {
+		if (document?.document_type === 'invoice' && ['club', 'state'].includes(document.buyer_type)) return accounting_document_display_lines(document, pending_entries);
 		if (!document || document.document_type !== 'receipt') {
 			return accounting_document_merge_lines(document?.lines || []);
 		}
@@ -11302,7 +11200,7 @@ function update_officials() {
 			: [];
 		const document_lines = accounting_receipt_itemized_lines(document.lines || []);
 		if (allocations.length === 0) {
-			return accounting_document_merge_lines(document_lines);
+			return accounting_document_display_lines({...document,lines:document_lines}, pending_entries);
 		}
 		const lines = [];
 		allocations.forEach((allocation) => {
@@ -11327,7 +11225,7 @@ function update_officials() {
 				lines.push(line);
 			}
 		});
-		return lines.length > 0 ? accounting_document_merge_lines(lines) : accounting_document_merge_lines(document_lines);
+		return accounting_document_display_lines({...document,lines:lines.length > 0 ? lines : document_lines}, pending_entries);
 	}
 
 	function accounting_account_open_invoices(account) {
@@ -11800,13 +11698,11 @@ function update_officials() {
 	}
 
 	function create_registration_payment_dialog(background, title) {
-		const dialog = uiu.el(background, 'div', {
-			'class': 'dialog registration_payment_box', role: 'dialog',
-			'aria-modal': 'true', 'aria-labelledby': 'registration-payment-title',
-		});
+		const dialog = btsUI.dialog.panel(background, {className:'registration_payment_box', label:title});
+		dialog.setAttribute('aria-labelledby', 'registration-payment-title');
 		const heading = uiu.el(dialog, 'div', 'registration-payment-heading');
 		uiu.el(heading, 'h3', {id: 'registration-payment-title'}, title);
-		const close = uiu.el(heading, 'button', {type: 'button', 'aria-label': 'Dialog schließen'}, '×');
+		const close = btsUI.button.append(heading, {label:'Dialog schließen', icon:'close', iconOnly:true, variant:'header'});
 		close.addEventListener('click', close_registration_payment_dialog);
 		dialog.addEventListener('keydown', event => {
 			if (event.key === 'Escape') {event.preventDefault(); event.stopPropagation(); close_registration_payment_dialog();}
@@ -11816,17 +11712,19 @@ function update_officials() {
 
 	function close_registration_payment_dialog() {
 		const dialog = document.querySelector('.registration_payment_dialog');
-		if (!dialog) {
+		if (!dialog || dialog.dataset.checkoutPending === 'true') {
 			return;
 		}
 		for (const picker of payment_buyer_pickers) if (dialog.contains(picker.select)) {
 			picker.api.destroy(); payment_buyer_pickers.delete(picker);
 		}
+		dialog.checkoutCleanup?.();
 		uiu.remove(dialog);
 		cbts_utils.esc_stack_pop();
+		if (dialog.checkoutReturnFocus?.isConnected) dialog.checkoutReturnFocus.focus();
 	}
 
-	function create_registration_receipt_document(account, payment_entry, callback, context = {}) {
+	function registration_receipt_document_payload(account, payment_entry, context = {}) {
 		const amount = registration_money_number(payment_entry?.amount || 0);
 		const target_type = String(payment_entry?.payment_target_type || context.payment_target_type || '');
 		const invoice = context.invoice || null;
@@ -11867,6 +11765,7 @@ function update_officials() {
 		if (open_lines.length > 0 && open_total > 0) {
 			lines.push(...open_lines);
 		}
+		if (Array.isArray(context.receipt_lines)) lines = context.receipt_lines;
 		if (lines.length === 0) {
 			if (target_type === 'open' && open_lines.length > 0 && open_total === amount) {
 				lines = open_lines;
@@ -11895,7 +11794,7 @@ function update_officials() {
 		if (payment_entry?.note) {
 			note_parts.push(payment_entry.note);
 		}
-		add_registration_accounting_document({
+		return {
 			...accounting_document_buyer_payload(account),
 			document_type: 'receipt',
 			status: 'paid',
@@ -11911,7 +11810,11 @@ function update_officials() {
 			open_total: 0,
 			note: note_parts.join('\n'),
 			issued_at: payment_date,
-		}, callback, {reportError:false});
+		};
+	}
+
+	function create_registration_receipt_document(account, payment_entry, callback, context = {}) {
+		add_registration_accounting_document(registration_receipt_document_payload(account, payment_entry, context), callback, {reportError:false});
 	}
 
 	const payment_buyer_pickers = new Set();
@@ -11934,7 +11837,7 @@ function update_officials() {
 		if (!choices.some(item => key(item) === key(account))) choices.push(account);
 		if (!choices.some(item => item.account_type === 'none')) choices.push({account_type:'none', account_id:'none'});
 		const label = uiu.el(parent, 'label', 'registration_payment_buyer');
-		uiu.el(label, 'span', 'match_edit_field_label', 'Zahler');
+		uiu.el(label, 'span', 'match_edit_field_label', 'Kunde');
 		const select = uiu.el(label, 'select', {name:'payment_buyer'});
 		for (const [type, title] of [['none',''], ['state','Landesverbände'], ['club','Vereine'], ['player','Spieler']]) {
 			const entries = choices.filter(item => (item.account_type || 'player') === type)
@@ -11947,8 +11850,8 @@ function update_officials() {
 		}
 		select.value = String(choices.findIndex(item => key(item) === key(account)));
 		const api = btsOfficialPicker.create(select, {
-			icon:cleitstand.icon, role:'people', getTournament:() => ({}),
-			emptyText:'Keine passenden Zahler gefunden', toggleLabel:'Zahler auswählen',
+			role:'people',
+			emptyText:'Keine passenden Kunden gefunden', toggleLabel:'Kunde auswählen',
 			searchPlaceholder:'Landesverband, Verein oder Spieler suchen …',
 		});
 		payment_buyer_pickers.add({select,api});
@@ -11973,7 +11876,7 @@ function update_officials() {
 		send({type:'registration_payment_adjust',tournament_key,entry_id:entry.id}, (err,preview) => {
 			if (curt.key !== tournament_key || !panel.isConnected) return;
 			if (err) { status.textContent = err.message || 'Posten konnten nicht geladen werden.'; return; }
-			status.textContent = 'Zahler: ' + (preview.buyer_name || '') + ' · Bisher ' + registration_money_label(preview.amount);
+			status.textContent = 'Kunde: ' + (preview.buyer_name || '') + ' · Bisher ' + registration_money_label(preview.amount);
 			const form = uiu.el(panel, 'form');
 			const checks = preview.positions.map(position => {
 				const label = uiu.el(form, 'label', 'registration_payment_adjust_position');
@@ -11985,7 +11888,7 @@ function update_officials() {
 			const reasonLabel = uiu.el(form, 'label');
 			uiu.el(reasonLabel, 'span', {}, 'Korrekturgrund');
 			const reason = uiu.el(reasonLabel, 'input', {type:'text',required:'required',maxlength:'500',name:'reason'});
-			const submit = uiu.el(form, 'button', {type:'submit'}, 'Ausgewählte Posten entfernen');
+			const submit = btsAdminButton(form, {type:'submit'}, 'Ausgewählte Posten entfernen');
 			const update = () => {
 				const removed = checks.filter(item=>item.input.checked).reduce((amount,item)=>amount+item.position.amount,0);
 				sum.textContent = 'Entfernen: ' + registration_money_label(removed) + ' · Verbleibende Zahlung: ' + registration_money_label(preview.amount-removed);
@@ -12008,10 +11911,10 @@ function update_officials() {
 					result.documents.filter(document=>document.status!=='cancelled').forEach(document => {
 						const row=uiu.el(dialog,'p');
 						uiu.el(row,'span',{},accounting_document_type_label(document.document_type)+' '+document.document_number+' · '+registration_money_label(document.total)+' ');
-						const print=uiu.el(row,'button',{type:'button','class':'registration_corrected_receipt_print'},document.document_type==='receipt'?'Korrigierte Quittung drucken':'Stornobeleg drucken');
+						const print=btsAdminButton(row, {type:'button','class':'registration_corrected_receipt_print'},document.document_type==='receipt'?'Korrigierte Quittung drucken':'Stornobeleg drucken');
 						print.addEventListener('click',async()=>{print.disabled=true;try {await print_accounting_document_pdf(document);} catch(e){cerror.net(e);} finally {print.disabled=false;}});
 					});
-					uiu.el(dialog,'button',{type:'button'},'Schließen').addEventListener('click',close_registration_payment_dialog);
+					btsAdminButton(dialog, {type:'button'},'Schließen').addEventListener('click',close_registration_payment_dialog);
 				});
 			});
 		});
@@ -12021,9 +11924,8 @@ function update_officials() {
 		const entries = registration_accounting_entries(true);
 		const payments = accounting_payments_for_account(account);
 		if ((account.account_type || 'player') === 'player') {
-			const local_guids = new Set(entries.filter(entry => !entry.is_cancellation).flatMap(entry => (entry.btp_payment_transfers || []).map(transfer=>transfer.guid)));
-			(curt?.btp_payments?.payments || []).filter(payment => String(payment.player_id) === String(account.account_id || account.player_id) &&
-				Number(payment.amount) > 0 && !local_guids.has(payment.guid)).forEach(payment=>payments.push({
+			registration_btp_payments().filter(payment => String(payment.player_id) === String(account.account_id || account.player_id) &&
+				Number(payment.amount) > 0).forEach(payment=>payments.push({
 				id:'btp:' + (payment.guid || payment.id),amount:payment.amount,purchase_at:payment.payment_date,description:'BTP-Zahlung'}));
 		}
 		if (!payments.length) return;
@@ -12032,30 +11934,32 @@ function update_officials() {
 		payments.forEach(entry => {
 			const cancellation = entries.find(item => item.is_cancellation && item.voids_entry_id === entry.id);
 			const shared = entry.buyer_type && (accounting_entry_buyer_type(entry) !== account.account_type || accounting_entry_buyer_id(entry) !== String(account.account_id || account.player_id));
-			const shared_note = shared ? 'Gespeicherter Zahler: ' + (entry.buyer_name || entry.player_name || entry.buyer_id) + '. Der Storno umfasst den gesamten Betrag und alle zugeordneten Spieler, auch außerhalb dieser Auswahl. ' : '';
+			const shared_note = shared ? 'Gespeicherter Kunde: ' + (entry.buyer_name || entry.player_name || entry.buyer_id) + '. Der Storno umfasst den gesamten Betrag und alle zugeordneten Spieler, auch außerhalb dieser Auswahl. ' : '';
 			const row = uiu.el(section, 'p');
 			if (shared_note) uiu.el(row, 'span', 'registration_payment_scope', shared_note);
 			uiu.el(row, 'span', {}, (entry.description || 'Zahlung') + ' · ' + registration_money_label(entry.amount) + ' · ' + registration_datetime_display_value(entry.purchase_at || entry.created_at) + ' ');
-			const button = uiu.el(row, 'button', {type: 'button'}, cancellation ? 'Storniert' : shared ? 'Gesamte Sammelzahlung stornieren' : account.account_type === 'club' ? 'Gesamte Vereinszahlung stornieren' : 'Zahlung stornieren');
+			const sync_entry = cancellation || entry;
+			if (sync_entry.btp_payment_sync_status === 'uncertain') uiu.el(row, 'span', 'registration_payment_sync_notice', 'BTP-Übertragung ungeklärt – kein automatischer Neuversand. Bitte in BTP prüfen. ');
+			const button = btsAdminButton(row, {type: 'button'}, cancellation ? 'Storniert' : shared ? 'Gesamte Sammelzahlung stornieren' : account.account_type === 'club' ? 'Gesamte Vereinszahlung stornieren' : 'Zahlung stornieren');
 			button.disabled = !!cancellation;
 			if (cancellation) {
 				uiu.el(row, 'span', {}, ' · ' + cancellation.note + (cancellation.btp_payment_transfers?.length && cancellation.btp_payment_sync_status !== 'synced' ? ' · BTP-Storno noch nicht bestätigt' : ''));
 				return;
 			}
 			if (entry.payment_allocations?.length) {
-				const adjust = uiu.el(row, 'button', {type:'button','class':'registration_payment_adjust_button'}, 'Einzelne Posten entfernen');
+				const adjust = btsAdminButton(row, {type:'button','class':'registration_payment_adjust_button'}, 'Einzelne Posten entfernen');
 				adjust.addEventListener('click', () => { adjust.disabled=true; edit_payment_positions(dialog,entry); });
 			}
 			if (entry.buyer_type) {
-				const edit = uiu.el(row, 'button', {type:'button', 'class':'registration_payment_buyer_edit'}, 'Zahler korrigieren');
+				const edit = btsAdminButton(row, {type:'button', 'class':'registration_payment_buyer_edit'}, 'Kunde korrigieren');
 				edit.addEventListener('click', () => {
 					edit.disabled = true;
 					const form = uiu.el(row, 'span', 'registration_payment_buyer_correction');
 					const selected = payment_buyer_select(form, {account_type:entry.buyer_type,account_id:entry.buyer_id,display_name:entry.buyer_name,club:entry.club,state:entry.state});
 					uiu.el(form, 'span', {}, 'Betrag und Zahlungszuordnung bleiben bestehen. Bereits ausgestellte Belege werden nicht geändert.');
-					const save = uiu.el(form, 'button', {type:'button'}, 'Zahler speichern');
+					const save = btsAdminButton(form, {type:'button'}, 'Kunde speichern');
 					save.addEventListener('click', () => {
-						const reason = prompt('Grund für die Korrektur des Zahlers:');
+						const reason = prompt('Grund für die Korrektur des Kunden:');
 						if (!reason?.trim()) return;
 						save.disabled = true;
 						const tournament_key = curt.key;
@@ -12114,18 +12018,13 @@ function update_officials() {
 		const request_id = Array.from(crypto.getRandomValues(new Uint32Array(4)), value => value.toString(16).padStart(8, '0')).join('');
 		const open_invoices = accounting_account_open_invoices(account);
 		const open_position_groups = accounting_document_charge_summary_groups(account);
-		const dialog_bg = uiu.el(uiu.qs('body'), 'div', 'dialog_bg registration_payment_dialog');
-		dialog_bg.addEventListener('click', (e) => {
-			if (e.target === dialog_bg) {
-				close_registration_payment_dialog();
-			}
-		});
+		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'registration_payment_dialog', dismiss:close_registration_payment_dialog});
 		const dialog = create_registration_payment_dialog(dialog_bg, 'Zahlung annehmen');
 		render_payment_cancellations(dialog, event, account);
 		uiu.el(dialog, 'p', 'registration_receipt_player', accounting_account_label(account));
 		const form = uiu.el(dialog, 'form', 'registration_payment_form');
 		const selected_buyer = payment_buyer_select(form, account);
-		uiu.el(form, 'p', {}, 'Der Zahler wird unabhängig von den ausgewählten Posten gespeichert und auf die Quittung übernommen.');
+		uiu.el(form, 'p', {}, 'Der Kunde wird unabhängig von den ausgewählten Posten gespeichert und auf die Quittung übernommen.');
 		uiu.el(form, 'span', 'registration_form_label', 'Zahlung zuordnen');
 		const target_tree = uiu.el(form, 'div', 'accounting_document_selection accounting_payment_target_tree');
 		const target_rows = uiu.el(target_tree, 'div', 'accounting_document_selection_rows');
@@ -12244,7 +12143,7 @@ function update_officials() {
 		function render_payment_node(parent_el, node, level, checked, on_change) {
 			const row = uiu.el(parent_el, 'div', 'accounting_document_selection_row accounting_document_selection_level_' + level);
 			const has_children = (node.children || []).length > 0;
-			const toggle = uiu.el(row, 'button', {
+			const toggle = btsAdminButton(row, {
 				type: 'button',
 				'class': 'accounting_document_selection_toggle' + (has_children ? '' : ' accounting_document_selection_toggle_empty'),
 			}, has_children ? (node.expanded ? '-' : '+') : '');
@@ -12279,7 +12178,7 @@ function update_officials() {
 		if (invoice_nodes.length > 0) {
 			const group = uiu.el(target_rows, 'section', 'accounting_document_selection_group');
 			const header = uiu.el(group, 'div', 'accounting_document_selection_group_header');
-			const toggle = uiu.el(header, 'button', { type: 'button', 'class': 'accounting_document_selection_toggle' }, '+');
+			const toggle = btsAdminButton(header, { type: 'button', 'class': 'accounting_document_selection_toggle' }, '+');
 			const checkbox = uiu.el(header, 'input', { type: 'checkbox', checked: 'checked' });
 			uiu.el(header, 'span', {}, 'Offene Rechnungen');
 			uiu.el(header, 'strong', {}, registration_money_label(invoice_nodes.reduce((sum, node) => sum + node.amount, 0)));
@@ -12305,7 +12204,7 @@ function update_officials() {
 			const group_el = uiu.el(target_rows, 'section', 'accounting_document_selection_group');
 			const group_header = uiu.el(group_el, 'div', 'accounting_document_selection_group_header');
 			const has_children = group.nodes.length > 0;
-			const toggle = uiu.el(group_header, 'button', {
+			const toggle = btsAdminButton(group_header, {
 				type: 'button',
 				'class': 'accounting_document_selection_toggle' + (has_children ? '' : ' accounting_document_selection_toggle_empty'),
 			}, has_children ? '+' : '');
@@ -12347,7 +12246,7 @@ function update_officials() {
 		const description = uiu.el(description_label, 'input', {name: 'description', type: 'text', maxlength: '240', disabled: 'disabled', required: 'required'});
 		const free_amount_label = uiu.el(free_fields, 'label');
 		uiu.el(free_amount_label, 'span', {}, 'Betrag der freien Einnahme (EUR)');
-		const free_amount = uiu.el(free_amount_label, 'input', {name: 'amount', type: 'text', inputmode: 'decimal', disabled: 'disabled', required: 'required', placeholder: '0,00'});
+		const free_amount = uiu.el(free_amount_label, 'input', {name: 'amount', type: 'text', inputmode: 'decimal', pattern:'[0-9]+([.,][0-9]{1,2})?', disabled: 'disabled', required: 'required', placeholder: '0,00'});
 		free_income.addEventListener('change', () => {
 			free_fields.hidden = !free_income.checked;
 			description.disabled = free_amount.disabled = !free_income.checked;
@@ -12377,12 +12276,14 @@ function update_officials() {
 			placeholder: 'Notiz',
 		});
 		uiu.el(form, 'p', 'accounting_payment_receipt_hint', 'Wähle, ob du die Zahlung nur buchen oder zusätzlich eine Quittung drucken möchtest.');
-		const status = uiu.el(form, 'p', {role: 'status', 'class': 'accounting_free_income_status'});
+		const status = btsUI.notice(form,{className:'accounting_free_income_status',tone:'error',inline:true});
+		const invalidIncome = 'Bitte eine Beschreibung und einen Betrag größer als null mit höchstens zwei Nachkommastellen eingeben.';
+		free_amount.addEventListener('invalid', () => {if (free_income.checked) uiu.text(status,invalidIncome);});
 		const actions = uiu.el(form, 'div', 'registration_item_actions');
-		const submit_btn = uiu.el(actions, 'button', { type: 'submit' }, 'Nur buchen');
-		const print_btn = uiu.el(actions, 'button', {type: 'submit', 'class': 'accounting_book_print'}, 'Buchen und Quittung drucken');
+		const submit_btn = btsAdminButton(actions, { type: 'submit' }, 'Nur buchen');
+		const print_btn = btsAdminButton(actions, {type: 'submit', 'class': 'accounting_book_print'}, 'Buchen und Quittung drucken');
 		let pending = false;
-		const close_btn = uiu.el(actions, 'button', { type: 'button' }, 'Schließen');
+		const close_btn = btsAdminButton(actions, { type: 'button' }, 'Schließen');
 		close_btn.addEventListener('click', close_registration_payment_dialog);
 		form.addEventListener('submit', (e) => {
 			e.preventDefault();
@@ -12393,7 +12294,7 @@ function update_officials() {
 				return;
 			}
 			if (free_income.checked && (!description.value.trim() || !/^\d+(?:[.,]\d{1,2})?$/.test(free_amount.value.trim()) || Number(free_amount.value.replace(',', '.')) <= 0)) {
-				uiu.text(status, 'Bitte eine Beschreibung und einen Betrag größer als null mit höchstens zwei Nachkommastellen eingeben.');
+				uiu.text(status,invalidIncome);
 				return;
 			}
 			const print_receipt = e.submitter === print_btn;
@@ -12476,6 +12377,92 @@ function update_officials() {
 		show_registration_item_bookings(account, { focus_new: true });
 	}
 
+	function open_accounting_checkout(account) {
+		const opener = document.activeElement;
+		close_registration_payment_dialog();
+		if (document.querySelector('.registration_payment_dialog')) return;
+		cbts_utils.esc_stack_push(close_registration_payment_dialog);
+		const tournament_key = curt.key;
+		const background = btsUI.dialog.overlay(document.body, {className:'registration_payment_dialog accounting_checkout_dialog', dismiss:close_registration_payment_dialog});
+		background.checkoutReturnFocus = opener;
+		const root = create_registration_payment_dialog(background, 'Kasse');
+		const checkout = btsAccountingCheckout.mount({root, background, tournamentKey:tournament_key,
+			presetKey:account ? accounting_account_key(account.account_type,account.account_id) : '',
+			money:registration_money_label, close:close_registration_payment_dialog,
+			enhanceSelect:(select, options = {}) => btsOfficialPicker.create(select, {
+				role:'people',emptyText:'Keine passenden Konten gefunden',
+				toggleLabel:'Kunde auswählen',searchPlaceholder:'Landesverband, Verein oder Person suchen …',...options,
+			}),
+			request:(type, values) => new Promise((resolve,reject) => send({type,tournament_key,...values}, (error,response) => error ? reject(error) : resolve(response))),
+			previewDocument:preview_checkout_document,
+			complete:(response, print_receipt, preview) => {
+				if (curt.key !== tournament_key) {close_registration_payment_dialog(); return;}
+				response.entries.forEach(remember_registration_accounting_entry);
+				if (response.invoice) {
+					remember_registration_accounting_document(response.invoice);
+					close_registration_payment_dialog(); ui_accounting();
+					if (print_receipt) print_accounting_document_pdf(response.invoice).catch(error => {
+						const message = 'Die Rechnung ist gespeichert. Bitte nicht erneut erstellen. Sie kann über „Beleg“ erneut gedruckt werden.\n\nDetails: ' + error.message;
+						cerror.net({message}); btsDialogActions.alert({owner:document.body,title:'Rechnung konnte nicht gedruckt werden',message});
+					});
+					return;
+				}
+				if (!response.payment) {
+					close_registration_payment_dialog(); ui_accounting();
+					if (print_receipt && preview?.document) print_accounting_document_pdf(preview.document).catch(error => {
+						btsDialogActions.alert({owner:document.body,title:'Buchungsübersicht konnte nicht gedruckt werden',message:'Die Artikel sind gebucht und bleiben unbezahlt. Bitte nicht erneut buchen.\n\nDetails: '+error.message});
+					});
+					return;
+				}
+				const entry = response.payment;
+				const payer = {account_type:entry.buyer_type,account_id:entry.buyer_id,display_name:entry.buyer_name,
+					player_id:entry.player_id,player_name:entry.player_name,club:entry.club,state:entry.state};
+				finish_accounting_payment(payer,entry,print_receipt,{payment_allocations:entry.payment_allocations,receipt_lines:response.receipt_lines});
+			},
+		});
+		background.checkoutCleanup = checkout.destroy;
+	}
+
+	async function preview_checkout_document(parent, response, {signal} = {}) {
+		let document;
+		if (response.invoice) {
+			document = {...response.invoice, lines:accounting_document_display_lines(response.invoice, response.entries)};
+		} else if (response.payment) {
+			const entry = response.payment;
+			const account = {account_type:entry.buyer_type,account_id:entry.buyer_id,display_name:entry.buyer_name,
+				player_id:entry.player_id,player_name:entry.player_name,club:entry.club,state:entry.state};
+			document = {...registration_receipt_document_payload(account,entry,{receipt_lines:response.receipt_lines}),
+				document_number:response.receipt_number};
+			document.lines = accounting_receipt_display_lines(document,response.entries);
+		} else {
+			const lines = response.entries.filter(entry => entry.kind === 'charge').map(entry => ({
+				description:entry.description,quantity:entry.quantity,unit_price:entry.unit_price,amount:entry.amount,
+				sale_unit:entry.item_sale_unit,position_ids:['local:'+entry.id],caused_by:[{label:entry.buyer_name}],
+			}));
+			document = {...response.customer,document_type:'booking_summary',status:'issued',issued_at:response.issued_at,
+				lines,total:registration_money_number(lines.reduce((sum,line)=>sum+line.amount,0)),
+				note:'Die aufgeführten Artikel bleiben offen. Es wurde keine Zahlung gebucht.'};
+		}
+		const pages = uiu.el(parent,'div','checkout-document-pages');
+		const [bytes, lib] = await Promise.all([make_accounting_document_pdf(document), import('/static/vendor/pdfjs/pdf.min.mjs')]);
+		signal?.throwIfAborted();
+		lib.GlobalWorkerOptions.workerSrc='/static/vendor/pdfjs/pdf.worker.min.mjs';
+		const task=lib.getDocument({data:bytes.slice(),isEvalSupported:false,cMapUrl:'/static/vendor/pdfjs/cmaps/',cMapPacked:true,
+			standardFontDataUrl:'/static/vendor/pdfjs/standard_fonts/',wasmUrl:'/static/vendor/pdfjs/wasm/'});
+		const abort=()=>{task.destroy().catch(()=>{});};signal?.addEventListener('abort',abort,{once:true});
+		try {
+			const pdf=await task.promise;
+			for(let number=1;number<=pdf.numPages;number++) {
+				signal?.throwIfAborted();
+				const page=await pdf.getPage(number),viewport=page.getViewport({scale:1.5});
+				const canvas=uiu.el(pages,'canvas',{'aria-label':'Dokument, Seite '+number,role:'img'});
+				canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);
+				await page.render({canvasContext:canvas.getContext('2d'),viewport,background:'#ffffff'}).promise;
+			}
+		} finally {signal?.removeEventListener('abort',abort);await task.destroy();}
+		return {document};
+	}
+
 	function close_registration_receipt_dialog() {
 		const dialog = document.querySelector('.registration_receipt_dialog');
 		if (!dialog) {
@@ -12543,7 +12530,7 @@ function update_officials() {
 	}
 
 	function accounting_document_type_label(type) {
-		return {invoice:'Rechnung',receipt:'Quittung',invoice_cancellation:'Stornorechnung',receipt_cancellation:'Quittungsstorno'}[type] || 'Beleg';
+		return {invoice:'Rechnung',receipt:'Quittung',booking_summary:'Buchungsübersicht',invoice_cancellation:'Stornorechnung',receipt_cancellation:'Quittungsstorno'}[type] || 'Beleg';
 	}
 
 	function accounting_document_filename(document) {
@@ -12830,7 +12817,8 @@ function update_officials() {
 			}
 			const recipient_name = document.buyer_name || document.player_name || '';
 			const lines = [
-				document.buyer_type === 'state' && recipient_name ? { text: 'Landesverband', size: 8, bold: false, gap_after: 5 } : null,
+				recipient_name && (document.buyer_type === 'state' || document.document_type === 'invoice' && document.buyer_type === 'club')
+					? { text: document.buyer_type === 'state' ? 'Landesverband' : 'Verein', size: 8, bold: false, gap_after: 5 } : null,
 				recipient_name ? { text: recipient_name, size: 12, bold: true } : null,
 				document.club && document.club !== document.buyer_name ? { text: document.club, size: 9 } : null,
 				document.state && document.state !== document.club && document.state !== document.buyer_name ? { text: document.state, size: 9 } : null,
@@ -13271,7 +13259,7 @@ function update_officials() {
 		function render_node(parent_el, node, level, checked, on_change) {
 			const row = uiu.el(parent_el, 'div', 'accounting_document_selection_row accounting_document_selection_level_' + level);
 			const has_children = (node.children || []).length > 0;
-			const toggle = uiu.el(row, 'button', {
+			const toggle = btsAdminButton(row, {
 				type: 'button',
 				'class': 'accounting_document_selection_toggle' + (has_children ? '' : ' accounting_document_selection_toggle_empty'),
 			}, has_children ? (node.expanded ? '-' : '+') : '');
@@ -13319,7 +13307,7 @@ function update_officials() {
 			}
 			const group_header = uiu.el(group_el, 'div', 'accounting_document_selection_group_header');
 			const has_children = group.nodes.length > 0;
-			const toggle = uiu.el(group_header, 'button', {
+			const toggle = btsAdminButton(group_header, {
 				type: 'button',
 				'class': 'accounting_document_selection_toggle' + (has_children ? '' : ' accounting_document_selection_toggle_empty'),
 			}, has_children ? '+' : '');
@@ -13355,7 +13343,7 @@ function update_officials() {
 		});
 		update_total();
 		const actions = uiu.el(form, 'div', 'registration_item_actions');
-		const create_btn = uiu.el(actions, 'button', { type: 'submit' }, document_type === 'invoice' ? 'Rechnung erstellen' : 'Quittung erstellen');
+		const create_btn = btsAdminButton(actions, { type: 'submit' }, document_type === 'invoice' ? 'Rechnung erstellen' : 'Quittung erstellen');
 		form.addEventListener('submit', (e) => {
 			e.preventDefault();
 			const picked = selected_summaries();
@@ -13630,12 +13618,13 @@ function update_officials() {
 			(account.local_entries || []).forEach((entry) => {
 				if (wanted.has('local:' + String(entry.id || ''))) {
 					const sale_unit = entry.item_sale_unit || line?.sale_unit || 'Stk.';
+					const date = entry.purchase_at || entry.created_at;
 					accounting_push_cause(caused_by, {
 						label: accounting_cause_label(entry) || accounting_account_label(account),
-						detail: [
-							registration_datetime_display_value(entry.purchase_at || entry.created_at),
+						detail: date ? [
+							registration_datetime_display_value(date),
 							accounting_document_quantity_label(entry.quantity || line?.quantity || 1, sale_unit),
-						].filter(Boolean).join(', '),
+						].filter(Boolean).join(', ') : '',
 						amount: entry.amount,
 					}, entry.amount);
 				}
@@ -13688,15 +13677,19 @@ function update_officials() {
 		if (causes.length === 0) {
 			return [];
 		}
-		const show_club = document?.buyer_type === 'state';
+		const itemized_document = ['invoice','receipt'].includes(document?.document_type);
+		const recipient = itemized_document ? String(document.buyer_name || document.player_name || '').trim() : '';
+		const show_club = document?.buyer_type === 'state' || itemized_document && document.buyer_type === 'club';
 		const cause_context = show_club ? accounting_document_fee_cause_context(line) : new Map();
 		const context_causes = show_club
 			? causes.map((cause) => {
-				const context = cause_context.get(String(cause.label || '').trim()) || {};
+				const stored_label = String(cause.label || '').trim();
+				const suffix = recipient ? ' (' + recipient + ')' : '';
+				const label = suffix && stored_label.endsWith(suffix) ? stored_label.slice(0, -suffix.length).trim() : stored_label;
+				const context = cause_context.get(stored_label) || cause_context.get(label) || {};
 				const club = String(cause.club || context.club || '').trim();
-				const label = String(cause.label || '').trim();
-				if (!club || !label || label.includes('(' + club + ')')) {
-					return cause;
+				if (!club || !label || club === label || club === recipient || label.includes('(' + club + ')')) {
+					return {...cause, label, ...(club ? {club} : {}), ...(context.state && !cause.state ? {state:context.state} : {})};
 				}
 				return {
 					...cause,
@@ -13711,7 +13704,10 @@ function update_officials() {
 			? context_causes.map((cause) => ({ ...cause, detail: cause.detail || description_detail }))
 			: context_causes;
 		const grouped_causes = accounting_group_causes_by_label(visible_causes);
-		if (document?.buyer_type === 'club' && grouped_causes.length === 1 &&
+		if (itemized_document && (document.document_type === 'invoice' || ['club','state'].includes(document.buyer_type)) && recipient && grouped_causes.length === 1 && grouped_causes[0].label === recipient) {
+			return grouped_causes[0].detail ? [{...grouped_causes[0],label:'',amount:undefined}] : [];
+		}
+		if (document?.document_type !== 'invoice' && document?.buyer_type === 'club' && grouped_causes.length === 1 &&
 			[document.buyer_name, document.club].some(name =>
 				String(name || '').trim() && String(name).trim() === grouped_causes[0].label)) {
 			return [];
@@ -13719,7 +13715,7 @@ function update_officials() {
 		if (document?.buyer_type !== 'player') {
 			return grouped_causes;
 		}
-		return visible_causes.length > 1 ? grouped_causes : [];
+		return visible_causes.length > 1 || document?.document_type === 'receipt' && grouped_causes.some(cause => cause.detail) ? grouped_causes : [];
 	}
 
 	function accounting_cause_label(data) {
@@ -13930,7 +13926,7 @@ function update_officials() {
 		if (!entry?.id) {
 			return;
 		}
-		const remove_btn = uiu.el(parent, 'button', {
+		const remove_btn = btsAdminButton(parent, {
 			type: 'button',
 			'class': 'accounting_entry_remove',
 			title: 'Lokale Buchung entfernen',
@@ -13945,34 +13941,29 @@ function update_officials() {
 	function show_registration_receipt(player, account) {
 		close_registration_receipt_dialog();
 		cbts_utils.esc_stack_push(close_registration_receipt_dialog);
-		const dialog_bg = uiu.el(uiu.qs('body'), 'div', 'dialog_bg registration_receipt_dialog');
-		dialog_bg.addEventListener('click', (e) => {
-			if (e.target === dialog_bg) {
-				close_registration_receipt_dialog();
-			}
-		});
-		const dialog = uiu.el(dialog_bg, 'div', 'dialog registration_receipt_box');
+		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'registration_receipt_dialog', dismiss:close_registration_receipt_dialog});
+		const dialog = btsUI.dialog.panel(dialog_bg, {className:'registration_receipt_box', label:'Belege und Rechnungen'});
 		uiu.el(dialog, 'h3', {}, 'Belege und Rechnungen');
 		uiu.el(dialog, 'p', 'registration_receipt_player', accounting_account_label(account) || person_display_name(player));
 		const document_actions = uiu.el(dialog, 'div', 'accounting_document_actions');
-		const invoice_btn = uiu.el(document_actions, 'button', { type: 'button' }, 'Rechnung erstellen');
-		const receipt_btn = uiu.el(document_actions, 'button', { type: 'button' }, 'Quittung erstellen');
+		const invoice_btn = btsAdminButton(document_actions, { type: 'button' }, 'Rechnung erstellen');
+		const receipt_btn = btsAdminButton(document_actions, { type: 'button' }, 'Quittung erstellen');
 		const documents = accounting_documents_for_account(account);
 		const list_header = uiu.el(dialog, 'div', 'accounting_document_list_header');
 		uiu.el(list_header, 'strong', {}, 'Bestehende Dokumente');
 		uiu.el(list_header, 'span', {}, 'Dokument auswählen');
 		const list = uiu.el(dialog, 'div', 'accounting_document_list');
-		const current_card = uiu.el(dialog, 'section', 'accounting_document_current_card');
-		const toolbar = uiu.el(current_card, 'div', 'accounting_document_toolbar');
+		const current_card = btsUI.card(dialog, {variant:'group', className:'accounting_document_current_card'}).body;
+		const toolbar = btsUI.toolbar(current_card,'accounting_document_toolbar','document');
 		const toolbar_selection = uiu.el(toolbar, 'div', 'accounting_document_toolbar_selection');
 		const toolbar_label = uiu.el(toolbar_selection, 'span', {}, 'Aktuell ausgewählt');
 		const toolbar_actions = uiu.el(toolbar, 'div', 'accounting_document_toolbar_actions');
-		const pdf_btn = uiu.el(toolbar_actions, 'button', { type: 'button' }, 'PDF öffnen');
-		const download_btn = uiu.el(toolbar_actions, 'button', { type: 'button' }, 'PDF herunterladen');
-		const print_btn = uiu.el(toolbar_actions, 'button', { type: 'button' }, 'Drucken');
-		const cancel_btn = uiu.el(toolbar_actions, 'button', {type:'button', 'class':'accounting_document_cancel'}, 'Beleg stornieren');
+		const pdf_btn = btsAdminButton(toolbar_actions, { type: 'button' }, 'PDF öffnen');
+		const download_btn = btsAdminButton(toolbar_actions, { type: 'button' }, 'PDF herunterladen');
+		const print_btn = btsAdminButton(toolbar_actions, { type: 'button' }, 'Drucken');
+		const cancel_btn = btsAdminButton(toolbar_actions, {type:'button', 'class':'accounting_document_cancel'}, 'Beleg stornieren');
 		let cancelling = false;
-		const close_btn = uiu.el(toolbar_actions, 'button', { type: 'button' }, 'Schließen');
+		const close_btn = btsAdminButton(toolbar_actions, { type: 'button' }, 'Schließen');
 		const preview = uiu.el(current_card, 'div', 'accounting_document_preview_host');
 		const document_rows = new Map();
 		if (documents.length === 0) {
@@ -14017,7 +14008,7 @@ function update_officials() {
 			if (empty) {
 				uiu.remove(empty);
 			}
-			const row = uiu.el(list, 'button', { type: 'button', 'class': 'accounting_document_row' });
+			const row = btsAdminButton(list, { type: 'button', 'class': 'accounting_document_row' });
 			const title = uiu.el(row, 'span', 'accounting_document_row_title');
 			uiu.el(title, 'strong', {}, (document.status === 'cancelled' ? 'STORNIERT · ' : '') + accounting_document_type_label(document.document_type) + ' ' + (document.document_number || ''));
 			uiu.el(title, 'span', {}, registration_datetime_display_value(document.issued_at || document.created_at));
@@ -14161,13 +14152,8 @@ function update_officials() {
 		cbts_utils.esc_stack_push(close_registration_item_bookings_dialog);
 		const account_key = accounting_account_key(account?.account_type || 'player', account?.account_id || account?.player_id || '');
 		const items = registration_optional_accounting_items();
-		const dialog_bg = uiu.el(uiu.qs('body'), 'div', 'dialog_bg registration_item_bookings_dialog');
-		dialog_bg.addEventListener('click', (e) => {
-			if (e.target === dialog_bg) {
-				close_registration_item_bookings_dialog();
-			}
-		});
-		const dialog = uiu.el(dialog_bg, 'div', 'dialog registration_item_bookings_box');
+		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'registration_item_bookings_dialog', dismiss:close_registration_item_bookings_dialog});
+		const dialog = btsUI.dialog.panel(dialog_bg, {className:'registration_item_bookings_box', label:'Artikelkäufe'});
 		uiu.el(dialog, 'h3', {}, 'Artikelkäufe');
 		uiu.el(dialog, 'p', 'registration_receipt_player', accounting_account_label(account));
 		const new_section = uiu.el(dialog, 'section', 'registration_item_booking_section');
@@ -14193,7 +14179,7 @@ function update_officials() {
 					type: 'text',
 					name: 'quantity',
 					value: '1',
-					inputmode: 'decimal',
+					inputmode: 'decimal', pattern:'[0-9]+([.,][0-9]{1,2})?',
 					placeholder: 'Menge',
 				});
 				const unit_price_display = uiu.el(row, 'span', 'registration_item_booking_price', '');
@@ -14206,7 +14192,7 @@ function update_officials() {
 				});
 				const amount = uiu.el(row, 'strong', {}, '');
 				const row_actions = uiu.el(row, 'span', 'registration_item_booking_actions');
-				const remove_btn = uiu.el(row_actions, 'button', { type: 'button' }, 'Zeile entfernen');
+				const remove_btn = btsAdminButton(row_actions, { type: 'button' }, 'Zeile entfernen');
 				function selected_item() {
 					return items.find((item) => item && item.id === item_select.value) || items[0];
 				}
@@ -14238,8 +14224,8 @@ function update_officials() {
 			}
 			const first_purchase_row = add_purchase_row();
 			const purchase_actions = uiu.el(new_form, 'div', 'registration_item_actions registration_item_purchase_actions');
-			const add_row_btn = uiu.el(purchase_actions, 'button', { type: 'button' }, '+ Position');
-			const submit_btn = uiu.el(purchase_actions, 'button', { type: 'submit' }, 'Kauf buchen');
+			const add_row_btn = btsAdminButton(purchase_actions, { type: 'button' }, '+ Position');
+			const submit_btn = btsAdminButton(purchase_actions, { type: 'submit' }, 'Kauf buchen');
 			add_row_btn.addEventListener('click', () => {
 				add_purchase_row().quantity_input.focus();
 			});
@@ -14317,7 +14303,7 @@ function update_officials() {
 			uiu.el(row, 'span', 'registration_item_booking_note', entry.note || '-');
 			uiu.el(row, 'strong', {}, registration_money_label(entry.amount || 0));
 			const row_actions = uiu.el(row, 'span', 'registration_item_booking_actions');
-			const cancel_btn = uiu.el(row_actions, 'button', {
+			const cancel_btn = btsAdminButton(row_actions, {
 				type: 'button',
 				'class': 'accounting_entry_remove',
 			}, entry.is_cancellation ? 'Storno' : voided_entry_ids.has(String(entry.id)) ? 'Storniert' : 'Stornieren');
@@ -14355,7 +14341,7 @@ function update_officials() {
 			}
 		});
 		const actions = uiu.el(dialog, 'div', 'registration_item_actions');
-		const close_btn = uiu.el(actions, 'button', { type: 'button' }, 'Schließen');
+		const close_btn = btsAdminButton(actions, { type: 'button' }, 'Schließen');
 		close_btn.addEventListener('click', close_registration_item_bookings_dialog);
 		close_btn.focus();
 	}
@@ -14370,19 +14356,19 @@ function update_officials() {
 			'class': open > 0 ? 'registration_accounting_open' : 'registration_accounting_done',
 		}, 'Offen ' + registration_money_label(open));
 		const actions = uiu.el(wrap, 'span', 'registration_accounting_actions');
-		const pay_btn = uiu.el(actions, 'button', {
+		const pay_btn = btsAdminButton(actions, {
 			type: 'button',
 			'class': 'registration_accounting_button',
 			title: 'Zahlung erfassen',
 		}, 'Zahlung');
 		pay_btn.addEventListener('click', () => add_registration_payment(event, account));
-		const item_btn = uiu.el(actions, 'button', {
+		const item_btn = btsAdminButton(actions, {
 			type: 'button',
 			'class': 'registration_accounting_button',
 			title: 'Artikel buchen',
 		}, 'Artikel');
 		item_btn.addEventListener('click', () => add_registration_catalog_item(event, account));
-		const receipt_btn = uiu.el(actions, 'button', {
+		const receipt_btn = btsAdminButton(actions, {
 			type: 'button',
 			'class': 'registration_accounting_button',
 			title: 'Beleg anzeigen',
@@ -14678,7 +14664,7 @@ function update_officials() {
 				const date = accounting_position_list_payment_date(entry);
 				accounting_payment_allocations(entry).forEach((allocation) => {
 					let position_ids = allocation.position_ids || [];
-					if (allocation.target_type === 'invoice') {
+					if (allocation.target_type === 'invoice' && !position_ids.length) {
 						const invoice = by_invoice_key.get('id:' + allocation.invoice_id) || by_invoice_key.get('number:' + allocation.invoice_number);
 						position_ids = accounting_document_position_ids(invoice?.document);
 					}
@@ -15096,24 +15082,19 @@ function update_officials() {
 		close_accounting_position_list_dialog();
 		const rows = accounting_position_list_rows();
 		cbts_utils.esc_stack_push(close_accounting_position_list_dialog);
-		const dialog_bg = uiu.el(uiu.qs('body'), 'div', 'dialog_bg accounting_position_list_dialog');
-		dialog_bg.addEventListener('click', (e) => {
-			if (e.target === dialog_bg) {
-				close_accounting_position_list_dialog();
-			}
-		});
-		const dialog = uiu.el(dialog_bg, 'div', 'dialog accounting_position_list_box');
+		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'accounting_position_list_dialog', dismiss:close_accounting_position_list_dialog});
+		const dialog = btsUI.dialog.panel(dialog_bg, {className:'accounting_position_list_box', label:'Postenliste'});
 		const header = uiu.el(dialog, 'div', 'accounting_position_list_header');
 		const title = uiu.el(header, 'div');
 		uiu.el(title, 'h3', {}, 'Postenliste');
 		const total = rows.reduce((sum, row) => registration_money_number(sum + row.amount), 0);
 		uiu.el(title, 'p', {}, rows.length + ' Posten | Summe ' + registration_money_label(total));
 		const actions = uiu.el(header, 'div', 'accounting_position_list_actions');
-		const pdf_btn = uiu.el(actions, 'button', { type: 'button' }, 'PDF herunterladen');
-		const csv_btn = uiu.el(actions, 'button', { type: 'button' }, 'CSV herunterladen');
-		const close_btn = uiu.el(actions, 'button', { type: 'button' }, 'Schließen');
+		const pdf_btn = btsAdminButton(actions, { type: 'button' }, 'PDF herunterladen');
+		const csv_btn = btsAdminButton(actions, { type: 'button' }, 'CSV herunterladen');
+		const close_btn = btsAdminButton(actions, { type: 'button' }, 'Schließen');
 		const table_wrap = uiu.el(dialog, 'div', 'accounting_position_list_table_wrap');
-		const table = uiu.el(table_wrap, 'table', 'accounting_position_list_table');
+		const table = btsUI.table(table_wrap, 'accounting_position_list_table');
 		const thead = uiu.el(table, 'thead');
 		const head_row = uiu.el(thead, 'tr');
 		['LV', 'Verein', 'Name', 'Posten / Details', 'Betrag', 'Rechnung / Ziel', 'Gezahlt']
@@ -15184,7 +15165,7 @@ function update_officials() {
 			type: 'text',
 			name: 'unit_price',
 			placeholder: 'Preis je Verkaufseinheit',
-			inputmode: 'decimal',
+			inputmode: 'decimal', pattern:'[0-9]+([.,][0-9]{1,2})?',
 			required: 'required',
 		});
 		const sale_unit = uiu.el(form, 'input', {
@@ -15204,8 +15185,8 @@ function update_officials() {
 			maxlength: '500',
 		});
 		const form_actions = uiu.el(form, 'div', 'accounting_item_form_actions');
-		const add_btn = uiu.el(form_actions, 'button', { type: 'submit' }, 'Hinzufügen');
-		const cancel_edit_btn = uiu.el(form_actions, 'button', {
+		const add_btn = btsAdminButton(form_actions, { type: 'submit' }, 'Hinzufügen');
+		const cancel_edit_btn = btsAdminButton(form_actions, {
 			type: 'button',
 			'class': 'accounting_item_cancel_edit',
 			hidden: 'hidden',
@@ -15278,12 +15259,12 @@ function update_officials() {
 			uiu.el(row, 'strong', 'accounting_item_current_stock', 'Aktueller Bestand (rechnerisch): ' + (stock.current === null ? 'Anfangsbestand fehlt' : stock.current.toLocaleString('de-DE') + ' ' + accounting_item_sale_unit(item)));
 			uiu.el(row, 'span', 'accounting_item_note', item.note || '');
 			const action_wrap = uiu.el(row, 'div', 'accounting_item_actions');
-			const edit_btn = uiu.el(action_wrap, 'button', {
+			const edit_btn = btsAdminButton(action_wrap, {
 				type: 'button',
 				'class': 'accounting_entry_remove',
 			}, 'Bearbeiten');
 			edit_btn.addEventListener('click', () => edit_accounting_item(item));
-			const remove_btn = uiu.el(action_wrap, 'button', {
+			const remove_btn = btsAdminButton(action_wrap, {
 				type: 'button',
 				'class': 'accounting_entry_remove',
 			}, 'Entfernen');
@@ -15571,13 +15552,8 @@ function update_officials() {
 		close_accounting_letterhead_layout_dialog();
 		cbts_utils.esc_stack_push(close_accounting_letterhead_layout_dialog);
 		const layout = clone_accounting_letterhead_layout(accounting_letterhead_layout());
-		const dialog_bg = uiu.el(uiu.qs('body'), 'div', 'dialog_bg accounting_letterhead_layout_dialog');
-		dialog_bg.addEventListener('click', (e) => {
-			if (e.target === dialog_bg) {
-				close_accounting_letterhead_layout_dialog();
-			}
-		});
-		const dialog = uiu.el(dialog_bg, 'div', 'dialog accounting_letterhead_layout_box');
+		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'accounting_letterhead_layout_dialog', dismiss:close_accounting_letterhead_layout_dialog});
+		const dialog = btsUI.dialog.panel(dialog_bg, {className:'accounting_letterhead_layout_box', label:'Briefpapier-Layout'});
 		uiu.el(dialog, 'h3', {}, 'Briefpapier-Layout');
 		uiu.el(dialog, 'p', 'accounting_letterhead_layout_hint', 'Alle Werte in mm von oben links auf A4.');
 		const form = uiu.el(dialog, 'form', 'accounting_letterhead_layout_form');
@@ -15692,11 +15668,11 @@ function update_officials() {
 			dialog.querySelectorAll('.accounting_letterhead_layout_page').forEach((page) => resize_observer.observe(page));
 		}
 		const actions = uiu.el(form, 'div', 'registration_item_actions accounting_letterhead_layout_actions');
-		const sample_invoice_btn = uiu.el(actions, 'button', { type: 'button' }, 'Musterrechnung');
-		const sample_receipt_btn = uiu.el(actions, 'button', { type: 'button' }, 'Musterquittung');
-		const reset_btn = uiu.el(actions, 'button', { type: 'button' }, 'Standardwerte');
-		const save_btn = uiu.el(actions, 'button', { type: 'submit' }, 'Speichern');
-		const close_btn = uiu.el(actions, 'button', { type: 'button' }, 'Schließen');
+		const sample_invoice_btn = btsAdminButton(actions, { type: 'button' }, 'Musterrechnung');
+		const sample_receipt_btn = btsAdminButton(actions, { type: 'button' }, 'Musterquittung');
+		const reset_btn = btsAdminButton(actions, { type: 'button' }, 'Standardwerte');
+		const save_btn = btsAdminButton(actions, { type: 'submit' }, 'Speichern');
+		const close_btn = btsAdminButton(actions, { type: 'button' }, 'Schließen');
 		sample_invoice_btn.addEventListener('click', () => {
 			open_accounting_letterhead_sample('invoice', layout, first_page_number_input, sample_invoice_btn);
 		});
@@ -15746,7 +15722,7 @@ function update_officials() {
 		const header = uiu.el(section, 'div', 'accounting_letterhead_header');
 		uiu.el(header, 'h2', {}, 'Briefpapier');
 		uiu.el(header, 'span', {}, 'PDF-Hintergrund für Rechnungen und Quittungen');
-		const layout_btn = uiu.el(header, 'button', { type: 'button', 'class': 'accounting_letterhead_layout_open' }, 'Layout bearbeiten');
+		const layout_btn = btsAdminButton(header, { type: 'button', 'class': 'accounting_letterhead_layout_open' }, 'Layout bearbeiten');
 		layout_btn.addEventListener('click', show_accounting_letterhead_layout_dialog);
 		const rows = uiu.el(section, 'div', 'accounting_letterhead_rows');
 		['accounting_letterhead_first_pdf', 'accounting_letterhead_follow_pdf'].forEach((field) => {
@@ -15759,8 +15735,8 @@ function update_officials() {
 				'class': 'accounting_letterhead_file',
 			});
 			const button_row = uiu.el(controls, 'div', 'accounting_letterhead_button_row');
-			const pick_btn = uiu.el(button_row, 'button', { type: 'button', 'class': 'accounting_letterhead_pick' }, 'PDF auswählen');
-			const remove_btn = uiu.el(button_row, 'button', { type: 'button' }, 'Entfernen');
+			const pick_btn = btsAdminButton(button_row, { type: 'button', 'class': 'accounting_letterhead_pick' }, 'PDF auswählen');
+			const remove_btn = btsAdminButton(button_row, { type: 'button' }, 'Entfernen');
 			const status = uiu.el(controls, 'span', 'accounting_letterhead_status', accounting_letterhead_status_text(field));
 			const preview = uiu.el(row, 'div', 'accounting_letterhead_preview');
 			update_accounting_letterhead_preview(field, preview, status);
@@ -16097,7 +16073,7 @@ function update_officials() {
 		const name_cell = uiu.el(tr, 'td', 'accounting_col_player accounting_tree_cell accounting_tree_level_' + level);
 		const label_line = uiu.el(name_cell, 'span', 'accounting_tree_label');
 		if (options.toggle_key) {
-			const toggle = uiu.el(label_line, 'button', {
+			const toggle = btsAdminButton(label_line, {
 				type: 'button',
 				'class': 'accounting_tree_toggle',
 				title: options.expanded ? 'Einklappen' : 'Ausklappen',
@@ -16134,18 +16110,18 @@ function update_officials() {
 		if (account.accounting_group_only) {
 			uiu.el(action_cell, 'span', 'accounting_tree_group_hint', '-');
 		} else {
-			const pay_btn = uiu.el(action_cell, 'button', {
+			const pay_btn = btsAdminButton(action_cell, {
 				type: 'button',
 				'class': 'registration_accounting_button',
 			}, 'Zahlung');
 			pay_btn.addEventListener('click', () => add_registration_payment(null, account));
 
-			const item_btn = uiu.el(action_cell, 'button', {
+			const item_btn = btsAdminButton(action_cell, {
 				type: 'button',
 				'class': 'registration_accounting_button',
 			}, 'Artikel');
 			item_btn.addEventListener('click', () => add_registration_catalog_item(null, account));
-			const receipt_btn = uiu.el(action_cell, 'button', {
+			const receipt_btn = btsAdminButton(action_cell, {
 				type: 'button',
 				'class': 'registration_accounting_button',
 			}, 'Beleg');
@@ -16158,19 +16134,20 @@ function update_officials() {
 		uiu.el(tr, 'td', 'accounting_col_money', registration_money_label(account.overview_item_total));
 	}
 
+	function accountingCard(parent, title, description, className = '') {
+		return btsUI.card(parent,{title,description,className:('accounting-card ' + className).trim(),
+			headingClass:'accounting-card-heading',bodyClass:'accounting-card-body'});
+	}
+
 	function render_accounting_deposits(parent, onTotal) {
 		const key=curt.key, endpoint='/h/'+encodeURIComponent(key)+'/accounting/deposits';
 		const today=()=>{const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
-		const card=uiu.el(parent,'section','accounting-card accounting-deposits');
-		const heading=uiu.el(card,'div','accounting-card-heading');
-		uiu.el(heading,'h2',{},'Private Kasseneinlagen');
-		uiu.el(heading,'p',{},'Privates Geld, das in die Kasse eingelegt wird, z. B. Wechselgeld. Einlagen sind keine Turniereinnahmen.');
-		const body=uiu.el(card,'div','accounting-card-body');
+		const {body}=accountingCard(parent,'Private Kasseneinlagen','Privates Geld, das in die Kasse eingelegt wird, z. B. Wechselgeld. Einlagen sind keine Turniereinnahmen.','accounting-deposits');
 		const status=uiu.el(body,'p',{role:'status','aria-live':'polite'});
 		const summary=uiu.el(body,'p','accounting-deposit-total');
 		const actions=uiu.el(body,'div','accounting_header_actions');
-		const refresh=uiu.el(actions,'button',{type:'button'},'Aktualisieren');
-		const exportButton=uiu.el(actions,'button',{type:'button'},'Einlagen als CSV');
+		const refresh=btsAdminButton(actions, {type:'button'},'Aktualisieren');
+		const exportButton=btsAdminButton(actions, {type:'button'},'Einlagen als CSV');
 		const list=uiu.el(body,'div','accounting-deposit-list');
 		let entries=[];
 		async function request(url,data) {
@@ -16195,14 +16172,14 @@ function update_officials() {
 					const controls=uiu.el(row,'div','accounting-expense-actions');
 					const dateLabel=uiu.el(controls,'label');uiu.el(dateLabel,'span',{},'Rückzahlungsdatum');
 					const returnDate=uiu.el(dateLabel,'input',{type:'date',required:true,value:today()});
-					const repay=uiu.el(controls,'button',{type:'button'},'Als zurückgezahlt buchen');
+					const repay=btsAdminButton(controls, {type:'button'},'Als zurückgezahlt buchen');
 					repay.addEventListener('click',async()=>{
 						if(!returnDate.reportValidity()) return;repay.disabled=true;
 						try {await request(endpoint+'/'+entry.id+'/return',{date:returnDate.value});status.textContent='Rückzahlung dokumentiert.';}
 						catch(error) {status.textContent=error.message;repay.disabled=false;}
 					});
 				}
-				const cancel=uiu.el(row,'button',{type:'button'},'Stornieren');
+				const cancel=btsAdminButton(row, {type:'button'},'Stornieren');
 				cancel.addEventListener('click',async()=>{
 					const reason=prompt('Grund für die Stornierung der Einlage (keine Rückzahlung):');if(!reason?.trim()) return;
 					cancel.disabled=true;
@@ -16228,31 +16205,27 @@ function update_officials() {
 		const tournamentKey = curt.key;
 		const endpoint = '/h/' + encodeURIComponent(tournamentKey) + '/accounting/expenses';
 		const today = () => {const now=new Date();return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);};
-		const card = uiu.el(parent,'section','accounting-card');
-		const heading = uiu.el(card,'div','accounting-card-heading');
-		uiu.el(heading,'h2',{},'Ausgabe erfassen');
-		uiu.el(heading,'p',{},'Vereinsausgaben und private Auslagen dokumentieren. Belegfotos oder PDFs können auch später ergänzt werden.');
-		const body=uiu.el(card,'div','accounting-card-body');
+		const {body}=accountingCard(parent,'Ausgabe erfassen','Vereinsausgaben und private Auslagen dokumentieren. Belegfotos oder PDFs können auch später ergänzt werden.');
 		const form=uiu.el(body,'form','accounting-expense-form');
 		function field(caption,name,type,attrs={}) {
-			const label=uiu.el(form,'label');uiu.el(label,'span',{},caption);
-			return uiu.el(label,'input',{name,type,...attrs});
+			return btsUI.field(form,{label:caption,variant:'stacked',attributes:{name,type,...attrs}});
 		}
 		const dateInput=field('Belegdatum','date','date',{required:true,value:today()});
 		const description=field('Verwendungszweck','description','text',{required:true,maxlength:240});
-		const amount=field('Betrag (EUR)','amount','text',{required:true,inputmode:'decimal',placeholder:'0,00'});
+		const amount=field('Betrag (EUR)','amount','text',{required:true,inputmode:'decimal',pattern:'[0-9]{1,8}([.,][0-9]{1,2})?',placeholder:'0,00'});
 		amount.addEventListener('blur',()=>{if(/^\d{1,8}([.,]\d{1,2})?$/.test(amount.value.trim())) amount.value=Number(amount.value.replace(',','.')).toFixed(2).replace('.',',');});
 		const category=field('Kategorie','category','text',{required:true,maxlength:100,placeholder:'z. B. Verpflegung, Material, Fahrtkosten'});
 		const payerLabel=uiu.el(form,'label');uiu.el(payerLabel,'span',{},'Bezahlt durch');
 		const funding=uiu.el(payerLabel,'select',{name:'funding'});
 		uiu.el(funding,'option',{value:'private'},'Privat ausgelegt – Erstattung offen');
 		uiu.el(funding,'option',{value:'private_cash'},'Privat ausgelegt – aus Kasse entnommen');
+		uiu.el(funding,'option',{value:'cash'},'Aus Barkasse ausgezahlt');
 		uiu.el(funding,'option',{value:'club'},'Direkt vom Verein bezahlt');
 		const person=field('Auslegende Person','person','text',{required:true,maxlength:200});
 		const cashDate=field('Datum der Kassenentnahme','cash_date','date',{value:today()});
 		function updateFunding() {
-			person.required=funding.value!=='club';
-			person.closest('label').querySelector('span').textContent=person.required?'Auslegende Person':'Ansprechpartner (optional)';
+			person.required=['private','private_cash'].includes(funding.value);
+			person.closest('label').querySelector('span').textContent=person.required?'Auslegende Person':funding.value==='cash'?'Empfänger (optional)':'Ansprechpartner (optional)';
 			cashDate.required=funding.value==='private_cash';
 			cashDate.closest('label').hidden=!cashDate.required;
 		}
@@ -16260,14 +16233,13 @@ function update_officials() {
 		const note=field('Notiz (optional)','note','text',{maxlength:1000});
 		const files=field('Belege (optional, je Datei bis 15 MB)','receipts','file',{accept:'.pdf,.jpg,.jpeg,.png,.webp',multiple:true});
 		const status=uiu.el(body,'p',{role:'status','aria-live':'polite'});
-		const submit=uiu.el(form,'button',{type:'submit'},'Ausgabe speichern');
-		const listCard=uiu.el(parent,'section','accounting-card');
-		const listHeader=uiu.el(listCard,'div','accounting-card-heading');uiu.el(listHeader,'h2',{},'Erfasste Ausgaben');
+		const submit=btsAdminButton(form, {type:'submit'},'Ausgabe speichern');
+		const {heading:listHeader,body:list}=accountingCard(parent,'Erfasste Ausgaben');
+		list.classList.add('accounting-expense-list');
 		const totals=uiu.el(listHeader,'p');
 		const actions=uiu.el(listHeader,'div','accounting_header_actions');
-		const refresh=uiu.el(actions,'button',{type:'button'},'Aktualisieren');
-		const exportButton=uiu.el(actions,'button',{type:'button'},'Ausgaben als CSV');
-		const list=uiu.el(listCard,'div','accounting-card-body accounting-expense-list');
+		const refresh=btsAdminButton(actions, {type:'button'},'Aktualisieren');
+		const exportButton=btsAdminButton(actions, {type:'button'},'Ausgaben als CSV');
 		let entries=[],pending=false,requestId=null;
 		async function request(url,options) {
 			const response=await fetch(url,options);
@@ -16299,7 +16271,7 @@ function update_officials() {
 				const row=uiu.el(list,'article','accounting-expense-row');
 				uiu.el(row,'h3',{},entry.description+' · '+registration_money_label(entry.amount_cents/100));
 				uiu.el(row,'p',{},entry.date.split('-').reverse().join('.')+' · '+entry.category+(entry.person?' · '+entry.person:''));
-				const state=entry.cancelled_at?'Storniert: '+entry.cancel_reason:entry.funding==='club'?'Vom Verein bezahlt':entry.funding==='private_cash'?'Privat ausgelegt – aus Kasse entnommen am '+entry.reimbursed_date.split('-').reverse().join('.'):entry.reimbursed_date?'Erstattet am '+entry.reimbursed_date.split('-').reverse().join('.'):'Erstattung offen';
+				const state=entry.cancelled_at?'Storniert: '+entry.cancel_reason:entry.funding==='club'?'Vom Verein bezahlt':entry.funding==='cash'?'Aus Barkasse ausgezahlt':entry.funding==='private_cash'?'Privat ausgelegt – aus Kasse entnommen am '+entry.reimbursed_date.split('-').reverse().join('.'):entry.reimbursed_date?'Erstattet am '+entry.reimbursed_date.split('-').reverse().join('.'):'Erstattung offen';
 				uiu.el(row,'p','accounting-expense-status',state);
 				if(entry.note) uiu.el(row,'p',{},entry.note);
 				const links=uiu.el(row,'div','accounting-expense-receipts');
@@ -16317,14 +16289,14 @@ function update_officials() {
 				if(entry.funding==='private'&&!entry.reimbursed_date) {
 					const paidLabel=uiu.el(controls,'label');uiu.el(paidLabel,'span',{},'Erstattungsdatum');
 					const paidDate=uiu.el(paidLabel,'input',{type:'date',value:today(),required:true});
-					const paid=uiu.el(controls,'button',{type:'button'},'Als erstattet buchen');
+					const paid=btsAdminButton(controls, {type:'button'},'Als erstattet buchen');
 					paid.addEventListener('click',async()=>{
 						if(!paidDate.reportValidity()) return;paid.disabled=true;
 						try {accept(await post(endpoint+'/'+entry.id+'/status',{action:'reimburse',date:paidDate.value}));status.textContent='Erstattung dokumentiert.';}
 						catch(error) {status.textContent=error.message;paid.disabled=false;}
 					});
 				}
-				const cancel=uiu.el(controls,'button',{type:'button'},'Stornieren');
+				const cancel=btsAdminButton(controls, {type:'button'},'Stornieren');
 				cancel.addEventListener('click',async()=>{
 					const reason=prompt('Grund für die Stornierung (Buchung und Belege bleiben erhalten):');
 					if(!reason?.trim()) return;cancel.disabled=true;
@@ -16359,7 +16331,7 @@ function update_officials() {
 		exportButton.addEventListener('click',()=>{
 			const cell=value=>'"'+String(value??'').replace(/^[\s\uFEFF]*[=+@-]/,"'$&").replace(/"/g,'""')+'"';
 			const rows=[['Datum','Verwendungszweck','Kategorie','Betrag EUR','Person','Bezahlt durch','Erstattung','Storniert','Notiz','Belege'],
-				...entries.map(e=>[e.date,e.description,e.category,(e.amount_cents/100).toFixed(2).replace('.',','),e.person,e.funding==='private'?'Privat':e.funding==='private_cash'?'Privat ausgelegt – aus Kasse entnommen':'Verein',e.reimbursed_date || '',e.cancelled_at?e.cancel_reason:'',e.note,e.receipts.map(r=>r.name).join(' | ')])];
+				...entries.map(e=>[e.date,e.description,e.category,(e.amount_cents/100).toFixed(2).replace('.',','),e.person,e.funding==='private'?'Privat':e.funding==='private_cash'?'Privat ausgelegt – aus Kasse entnommen':e.funding==='cash'?'Aus Barkasse ausgezahlt':'Verein',e.reimbursed_date || '',e.cancelled_at?e.cancel_reason:'',e.note,e.receipts.map(r=>r.name).join(' | ')])];
 			const url=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
 			const link=document.createElement('a');link.href=url;link.download='Ausgaben-'+tournamentKey+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 		});
@@ -16381,31 +16353,21 @@ function update_officials() {
 			}
 		}
 		for (const [key, text] of tabs) {
-			const button = uiu.el(navigation, 'button', {type:'button', role:'tab', id:'accounting-tab-'+key,
+			const button = btsAdminButton(navigation, {type:'button', role:'tab', id:'accounting-tab-'+key,
 				'aria-controls':'accounting-panel-'+key}, text);
 			buttons.set(key,button);
 			panels.set(key, uiu.el(container, 'div', {class:'accounting-tab-panel', role:'tabpanel',
 				id:'accounting-panel-'+key, 'aria-labelledby':'accounting-tab-'+key}));
 			button.addEventListener('click', () => activate_tab(key));
-			button.addEventListener('keydown', event => {
-				if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-				event.preventDefault();
-				const index = tabs.findIndex(tab => tab[0] === key);
-				const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length-1 :
-					(index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
-				activate_tab(tabs[next][0]);buttons.get(tabs[next][0]).focus();
-			});
+
 		}
+		btsUI.tabs(navigation, {variant: 'workspace'});
 		activate_tab(accounting_active_tab);
 
 		const accounts = [...collect_registration_accounting_accounts().values()]
 			.sort(accounting_sort_by_label);
 		function card(heading, description, class_name, tab = 'overview') {
-			const section = uiu.el(panels.get(tab), 'section', 'accounting-card ' + class_name);
-			const heading_el = uiu.el(section, 'div', 'accounting-card-heading');
-			uiu.el(heading_el, 'h2', {}, heading);
-			uiu.el(heading_el, 'p', {}, description);
-			return uiu.el(section, 'div', 'accounting-card-body');
+			return accountingCard(panels.get(tab),heading,description,class_name).body;
 		}
 		const header = uiu.el(panels.get('overview'), 'div', 'accounting_header');
 		const title = uiu.el(header, 'div', 'accounting_title');
@@ -16422,9 +16384,12 @@ function update_officials() {
 			uiu.el(item, 'span', 'accounting_summary_value', registration_money_label(amount));
 		}
 		const header_actions = uiu.el(title, 'div', 'accounting_header_actions');
-		const position_list_btn = uiu.el(header_actions, 'button', { type: 'button' }, 'Postenliste');
+		const checkout = btsAdminButton(header_actions, {type:'button',class:'accounting_checkout_start'}, 'Kassiervorgang starten');
+		checkout.addEventListener('click', () => open_accounting_checkout());
+		const position_list_btn = btsAdminButton(header_actions, { type: 'button' }, 'Postenliste');
 		position_list_btn.addEventListener('click', show_accounting_position_list);
 		const accounts_body = card('Konten & Zahlungen', 'Konten nach Landesverband, Verein und Käufer. Offene Beträge sind farblich markiert.', 'accounting-accounts', 'income');
+		btsAdminButton(accounts_body, {type:'button',class:'accounting_checkout_start'}, 'Kassiervorgang starten').addEventListener('click', () => open_accounting_checkout());
 		const settings_body = card('Rechnungen & Zahlungsangaben', 'Meldegelder, Rechnungsnummern und Zahlungsinformationen für dieses Turnier.', 'accounting-configuration', 'layout');
 		const mode_control = uiu.el(settings_body, 'label', 'accounting_fee_mode');
 		uiu.el(mode_control, 'span', {}, 'Meldegeldmodus');
@@ -16459,7 +16424,7 @@ function update_officials() {
 			spellcheck: 'false',
 			maxlength: '24',
 		});
-		uiu.el(code_control, 'button', { type: 'submit' }, 'Speichern');
+		btsAdminButton(code_control, { type: 'submit' }, 'Speichern');
 		code_control.addEventListener('submit', (e) => {
 			e.preventDefault();
 			set_accounting_document_code(code_input);
@@ -16468,7 +16433,7 @@ function update_officials() {
 				code_input.value = normalize_accounting_document_code(code_input.value);
 			});
 			render_accounting_payment_settings(settings_body);
-			const filters = uiu.el(accounts_body, 'div', 'accounting_filters');
+			const filters = btsUI.toolbar(accounts_body,'accounting_filters');
 			const balance_filter = uiu.el(filters, 'select', {
 				'class': 'accounting_balance_filter',
 				'aria-label': 'Konten filtern',
@@ -16492,7 +16457,7 @@ function update_officials() {
 				autocomplete: 'off',
 				value: accounting_tree_search_value,
 			});
-		const clear_btn = uiu.el(filters, 'button', {
+		const clear_btn = btsAdminButton(filters, {
 			type: 'button',
 			'class': 'accounting_filter_clear',
 		}, 'Suche leeren');
@@ -16505,11 +16470,9 @@ function update_officials() {
 			return uiu.el(item,'span','accounting_summary_value','…');
 		});
 		let openExpenses=null,openDeposits=null;
-		const payouts=uiu.el(panels.get('cash'),'section','accounting-card');
-		const payoutsHeading=uiu.el(payouts,'div','accounting-card-heading');
-		uiu.el(payoutsHeading,'h2',{},'Offene Auszahlungen');
-		uiu.el(payoutsHeading,'p',{},'Noch zu erstattende Auslagen und zurückzuzahlende private Einlagen. Einlagen zählen nicht zu den Turnierausgaben.');
-		const payoutTotal=uiu.el(payouts,'div','accounting-card-body','Wird geladen …');
+		const {body:payoutTotal}=accountingCard(panels.get('cash'),'Offene Auszahlungen',
+			'Noch zu erstattende Auslagen und zurückzuzahlende private Einlagen. Einlagen zählen nicht zu den Turnierausgaben.');
+		payoutTotal.textContent='Wird geladen …';
 		function updatePayouts() {
 			if(openExpenses===null||openDeposits===null) return;
 			expenseValues[1].textContent=registration_money_label(openExpenses+openDeposits);
@@ -16534,7 +16497,7 @@ function update_officials() {
 		}
 
 		const table_wrap = uiu.el(accounts_body, 'div', 'accounting_table_wrap');
-		const table = uiu.el(table_wrap, 'table', 'accounting_table');
+		const table = btsUI.table(table_wrap, 'accounting_table');
 		const thead = uiu.el(table, 'thead');
 		const header_row = uiu.el(thead, 'tr');
 		['Käufer', 'Aktionen', 'Zahlungen', 'Positionen', 'Meldegeld', 'Artikel']
@@ -16615,7 +16578,7 @@ function update_officials() {
 		uiu.el(wrap, 'span', 'registration_comment_label', label);
 		uiu.el(wrap, 'span', 'registration_comment_text', comment.comment);
 		if (!comment.read) {
-			const read_btn = uiu.el(wrap, 'button', {
+			const read_btn = btsAdminButton(wrap, {
 				type: 'button',
 				'class': 'registration_comment_read_button',
 			}, 'Gelesen');
@@ -16634,7 +16597,7 @@ function update_officials() {
 		if (current_comment) {
 			render_registration_comment_notice(content_parent, null, null, {...current_comment, read: true}, label);
 		}
-		const toggle_btn = uiu.el(action_parent, 'button', {
+		const toggle_btn = btsAdminButton(action_parent, {
 			type: 'button',
 			'class': 'registration_comment_toggle' + (current_comment ? ' registration_comment_toggle_active' : ''),
 			title: current_comment ? 'Kommentar bearbeiten' : 'Kommentar',
@@ -16650,11 +16613,11 @@ function update_officials() {
 			placeholder: label,
 		});
 		textarea.value = current_comment?.comment || '';
-		const save_btn = uiu.el(editor, 'button', {
+		const save_btn = btsAdminButton(editor, {
 			type: 'button',
 			'class': 'registration_comment_save',
 		}, textarea.value ? 'Speichern' : 'Hinzufügen');
-		const cancel_btn = uiu.el(editor, 'button', {
+		const cancel_btn = btsAdminButton(editor, {
 			type: 'button',
 			'class': 'registration_comment_cancel',
 		}, 'Abbrechen');
@@ -16701,7 +16664,7 @@ function update_officials() {
 			placeholder: outgoing_label,
 		});
 		textarea.value = current_comment?.comment || '';
-		const save_btn = uiu.el(editor, 'button', {
+		const save_btn = btsAdminButton(editor, {
 			type: 'button',
 			'class': 'registration_stage_comment_save',
 		}, textarea.value ? 'Speichern' : 'Hinzufügen');
@@ -16719,9 +16682,7 @@ function update_officials() {
 		uiu.el(empty, 'p', {}, curt.btp_enabled
 			? 'Lade die Turnierdaten aus BTP, damit hier die Meldungen erscheinen.'
 			: 'Die BTP-Anbindung ist ausgeschaltet. Aktiviere sie in den Turniereinstellungen und lade anschließend die Turnierdaten aus BTP.');
-		uiu.el(empty, 'a', {
-			href: '/admin/t/' + encodeURIComponent(curt.key) + '/edit',
-		}, 'Turniereinstellungen öffnen');
+		btsUI.link(empty,{href:'/admin/t/' + encodeURIComponent(curt.key) + '/edit',label:'Turniereinstellungen öffnen'});
 	}
 
 	function render_registration_check(container) {
@@ -16736,9 +16697,7 @@ function update_officials() {
 			} else {
 				const empty = uiu.el(container, 'div', 'registration_empty', 'Aktuell sind keine Meldungen freigegeben.');
 				uiu.el(empty, 'p', {}, 'Die Disziplinen werden in der Hauptfeld-Kontrolle für die Anmeldung geöffnet.');
-				uiu.el(empty, 'a', {
-					href: '/admin/t/' + encodeURIComponent(curt.key) + '/registration_control',
-				}, 'Hauptfeld-Kontrolle öffnen');
+				btsUI.link(empty, {href:'/admin/t/' + encodeURIComponent(curt.key) + '/registration_control', label:'Hauptfeld-Kontrolle öffnen'});
 			}
 			return;
 		}
@@ -16746,14 +16705,14 @@ function update_officials() {
 		const summary = uiu.el(title, 'div', 'registration_summary');
 
 		const filters = uiu.el(header, 'div', 'registration_filters');
-		const search_row = uiu.el(filters, 'div', 'registration_search_row');
+		const search_row = btsUI.toolbar(filters,'registration_search_row');
 		const search = uiu.el(search_row, 'input', {
 			type: 'search',
 			'class': 'registration_search',
 			placeholder: 'Name, Verein, Landesverband, Disziplin',
 			autocomplete: 'off',
 		});
-		const clear_filter_btn = uiu.el(search_row, 'button', {
+		const clear_filter_btn = btsAdminButton(search_row, {
 			type: 'button',
 			'class': 'registration_filter_clear',
 			title: 'Filter löschen',
@@ -16842,7 +16801,7 @@ function update_officials() {
 		}
 
 		function add_quick_filter(parent, label, count) {
-			const button = uiu.el(parent, 'button', {
+			const button = btsAdminButton(parent, {
 				type: 'button',
 				'class': 'registration_filter_chip',
 			}, label + ' (' + count + ')');
@@ -16931,14 +16890,14 @@ function update_officials() {
 
 						const actions = uiu.el(row, 'span', 'registration_status_actions');
 						render_registration_comment_editor(actions, comments, event, stage, entry, player, player_index, 'check_to_control', 'An Turnierleitung');
-						const present_btn = uiu.el(actions, 'button', {
+						const present_btn = btsAdminButton(actions, {
 							type: 'button',
 							'class': 'registration_status_button registration_status_present',
 							'aria-pressed': status === 'present' ? 'true' : 'false',
 							title: 'Anwesend',
 							'aria-label': 'Anwesend',
 						});
-						const absent_btn = uiu.el(actions, 'button', {
+						const absent_btn = btsAdminButton(actions, {
 							type: 'button',
 							'class': 'registration_status_button registration_status_absent',
 							'aria-pressed': status === 'absent' ? 'true' : 'false',
@@ -17420,18 +17379,13 @@ function update_officials() {
 		}
 		close_registration_call_dialog();
 		cbts_utils.esc_stack_push(close_registration_call_dialog);
-		const dialog_bg = uiu.el(uiu.qs('body'), 'div', 'dialog_bg registration_call_dialog');
-		dialog_bg.addEventListener('click', (e) => {
-			if (e.target === dialog_bg) {
-				close_registration_call_dialog();
-			}
-		});
-		const dialog = uiu.el(dialog_bg, 'div', 'dialog registration_call_dialog_box');
+		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'registration_call_dialog', dismiss:close_registration_call_dialog});
+		const dialog = btsUI.dialog.panel(dialog_bg, {className:'registration_call_dialog_box', label:'Durchsage'});
 		uiu.el(dialog, 'h3', {}, 'Durchsage');
 		uiu.el(dialog, 'p', 'registration_call_dialog_target', label || announcement_label);
 		const actions = uiu.el(dialog, 'div', 'registration_call_dialog_actions');
 		function add_choice(text, destination) {
-			const button = uiu.el(actions, 'button', {
+			const button = btsAdminButton(actions, {
 				type: 'button',
 				'class': 'registration_call_dialog_button',
 			}, text);
@@ -17448,7 +17402,7 @@ function update_officials() {
 		}
 		add_choice('Zur Anmeldung', 'check');
 		add_choice('Zur Turnierleitung', 'control');
-		const cancel = uiu.el(actions, 'button', {
+		const cancel = btsAdminButton(actions, {
 			type: 'button',
 			'class': 'registration_call_dialog_button registration_call_dialog_cancel',
 		}, 'Abbrechen');
@@ -17460,7 +17414,7 @@ function update_officials() {
 		if (!text) {
 			return null;
 		}
-		const button = uiu.el(parent, 'button', {
+		const button = btsAdminButton(parent, {
 			type: 'button',
 			'class': 'registration_control_call_button ' + (class_name || ''),
 			title: 'Durchsage auswählen',
@@ -17548,7 +17502,7 @@ function update_officials() {
 	function render_registration_control_table(container, event, rows, options) {
 		options = options || {};
 		const table_wrap = uiu.el(container, 'div', 'registration_control_table_wrap');
-		const table = uiu.el(table_wrap, 'table', 'registration_control_table');
+		const table = btsUI.table(table_wrap, 'registration_control_table');
 		const thead = uiu.el(table, 'thead');
 		const header_row = uiu.el(thead, 'tr');
 		const columns = options.columns || registration_control_table_columns(rows);
@@ -17557,7 +17511,7 @@ function update_officials() {
 		let sort_direction = sort_key === 'nr' ? 'asc' : 'desc';
 		columns.forEach((column) => {
 			const th = uiu.el(header_row, 'th', column.class_name);
-			const button = uiu.el(th, 'button', {
+			const button = btsAdminButton(th, {
 				type: 'button',
 				'class': 'registration_control_sort_button',
 				'data-sort-key': column.key,
@@ -17938,7 +17892,7 @@ function update_officials() {
 		if (open_count === 0) {
 			return;
 		}
-		const button = uiu.el(parent, 'button', {
+		const button = btsAdminButton(parent, {
 			type: 'button',
 			'class': 'registration_event_close_button',
 			title: 'Alle offenen Hauptfeldspieler als abwesend markieren',
@@ -18053,7 +18007,7 @@ function update_officials() {
 			const is_open = registration_drawn_open_event_key === event_key;
 			const event_box = uiu.el(panel, 'section', 'registration_drawn_event');
 			const head = uiu.el(event_box, 'div', 'registration_drawn_event_head');
-			const toggle = uiu.el(head, 'button', {
+			const toggle = btsAdminButton(head, {
 				type: 'button',
 				'class': 'registration_drawn_toggle',
 				'aria-expanded': is_open ? 'true' : 'false',
@@ -18094,7 +18048,7 @@ function update_officials() {
 			const is_open = registration_drawn_open_event_key === event_key;
 			const event_box = uiu.el(panel, 'section', 'registration_drawn_event');
 			const head = uiu.el(event_box, 'div', 'registration_drawn_event_head');
-			const toggle = uiu.el(head, 'button', {
+			const toggle = btsAdminButton(head, {
 				type: 'button',
 				'class': 'registration_drawn_toggle',
 				'aria-expanded': is_open ? 'true' : 'false',
@@ -18190,7 +18144,7 @@ function update_officials() {
 			});
 		}
 		const state = registration_dbv_import_states.get(tournament_key);
-		const panel = uiu.el(parent, 'details', 'registration_dbv_import');
+		const panel = btsUI.disclosure(parent, 'registration_dbv_import');
 		panel.open = state.open;
 		panel.addEventListener('toggle', () => { state.open = panel.open; });
 		uiu.el(panel, 'summary', {}, 'Punkte aus DBV-Rangliste beziehen');
@@ -18207,22 +18161,21 @@ function update_officials() {
 		uiu.el(version, 'option', { value: 'current' }, 'Aktuelle Rangliste');
 		state.versions.filter(item => item.id !== 'current').forEach(item => uiu.el(version, 'option', { value: item.id }, item.label));
 		version.value = state.version;
-		const archive = uiu.el(controls, 'button', { type: 'button' }, 'Archiv laden');
-		const import_button = uiu.el(controls, 'button', { type: 'button' }, state.busy ? 'Lade Rangliste…' : 'Punkte übernehmen');
+		const archive = btsAdminButton(controls, { type: 'button' }, 'Archiv laden');
+		const import_button = btsAdminButton(controls, { type: 'button' }, state.busy ? 'Lade Rangliste…' : 'Punkte übernehmen');
 		[family, version, archive, import_button].forEach(el => { el.disabled = state.busy; });
 		const refresh = () => {
 			if (curt.key === tournament_key && current_view === 'registration_control') ui_registration_control();
 		};
-		const scope = uiu.el(content, 'fieldset', 'registration_dbv_scope');
+		const scope = btsUI.fieldset(content,{className:'registration_dbv_scope',title:'Gilt für Disziplinen / Altersklassen'});
 		scope.disabled = state.busy;
-		uiu.el(scope, 'legend', {}, 'Gilt für Disziplinen / Altersklassen');
 		const shortcuts = uiu.el(scope, 'div', 'registration_dbv_controls');
 		for (const [label, selected] of [
 			['Standardauswahl', () => registration_dbv_default_event_keys(state.family)],
 			['Alle', () => (curt.events?.events || []).map(event => String(event.id ?? event.name))],
 			['Keine', () => []],
 		]) {
-			uiu.el(shortcuts, 'button', { type: 'button' }, label).addEventListener('click', () => { state.event_keys = selected(); refresh(); });
+			btsAdminButton(shortcuts, { type: 'button' }, label).addEventListener('click', () => { state.event_keys = selected(); refresh(); });
 		}
 		const event_list = uiu.el(scope, 'div', 'registration_dbv_event_list');
 		for (const event of curt.events?.events || []) {
@@ -18276,7 +18229,7 @@ function update_officials() {
 			uiu.el(status, 'p', {}, source.event_name + ' · ' + source.label + ': ' + source.matched_count + ' / ' + source.candidate_count +
 				' Spielermeldungen zugeordnet · abgerufen: ' + format_certificate_export_timestamp(source.imported_at));
 			if (source.unmatched_count) {
-				const unresolved = uiu.el(status, 'details');
+				const unresolved = btsUI.disclosure(status);
 				uiu.el(unresolved, 'summary', {}, source.unmatched_count + ' Meldungen ohne Ranglisteneintrag oder mit Klärungsbedarf');
 				const list = uiu.el(unresolved, 'ul');
 				(source.unmatched || []).forEach(item => uiu.el(list, 'li', {}, item.event_name + ': ' + item.player_name + ' – ' + item.reason));
@@ -18311,7 +18264,7 @@ function update_officials() {
 			total_entries + ' Meldungen vor Auslosung');
 		const header_actions = uiu.el(header, 'div', 'registration_control_actions');
 		if (curt.btp_enabled) {
-			const fetch_btn = uiu.el(header_actions, 'button', {
+			const fetch_btn = btsAdminButton(header_actions, {
 				type: 'button',
 			}, ci18n('update from BTP'));
 			fetch_btn.addEventListener('click', ui_btp_fetch);
@@ -18323,7 +18276,7 @@ function update_officials() {
 			accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 		});
 		const xlsx_help = uiu.el(xlsx_group, 'span', 'registration_xlsx_help');
-		uiu.el(xlsx_help, 'button', {
+		btsAdminButton(xlsx_help, {
 			type: 'button',
 			'class': 'registration_xlsx_help_button',
 			'aria-label': 'Hinweis zum BTP-Import',
@@ -18334,7 +18287,7 @@ function update_officials() {
 		render_registration_xlsx_import_status(xlsx_status, curt.registration_xlsx_metadata);
 		xlsx_input.addEventListener('change', () => upload_registration_xlsx(xlsx_input, xlsx_status));
 		render_registration_dbv_import(header_actions);
-		const reset_btn = uiu.el(header_actions, 'button', {
+		const reset_btn = btsAdminButton(header_actions, {
 			type: 'button',
 			'class': 'registration_clear_button',
 		}, 'Status zurücksetzen');
@@ -19745,16 +19698,14 @@ function update_officials() {
 		cbts_utils.esc_stack_push(_cancel_ui_allscoresheets);
 
 		const body = uiu.qs('body');
-		const dialog_bg = uiu.el(body, 'div', 'dialog_bg allscoresheets_dialog');
-		const dialog = uiu.el(dialog_bg, 'div', 'dialog');
+		const dialog_bg = btsUI.dialog.overlay(body, {className:'allscoresheets_dialog'});
+		const dialog = btsUI.dialog.panel(dialog_bg, {label:'Generiere Schiedsrichterzettel'});
 
 		uiu.el(dialog, 'h3', {}, 'Generiere Schiedsrichterzettel');
 
 		const status = uiu.el(dialog, 'div', {}, 'Lade Daten ...');
 
-		const progress = uiu.el(dialog, 'progress', {
-			style: 'min-width: 60vw;',
-		});
+		const progress = btsUI.progress(dialog, {label:'Schiedsrichterzettel generieren', wide:true});
 		send({
 			type: 'fetch_allscoresheets_data',
 			tournament_key: curt.key,
@@ -19808,7 +19759,7 @@ function update_officials() {
 			});
 		});
 
-		const cancel_btn = uiu.el(dialog, 'div', 'vlink', 'Zurück');
+		const cancel_btn = btsAdminButton(dialog, {type:'button'}, 'Zurück');
 		cancel_btn.addEventListener('click', _cancel_ui_allscoresheets);
 	}
 	crouting.register(/t\/([a-z0-9]+)\/allscoresheets$/, function (m) {
@@ -19845,7 +19796,7 @@ function update_officials() {
 		update_stages_scoring_formats,
 		apply_pending_official_role_override,
 		set_pending_official_role_override,
-		btp_status_changed,
+		sync_service_badge, btp_status_changed,
 		ticker_status_changed,
 		bts_status_changed,
 		remove_normalization,

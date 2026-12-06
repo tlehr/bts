@@ -1,3 +1,4 @@
+/* global btsUI */
 'use strict';
 // Certificate-only ranking corrections; match results and age assignments are independent.
 var btsCertificatePlacements = (() => {
@@ -19,7 +20,7 @@ var btsCertificatePlacements = (() => {
  function create({owner, eventName, getEntries, getMaxPlace, getOverrides, onSave, onEditing = () => {}}) {
   const doc = owner.ownerDocument;
   function el(parent, tag, className = '', text) {const node=doc.createElement(tag);node.className=className;if(text!=null)node.textContent=text;parent.append(node);return node;}
-  function button(parent,text,className) {const node=el(parent,'button',className,text);node.type='button';return node;}
+  function button(parent,text,className) {const node=el(parent,'button',className,text);node.type='button';return btsUI.button.enhance(node);}
   const actions=el(owner,'div','certificate-placement-actions');
   const edit=button(actions,'Urkundenplatzierungen korrigieren','certificate-placement-edit');edit.setAttribute('aria-expanded','false');
   const reset=button(actions,'Korrektur zurücknehmen','certificate-placement-reset');

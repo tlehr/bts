@@ -12,6 +12,8 @@ var btsSpeechHealth = (function() {
         window.dispatchEvent(new CustomEvent('bts-speech-health-changed'));
         if (!banner) {
             banner = document.createElement('section'); banner.className = 'speech_health_banner';
+            banner.setAttribute('data-bts-ui', 'banner'); banner.setAttribute('data-variant', 'alert');
+            if (document.body.classList.contains('speech-planning-page')) banner.setAttribute('data-scroll','page');
             banner.setAttribute('role', 'alert'); banner.setAttribute('aria-live', 'assertive');
             document.body.prepend(banner);
             new ResizeObserver(() => document.body.style.setProperty('--speech-health-height', banner.offsetHeight + 'px')).observe(banner);
@@ -45,6 +47,7 @@ var btsSpeechHealth = (function() {
         }
         if (connections.length) {
             const technical = document.createElement('details'), summary = document.createElement('summary');
+            technical.setAttribute('data-bts-ui', 'disclosure');
             summary.textContent = 'Technische Details'; technical.append(summary, list); nodes.push(technical);
         } else nodes.push(list);
         banner.replaceChildren(...nodes);

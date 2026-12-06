@@ -1,4 +1,5 @@
-/* global cleitstand */
+/* global btsUI */
+/* global cleitstand, btsAdminButton */
 'use strict';
 
 var ctabletoperator = (function() {
@@ -58,7 +59,7 @@ function render_unassigned(container) {
 
 function render_tabletoperator_table(container, tabletoperators) {
 	
-	const table = uiu.el(container, 'table', 'tabletoperators_table');
+	const table = btsUI.table(container,'tabletoperators_table',{variant:'queue',fixed:true});
 	//render_tabletoperator_table_header(table);
 	const tbody = uiu.el(table, 'tbody');
 
@@ -269,16 +270,16 @@ function render_tabletoperator_formular(target) {
 			btp_id_name: 'tabletoperator_btp_id',
 			placeholder: ci18n('tabletoperator:replacement_placeholder'),
 			input_class: 'tabletoperator_add_custom_input',
-			input_style: 'width: 290px;',
 			available_participants: () => {
 				const waiting = waiting_index();
 				const activity = tabletoperator_waiting.activity_index(curt.matches);
 				return participant => !waiting.has(participant) && !activity.playing.has(participant) && !activity.preparing.has(participant);
 			},
 		});
-		const btp_fetch_btn = uiu.el(form, 'button', {
+		const btp_fetch_btn = btsAdminButton(form, {
 			class: 'vlink tabletoperator_add_custom_button',
-			role: 'submit',
+			type: 'submit',
+			'aria-label': ci18n('tabletoperator:add'),
 		});
 		const validate = () => {
 			const player = { name: picker.input.value, btp_id: picker.btp_id_input.value };

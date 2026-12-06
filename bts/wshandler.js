@@ -18,6 +18,7 @@ function handle(mod, app, ws) {
 				type: 'error',
 				message: err.message,
 			};
+			if (typeof err.code === 'string' && /^[A-Z][A-Z0-9_]{0,63}$/.test(err.code)) response.code = err.code;
 		}
 		if (! response) {
 			response = {

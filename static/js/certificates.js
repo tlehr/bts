@@ -1,3 +1,4 @@
+/* global btsUI */
 /* global btsLibraries, btsDialogActions, crouting, btsCertificateDesign, btsCertificateDocument, btsCertificateDocx, btsCertificateDesigner, btsCertificateManual, save_file */
 'use strict';
 
@@ -15,26 +16,30 @@ var btsCertificates = (() => {
   const page = el(owner, 'section', 'leitstand page-certificates'), title = doc.getElementById('leitstand-page-title');
   if (title) page.setAttribute('aria-labelledby', title.id);else page.setAttribute('aria-label', 'Urkunden');
   const tabs = el(page, 'div', 'certificate-workspace-tabs');tabs.setAttribute('role', 'tablist');tabs.setAttribute('aria-label', 'Urkundenbereich');
-  function tab(label, id) {const node = el(tabs, 'button', 'btn', label);node.type = 'button';node.setAttribute('role', 'tab');node.id = prefix + '-' + id;return node;}
+  function tab(label, id) {const node = btsUI.button.append(tabs,{label,variant:'tab'});node.setAttribute('role', 'tab');node.id = prefix + '-' + id;return node;}
   const selectionTab = tab('Disziplinen', 'selection-tab'), manualTab = tab('Altersklassen zuordnen', 'manual-tab'), designTab = tab('Urkunde gestalten', 'design-tab');
   const tabEntries = [[selectionTab, 'selection'], [manualTab, 'manual'], [designTab, 'design']];
   let activeTab = 'selection', manualMode = false;
   const form = el(page, 'form', 'certificate-export-form');
   const scroll = el(form, 'div', 'certificate-export-content');
-  const content = el(scroll, 'fieldset', 'certificate-export-fields');content.setAttribute('aria-label', 'Exporteinstellungen');content.id = prefix + '-selection';content.setAttribute('role', 'tabpanel');content.setAttribute('aria-labelledby', selectionTab.id);selectionTab.setAttribute('aria-controls', content.id);
-  const manualContent = el(scroll, 'fieldset', 'certificate-manual');manualContent.id = prefix + '-manual';manualContent.hidden = true;manualContent.setAttribute('role', 'tabpanel');manualContent.setAttribute('aria-labelledby', manualTab.id);manualTab.setAttribute('aria-controls', manualContent.id);
-  const designOwner = el(scroll, 'fieldset', 'certificate-designer');designOwner.id = prefix + '-design';designOwner.hidden = true;designOwner.setAttribute('role', 'tabpanel');designOwner.setAttribute('aria-labelledby', designTab.id);designTab.setAttribute('aria-controls', designOwner.id);
+  const content = btsUI.fieldset(scroll,{className:'certificate-export-fields',variant:'plain'});content.setAttribute('aria-label', 'Exporteinstellungen');content.id = prefix + '-selection';content.setAttribute('role', 'tabpanel');content.setAttribute('aria-labelledby', selectionTab.id);selectionTab.setAttribute('aria-controls', content.id);
+  const manualContent = btsUI.fieldset(scroll,{className:'certificate-manual',variant:'panel'});manualContent.id = prefix + '-manual';manualContent.hidden = true;manualContent.setAttribute('role', 'tabpanel');manualContent.setAttribute('aria-labelledby', manualTab.id);manualTab.setAttribute('aria-controls', manualContent.id);
+  const designOwner = btsUI.fieldset(scroll,{className:'certificate-designer',variant:'panel'});designOwner.id = prefix + '-design';designOwner.hidden = true;designOwner.setAttribute('role', 'tabpanel');designOwner.setAttribute('aria-labelledby', designTab.id);designTab.setAttribute('aria-controls', designOwner.id);
   el(content, 'p', 'certificate-export-intro', 'Exporteinstellungen werden automatisch gespeichert. Wählen Sie die Disziplinen für die gewünschte Datei aus.');
   const footer = el(form, 'div', 'certificate-export-footer'), feedback = el(footer, 'div', 'certificate-export-feedback');
   const selectionInfo = el(feedback, 'p', 'certificate-export-selection');selectionInfo.setAttribute('aria-live', 'polite');
   const hint = el(feedback, 'p', 'certificate-export-hint');hint.id = prefix + '-status';hint.setAttribute('role', 'status');hint.setAttribute('aria-live', 'polite');
   hint.tabIndex = 0;
   const actions = el(footer, 'div', 'certificate-export-actions');
-  function button(label, className) { const node = el(actions, 'button', 'btn ' + className, label);node.type = 'button';return node; }
-  const retry = button('Erneut speichern', 'certificate-export-retry');retry.hidden = true;
-  const pdf = button('PDF erzeugen', 'certificate-export-pdf'), docx = button('DOCX exportieren', 'certificate-export-docx'), print = button('Drucken', 'certificate-export-print');
-  const probe = button('Probe-PDF', 'certificate-export-probe'), markPrint = button('Druck als ausgegeben markieren', 'certificate-export-mark-print');probe.hidden = markPrint.hidden = true;
-  const csv = button('CSV exportieren', 'certificate-export-csv'), xlsx = button('XLSX exportieren', 'certificate-export-xlsx');
+  function button(label,className,icon) {
+   const node=btsUI.button.append(actions,{label,icon});
+   node.classList.add(className);
+   return node;
+  }
+  const retry = button('Erneut speichern', 'certificate-export-retry','refresh');retry.hidden = true;
+  const pdf = button('PDF erzeugen', 'certificate-export-pdf','pdf'), docx = button('DOCX exportieren', 'certificate-export-docx','docx'), print = button('Drucken', 'certificate-export-print','print');
+  const probe = button('Probe-PDF', 'certificate-export-probe','pdf'), markPrint = button('Druck als ausgegeben markieren', 'certificate-export-mark-print','check');probe.hidden = markPrint.hidden = true;
+  const csv = button('CSV exportieren', 'certificate-export-csv','csv'), xlsx = button('XLSX exportieren', 'certificate-export-xlsx','xlsx');
   for (const node of [csv, xlsx, retry, pdf, docx, print, probe, markPrint]) node.setAttribute('aria-describedby', hint.id);
   let disposed = false, busy = null, timer = null, pending = {}, failed = {}, error = '', closing = false, confirming = false, notice = '', destination = null;
   let lastPrint = null, documentProgress = '';
@@ -223,10 +228,7 @@ var btsCertificates = (() => {
   const lifetime = new AbortController(), {signal} = lifetime;
   const observer = new MutationObserver(() => { if (!active()) dispose(); });
   for (const [node, id] of tabEntries) node.addEventListener('click', () => setTab(id), {signal});
-  tabs.addEventListener('keydown', event => {if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
-   event.preventDefault();const index = tabEntries.findIndex(([, id]) => id === activeTab);
-   setTab(tabEntries[event.key === 'Home' ? 0 : event.key === 'End' ? tabEntries.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabEntries.length) % tabEntries.length][1], true);
-  }}, {signal});
+  btsUI.tabs(tabs, {variant: 'workspace'});
   pdf.addEventListener('click', () => runDocument('pdf'), {signal});print.addEventListener('click', () => runDocument('print'), {signal});probe.addEventListener('click', () => runDocument('probe'), {signal});markPrint.addEventListener('click', markPrinted, {signal});
   docx.addEventListener('click', () => runDocument('docx'), {signal});
   retry.addEventListener('click', flush, {signal});

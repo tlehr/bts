@@ -25,7 +25,7 @@ module.exports = async function({c,open,metrics,capture,check,removeSaved,copyLe
   window.__adLibrary=()=>document.querySelector('.settings-advertisement-dialog');
   window.__adLibraryButton=()=>document.querySelector('.settings-advertisement-library-button');
   window.__openAdLibrary=()=>{__adLibraryButton().focus();__adLibraryButton().click();};
-  window.__closeAdLibrary=()=>__adLibrary().querySelector('.ls-dialog-close').click();
+  window.__closeAdLibrary=()=>__adLibrary().querySelector('button[aria-label="Schließen"]').click();
   window.__chooseStored=id=>__adLibrary().querySelector('input[value="'+id+'"]').click();
   window.__useStored=()=>__adLibrary().querySelector('form').requestSubmit();
   document.querySelector('.leitstand-nav a[href$="/edit"]').click();
@@ -90,7 +90,7 @@ module.exports = async function({c,open,metrics,capture,check,removeSaved,copyLe
  await run(()=>{__libraryHold=true;__chooseStored(__storedOld.asset_id);__useStored();__useStored();});
  await verify('Reusing a file sends one selection request and blocks duplicate submissions',()=>
   __librarySelects.length===1&&JSON.parse(__librarySelects[0].options.body).asset_id===__storedOld.asset_id&&
-  __adLibrary().querySelector('[type=submit]').disabled&&__adLibrary().querySelector('.ls-dialog-close').disabled);
+  __adLibrary().querySelector('[type=submit]').disabled&&__adLibrary().querySelector('button[aria-label="Schließen"]').disabled);
  await run(()=>{__releaseLibrarySelect();__libraryHold=false;});
  await wait(()=>!__adLibrary());
  await verify('The actual library selection restores a removed advertisement using the same file URL',()=>

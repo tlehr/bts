@@ -46,7 +46,7 @@ var btsProfilePreview = (() => {
    void process();
   }, {rootMargin:'100px'});
   const resize = new ResizeObserver(items => {
-   for (const {target, contentRect} of items) target.style.setProperty('--profile-preview-scale', String(contentRect.width / width));
+   for (const {target, contentRect} of items) target.style.setProperty('--bts-preview-scale', String(contentRect.width / width));
   });
   const pause = ms => new Promise(resolve => window.setTimeout(resolve, ms));
   async function source() {

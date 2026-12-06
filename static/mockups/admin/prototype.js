@@ -1,55 +1,6 @@
 'use strict';
 (() => {
-  const paths = {
-    court: '<rect x="3" y="4" width="18" height="16" rx="1"/><path d="M12 4v16M3 12h18M3 7h18M3 17h18"/>',
-    home: '<path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-7h6v7"/>',
-    people: '<circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M17 13a5 5 0 0 1 4 5v2"/>',
-    mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>',
-    settings: '<path d="m10 3 4 0 1 3 3 1 3-1 2 4-2 2v3l1 2-3 3-3-1-2 1-1 3H9l-1-3-3-1-2 1-2-4 2-2v-3l-1-2 3-3 3 1 2-1Z"/><circle cx="12" cy="12" r="3"/>',
-    monitor: '<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8M12 16v5"/>',
-    tablet: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M10 18h4"/>',
-    umpire: '<circle cx="9" cy="4" r="2"/><path d="M7 8h6v5h5v8M7 8v7h8M7 15v6M7 18h8M4 21h6"/>',
-    serviceJudge: '<path d="M4 4h13v7H4ZM7 2h13v7M4 7h13M17 7h3M12 11v8M6 22l6-3 6 3M12 19v3"/>',
-    logs: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3" cy="6" r=".7"/><circle cx="3" cy="12" r=".7"/><circle cx="3" cy="18" r=".7"/>',
-    sheet: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 8h16M4 13h16M4 18h16M10 8v13"/>',
-    flask: '<path d="M9 2h6M10 2v7l-7 11a1 1 0 0 0 1 2h16a1 1 0 0 0 1-2L14 9V2M7 15h10"/>',
-    search: '<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',
-    chevron: '<path d="m9 5 7 7-7 7"/>',
-    down: '<path d="m6 9 6 6 6-6"/>',
-    check: '<path d="m5 12 4 4L20 5"/>',
-    close: '<path d="m6 6 12 12M6 18 18 6"/>',
-    more: '<circle cx="4" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="20" cy="12" r="1"/>',
-    edit: '<path d="m15 3 6 6M4 20l4-1L21 6l-4-4L4 15Z"/>',
-    history: '<path d="M3 10a9 9 0 1 1 2 9M3 3v7h7M12 7v6l4 2"/>',
-    code: '<path d="m8 5-6 7 6 7M16 5l6 7-6 7M14 2l-4 20"/>',
-    play: '<path d="m8 4 12 8-12 8Z"/>',
-    pause: '<path d="M8 4v16M16 4v16"/>',
-    speaker: '<path d="m11 3-6 5H2v8h3l6 5ZM15 8a6 6 0 0 1 0 8M18 4a11 11 0 0 1 0 16"/>',
-    refresh: '<path d="M20 9a8 8 0 0 0-14-5L3 7M3 2v5h5M4 15a8 8 0 0 0 14 5l3-3M21 22v-5h-5"/>',
-    download: '<path d="M12 2v14m-5-5 5 5 5-5M3 16v5h18v-5"/>',
-    upload: '<path d="M12 16V2m-5 5 5-5 5 5M3 16v5h18v-5"/>',
-    plus: '<path d="M12 4v16M4 12h16"/>',
-    arrow: '<path d="M3 12h18m-6-6 6 6-6 6"/>',
-    alert: '<path d="m12 3 10 18H2Z"/><path d="M12 9v5M12 17v1"/>',
-    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/>',
-    bell: '<path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5ZM10 21h4"/>',
-    shield: '<path d="m12 2 8 3v7c0 5-8 10-8 10S4 17 4 12V5Z"/><path d="m8 11 3 3 5-6"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v7l4 2"/>',
-    folder: '<path d="M3 5h7l2 3h9v13H3Z"/>',
-    server: '<rect x="3" y="3" width="18" height="7" rx="1"/><rect x="3" y="14" width="18" height="7" rx="1"/><path d="M7 6h1M7 17h1M12 6h6M12 17h6"/>',
-    arrowUp: '<path d="M12 21V3m-6 6 6-6 6 6"/>',
-    arrowDown: '<path d="M12 3v18m-6-6 6 6 6-6"/>',
-    arrowLeft: '<path d="M21 12H3m6-6-6 6 6 6"/>',
-    layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M16 9v12"/>',
-    grip: '<circle cx="8" cy="5" r="1"/><circle cx="16" cy="5" r="1"/><circle cx="8" cy="12" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="8" cy="19" r="1"/><circle cx="16" cy="19" r="1"/>',
-    collapse: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18m7-12-3 3 3 3"/>',
-    export: '<path d="M12 3H3v18h18v-9M14 2h8v8m0-8L11 13"/>',
-    save: '<path d="M3 3h15l3 3v15H3ZM7 3v6h10V3M7 21v-7h10v7"/>',
-    flag: '<path d="M5 22V3c5-5 9 5 15 0v12c-6 5-10-5-15 0"/>',
-    sort: '<path d="M4 5h16M4 12h11M4 19h6"/>',
-    chart: '<path d="M3 3v18h19M6 16l4-6 5 3 6-8"/>'
-  };
-  const icon = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.info}</svg>`;
+  const icon = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${btsUIIcons.legacyContent(name)}</svg>`;
   const esc = text => String(text ?? '').replace(/[&<>"']/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[x]));
   const button = (label, action = 'demo', symbol, kind = '', extra = '') => `<button type="button" class="btn ${kind}" data-action="${action}" ${extra}>${symbol ? icon(symbol) : ''}${label}</button>`;
   const tiny = (name, action, label, extra = '') => button('', action, name, 'icon-only', `title="${label}" aria-label="${label}" ${extra}`);

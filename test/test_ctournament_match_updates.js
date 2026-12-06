@@ -10,7 +10,7 @@ function harness() {
 	const matches = [1, 2, 3].map(id => ({ _id: 'm' + id, match_order: id + 1, presses: [], score_status: 'normal',
 		setup: { state: 'scheduled', scheduled_date: '2026-10-23', scheduled_time_str: '10:30', match_num: id } }));
 	const calls = { reorder: [], update: [], score: [], players: [], playerIds: [], metadata: [], demand: [], preparation: [], demandIds: [], warnings:[] }, routes = [];
-	const context = {
+	const context = {btsAccountingDefaults:require('../static/js/accounting_defaults'),
 		curt: { key: 'default', matches }, utils, console, btsCallStatusUpdates:require('../static/js/call_status_updates'),
 		setTimeout() { return 1; }, clearTimeout() {}, setInterval() { return 1; }, clearInterval() {}, requestAnimationFrame() {},
 		window: { addEventListener() {} }, document: { querySelector() { return null; }, querySelectorAll() { return []; } },

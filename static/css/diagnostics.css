@@ -58,36 +58,9 @@ nav {
 	margin: 22px 0;
 }
 
-button,
-input,
-select {
-	font: inherit;
-}
-
-button {
-	cursor: pointer;
-	padding: 8px 12px;
-	border: 1px solid #cbd8dd;
-	border-radius: 6px;
-	color: #244b58;
-	background: white;
-}
-
-button:hover {
-	background: #edf5f7;
-}
-
-button:focus-visible,
-input:focus-visible,
-select:focus-visible,
 summary:focus-visible {
-	outline: 3px solid #2b8595;
-	outline-offset: 2px;
-}
-
-button[aria-pressed=true] {
-	color: white;
-	background: #326978;
+ outline: 3px solid #2b8595;
+ outline-offset: 2px;
 }
 
 section {
@@ -102,13 +75,7 @@ section {
 	display: none !important;
 }
 
-.toolbar {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: end;
-	gap: 14px;
-	margin-bottom: 14px;
-}
+.toolbar { margin-bottom: 14px; }
 
 label {
 	display: flex;
@@ -122,35 +89,12 @@ label:has(input[type=checkbox]) {
 	align-items: center;
 }
 
-input,
-select {
-	border: 1px solid #cad7dd;
-	border-radius: 5px;
-	padding: 7px;
-	min-width: 0;
-}
-
 .hint,
 small,
-.empty,
 #log-summary,
 #device-summary {
 	color: #5e7681;
 	font-size: 12px;
-}
-
-#connection {
-	padding: 10px 14px;
-	border-radius: 6px;
-	background: #e3f0e9;
-}
-
-#error {
-	padding: 12px;
-	border: 1px solid #dc8881;
-	border-radius: 6px;
-	background: #fff0ee;
-	color: #87342d;
 }
 
 #logs {
@@ -184,36 +128,6 @@ summary time,
 	font-size: 12px;
 }
 
-.severity,
-.online {
-	border-radius: 4px;
-	padding: 4px 7px;
-	font-size: 12px;
-	display: inline-block;
-}
-
-.severity.error,
-.online.no {
-	background: #ffebe9;
-	color: #9b342a;
-}
-
-.severity.warn {
-	background: #fff2cf;
-	color: #815913;
-}
-
-.severity.info,
-.online.yes {
-	background: #e6f1ea;
-	color: #2f6346;
-}
-
-.severity.debug {
-	background: #e7edf5;
-	color: #3e5e81;
-}
-
 .log-body {
 	padding: 0 10px 12px;
 }
@@ -233,30 +147,13 @@ pre {
 	overflow-wrap: anywhere;
 }
 
-table {
-	width: 100%;
-	border-collapse: collapse;
-	font-size: 13px;
-}
-
-th,
-td {
-	text-align: left;
-	vertical-align: top;
-	padding: 12px 10px;
-	border-bottom: 1px solid #dce5e9;
-	overflow-wrap: anywhere;
-}
-
 td small {
 	display: block;
 	margin-top: 6px;
 }
 
 td button {
-	display: block;
 	margin-bottom: 6px;
-	font-size: 12px;
 }
 
 article {

@@ -12,6 +12,7 @@ const btp_parse = require('./btp_parse');
 const btp_sync = require('./btp_sync');
 const result_sync = require('./btp_result_sync');
 const call_sync = require('./btp_call_sync');
+const payment_readbacks = require('./payment_readbacks');
 const request_log = require('./btp_request_log');
 const debug_flags = require('./debug_flags');
 const serror = require('./serror');
@@ -128,24 +129,6 @@ function accounting_normalize_btp_payment_transfer(tournament, entry, transfer, 
 		player_id,
 		amount: accounting_money_number(transfer?.amount ?? transfer?.Amount),
 	};
-}
-
-function collect_btp_payment_guids(value, target = new Set()) {
-	if (!value || typeof value !== 'object') {
-		return target;
-	}
-	if (Array.isArray(value)) {
-		value.forEach((item) => collect_btp_payment_guids(item, target));
-		return target;
-	}
-	if (Array.isArray(value.GUID)) {
-		value.GUID
-			.map((guid) => String(guid || '').trim())
-			.filter(Boolean)
-			.forEach((guid) => target.add(guid));
-	}
-	Object.values(value).forEach((item) => collect_btp_payment_guids(item, target));
-	return target;
 }
 
 function accounting_payment_allocations(entry) {
@@ -911,12 +894,12 @@ class BTPConn {
 			if (!tournament) {
 				return;
 			}
-			const imported_guids = new Set((tournament.btp_payments?.payments || [])
-				.map((payment) => String(payment?.guid ?? payment?.GUID ?? '').trim())
-				.filter(Boolean));
+			const imported_guids = payment_readbacks.confirmed_guids(tournament,
+				(tournament.accounting_entries || []).filter(entry => entry.kind === 'payment')
+					.flatMap(entry => accounting_reconstructed_btp_payment_transfers(tournament, entry)));
 			(tournament.accounting_entries || [])
 				.filter((entry) => entry && entry.kind === 'payment')
-				.filter((entry) => ['pending', 'sent', 'sending'].includes(entry.btp_payment_sync_status))
+				.filter((entry) => ['pending', 'sent', 'sending', 'uncertain'].includes(entry.btp_payment_sync_status))
 				.filter((entry) => !this.active_payment_entry_ids.has(String(entry.id || '')))
 				.forEach((entry) => {
 					const all_transfers = accounting_reconstructed_btp_payment_transfers(tournament, entry);
@@ -924,12 +907,12 @@ class BTPConn {
 						return;
 					}
 					const transfers = all_transfers
-						.filter((transfer) => !imported_guids.has(String(transfer?.guid || '').trim()));
+						.filter((transfer) => !imported_guids.has(payment_readbacks.guid(transfer?.guid)));
 					if (transfers.length === 0) {
 						this.mark_payment_synced(entry.id);
 						return;
 					}
-					this.update_payments(transfers, entry.id);
+					this.update_payments(all_transfers, entry.id);
 				});
 		});
 	}
@@ -944,7 +927,7 @@ class BTPConn {
 				if (find_err) {
 					serror.silent(error_prefix + ': ' + find_err.message);
 				}
-				if (callback) callback();
+				if (callback) callback(find_err);
 				return;
 			}
 			const entries = Array.isArray(tournament.accounting_entries)
@@ -955,14 +938,15 @@ class BTPConn {
 				if (callback) callback();
 				return;
 			}
-			const patch = Object.fromEntries(Object.entries(fields).map(([field,value]) => ['accounting_entries.' + entry_index + '.' + field,value]));
+			const updated_fields = typeof fields === 'function' ? fields(entries[entry_index]) : fields;
+			const patch = Object.fromEntries(Object.entries(updated_fields).map(([field,value]) => ['accounting_entries.' + entry_index + '.' + field,value]));
 			this.app.db.tournaments.update(
 				{key: this.tkey, ['accounting_entries.' + entry_index + '.id']: entry_id},
 				{$set: patch}, {}, (err, count) => {
 					if (err) serror.silent(error_prefix + ': ' + err.message);
 					if (!err && count !== 1) return this.update_payment_entry_fields(entry_id, fields, error_prefix, callback);
-					if (!err) require('./admin').notify_change(this.app,this.tkey,'registration_accounting_entry',{entry: {...entries[entry_index],...fields}});
-					if (callback) callback();
+					if (!err) require('./admin').notify_change(this.app,this.tkey,'registration_accounting_entry',{entry: {...entries[entry_index],...updated_fields}});
+					if (callback) callback(err);
 				});
 		});
 	}
@@ -980,27 +964,45 @@ class BTPConn {
 		);
 	}
 
-	mark_payment_sending(entry_id, callback) {
-		this.update_payment_entry_fields(
-			entry_id,
-			{
-				btp_payment_needsync: false,
-				btp_payment_sync_status: 'sending',
-				btp_payment_sending_at: new Date().toISOString(),
-			},
-			'Failed to mark BTP payment as sending',
-			callback
-		);
+	update_payment_transfer_state(entry_id, transfer_guid, state, callback) {
+		const guid = payment_readbacks.guid(transfer_guid);
+		if (!entry_id || !guid) return callback(new Error('Missing durable payment identifier'));
+		this.app.db.tournaments.findOne({key:this.tkey}, (err, tournament) => {
+			if (err) return callback(err);
+			const index = (tournament?.accounting_entries || []).findIndex(entry => entry.id === entry_id);
+			if (index < 0) return callback(new Error('Payment not found'));
+			const prefix = 'accounting_entries.' + index + '.';
+			const path = prefix + (state === 'acknowledged' ? 'btp_payment_acknowledged_guids' : 'btp_payment_attempted_guids');
+			const query = {key:this.tkey, [prefix+'id']:entry_id};
+			if (state === 'attempted') query.$where = function() {
+				return !(this.accounting_entries[index].btp_payment_attempted_guids || []).some(value => payment_readbacks.guid(value) === guid);
+			};
+			const update = {[state === 'retryable' ? '$pull' : '$addToSet']:{[path]:guid}};
+			if (state === 'attempted') update.$set = {
+				[prefix+'btp_payment_sync_status']:'sending',
+				[prefix+'btp_payment_needsync']:true,
+				[prefix+'btp_payment_sending_at']:new Date().toISOString(),
+			};
+			this.app.db.tournaments.update(query, update, {returnUpdatedDocs:true}, (write_err, count, saved) => {
+				if (!write_err && count === 1) require('./admin').notify_change(this.app,this.tkey,'registration_accounting_entry',{entry:saved.accounting_entries[index]});
+				callback(write_err, count === 1);
+			});
+		});
 	}
 
-	mark_payment_sent(entry_id, callback) {
+	mark_payment_acknowledged(entry_id, guid, callback) {
+		this.update_payment_transfer_state(entry_id, guid, 'acknowledged', callback);
+	}
+
+	mark_payment_sent(entry_id, callback, uncertain = false) {
 		this.update_payment_entry_fields(
 			entry_id,
-			{
+			entry => ({
 				btp_payment_needsync: true,
-				btp_payment_sync_status: 'sent',
+				btp_payment_sync_status: uncertain ? 'uncertain' : 'sent',
 				btp_payment_sent_at: new Date().toISOString(),
-			},
+				...(!uncertain && !Array.isArray(entry.btp_payment_attempted_guids) ? {btp_payment_attempted_guids:[]} : {}),
+			}),
 			'Failed to mark BTP payment as sent',
 			callback
 		);
@@ -1344,7 +1346,7 @@ class BTPConn {
 
 		const payments_to_send = payments
 			.filter((payment) => {
-				const guid = String(payment?.guid || payment?.GUID || '').trim();
+				const guid = payment_readbacks.guid(payment?.guid || payment?.GUID);
 				return !guid || !this.pending_payment_guids.has(guid);
 			});
 		if (payments_to_send.length < 1) {
@@ -1352,48 +1354,46 @@ class BTPConn {
 			return false;
 		}
 
-		const send_payments = (next_payments) => {
+		const send_payments = (next_payments, waiting) => {
 			if (next_payments.length < 1) {
-				this.mark_payment_synced(entry_id, release_entry);
+				if (waiting) this.mark_payment_sent(entry_id, release_entry, true);
+				else this.mark_payment_synced(entry_id, release_entry);
 				return;
 			}
-			next_payments
-				.map((payment) => String(payment?.guid || payment?.GUID || '').trim())
-				.filter(Boolean)
-				.forEach((guid) => this.pending_payment_guids.add(guid));
-			const sent_guids = next_payments
-				.map((payment) => String(payment?.guid || payment?.GUID || '').trim())
-				.filter(Boolean);
-			const confirmed_guids = new Set();
-			this.mark_payment_sending(entry_id, () => {
-				let had_error = false;
-				async.eachSeries(next_payments, (payment, next) => {
+			const sent_guids = next_payments.map(payment => payment_readbacks.guid(payment.guid || payment.GUID));
+			sent_guids.forEach(guid => this.pending_payment_guids.add(guid));
+			let had_error = false, uncertain = waiting;
+			async.eachSeries(next_payments, (payment, next) => {
+				const guid = payment_readbacks.guid(payment.guid || payment.GUID);
+				// Claim durably before writing. A crash or lost response must not
+				// turn an ADDRECORD into another insertion, even after restart.
+				this.update_payment_transfer_state(entry_id, guid, 'attempted', (claim_error, claimed) => {
+					if (claim_error) { had_error = true; next(); return; }
+					if (!claimed) { had_error = true; uncertain = true; next(); return; }
 					const req = btp_proto.update_payments_request([payment], this.key_unicode, this.password);
-					this.send(req, response => {
-						const results = response?.Action?.[0]?.Result;
-						const rescode = (results && results.length > 0) ? results[0] : 'no-result';
-						if (rescode !== 1) {
+					this.send(req, (response, error) => {
+						const rescode = response?.Action?.[0]?.Result?.[0];
+						if (error || rescode !== 1) {
 							had_error = true;
-							serror.silent('Update Payment failed with error code ' + rescode);
-							next();
+							const retryable = ['connect','encode'].includes(error?.btp_phase) || error?.code === 'BTP_REJECTED' || (!error && rescode != null);
+							if (retryable) {
+								this.update_payment_transfer_state(entry_id, guid, 'retryable', err => {
+									if (err) uncertain = true;
+									next();
+								});
+							} else { uncertain = true; next(); }
 							return;
 						}
-						collect_btp_payment_guids(response, confirmed_guids);
-						next();
-					});
-				}, () => {
-					if (!had_error && sent_guids.length > 0 && sent_guids.every((guid) => confirmed_guids.has(guid))) {
-						this.mark_payment_synced(entry_id, () => {
-							sent_guids.forEach((guid) => this.pending_payment_guids.delete(guid));
-							release_entry();
+						this.mark_payment_acknowledged(entry_id, guid, err => {
+							if (err) { had_error = true; uncertain = true; }
+							next();
 						});
-						return;
-					}
-					this.mark_payment_sent(entry_id, () => {
-						sent_guids.forEach((guid) => this.pending_payment_guids.delete(guid));
-						release_entry();
 					});
 				});
+			}, () => {
+				const finish = () => { sent_guids.forEach(guid => this.pending_payment_guids.delete(guid)); release_entry(); };
+				if (!had_error && !uncertain) this.mark_payment_synced(entry_id, finish);
+				else this.mark_payment_sent(entry_id, finish, uncertain);
 			});
 		};
 		this.app.db.tournaments.findOne({ key: this.tkey }, (err, tournament) => {
@@ -1403,6 +1403,9 @@ class BTPConn {
 				return;
 			}
 			const entry = (tournament?.accounting_entries || []).find(item => item.id === entry_id);
+			const imported_guids = payment_readbacks.confirmed_guids(tournament || {},
+				(tournament?.accounting_entries || []).filter(item => item.kind === 'payment')
+					.flatMap(item => accounting_reconstructed_btp_payment_transfers(tournament, item)));
 			if (entry?.btp_payment_after_entry_id) {
 				const preceding = tournament.accounting_entries.find(item => item.id === entry.btp_payment_after_entry_id);
 				if (!preceding || preceding.btp_payment_sync_status !== 'synced') { release_entry(); return; }
@@ -1410,19 +1413,24 @@ class BTPConn {
 			if (entry?.is_cancellation) {
 				const original = tournament.accounting_entries.find(item => item.id === entry.voids_entry_id);
 				if (original && original.btp_payment_sync_status !== 'synced') {
-					const imported = new Set((tournament.btp_payments?.payments || []).map(payment => payment.guid));
-					if (accounting_reconstructed_btp_payment_transfers(tournament,original).some(transfer => !imported.has(transfer.guid))) {
+					if (accounting_reconstructed_btp_payment_transfers(tournament,original).some(transfer => !imported_guids.has(payment_readbacks.guid(transfer.guid)))) {
 						release_entry(); return; // Send the inverse only after the original exists in BTP.
 					}
 				}
 			}
-			const imported_guids = new Set((tournament?.btp_payments?.payments || [])
-				.map((payment) => String(payment?.guid ?? payment?.GUID ?? '').trim())
-				.filter(Boolean));
-			send_payments(payments_to_send.filter((payment) => {
-				const guid = String(payment?.guid || payment?.GUID || '').trim();
-				return !guid || !imported_guids.has(guid);
-			}));
+			const attempted = new Set((entry?.btp_payment_attempted_guids || []).map(payment_readbacks.guid));
+			// Earlier senders did not journal individual attempts. Treat their
+			// unconfirmed writes conservatively until BTP reads them back.
+			const legacy_attempt = !Array.isArray(entry?.btp_payment_attempted_guids) &&
+				['sent','sending','uncertain'].includes(entry?.btp_payment_sync_status);
+			const remaining = payments_to_send.filter(payment => !imported_guids.has(payment_readbacks.guid(payment.guid || payment.GUID)));
+			const waiting = remaining.some(payment => legacy_attempt || attempted.has(payment_readbacks.guid(payment.guid || payment.GUID)));
+			const seen = new Set();
+			send_payments(remaining.filter(payment => {
+				const guid = payment_readbacks.guid(payment.guid || payment.GUID);
+				if (legacy_attempt || attempted.has(guid) || seen.has(guid)) return false;
+				seen.add(guid); return true;
+			}), waiting);
 		});
 		return true;
 	}

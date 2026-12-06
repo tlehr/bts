@@ -44,8 +44,8 @@ function create({directory = path.join(require('./utils').root_dir(),'data','acc
    const amount=String(raw.amount ?? '').replace(',','.');
    if (!/^\d{1,8}(\.\d{1,2})?$/.test(amount) || Number(amount)<=0) fail('Bitte einen positiven Betrag mit höchstens zwei Nachkommastellen angeben.');
    const funding=raw.funding;
-   if (!['private','private_cash','club'].includes(funding)) fail('Bitte angeben, wer die Ausgabe bezahlt hat.');
-   const values={date:date(raw.date),description:text(raw.description,240,true),person:text(raw.person,200,funding!=='club'),
+   if (!['private','private_cash','cash','club'].includes(funding)) fail('Bitte angeben, wer die Ausgabe bezahlt hat.');
+   const values={date:date(raw.date),description:text(raw.description,240,true),person:text(raw.person,200,['private','private_cash'].includes(funding)),
     category:text(raw.category,100,true),note:text(raw.note,1000),amount_cents:Math.round(Number(amount)*100),funding};
    if (funding==='private_cash') values.reimbursed_date=date(raw.cash_date);
    const expenses=await change(app,req.params.tournament_key,entries=>{

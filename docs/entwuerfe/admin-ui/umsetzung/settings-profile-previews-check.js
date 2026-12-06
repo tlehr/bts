@@ -101,7 +101,7 @@ module.exports = async function({c, open, metrics, capture, check}) {
   JSON.stringify(curt.displaysettings.find(item=>item.id==='preview-display'))===JSON.stringify(__colorSavedProfile)&&
   __previewRow('preview-display').querySelector('iframe')===__colorSavedThumbnail);
  await capture('einstellungen-profil-farbvorschau');
- await run(() => document.querySelector('.display_setting_edit_dialog .ls-dialog-close').click());
+ await run(() => document.querySelector('.display_setting_edit_dialog .dialog-heading button').click());
  await wait(() => !!document.querySelector('.bts-confirm-accept'));
  await run(() => document.querySelector('.bts-confirm-accept').click());
  await wait(() => !document.querySelector('.display_setting_edit_dialog'));
@@ -143,7 +143,7 @@ module.exports = async function({c, open, metrics, capture, check}) {
  });
  await verify('Clicking a sample name cannot change a real check-in', () => __writes.length===__previewWritesBefore);
  await capture('einstellungen-self-check-in-profil-dialog');
- await run(() => document.querySelector('.display_setting_edit_dialog .ls-dialog-close').click());
+ await run(() => document.querySelector('.display_setting_edit_dialog .dialog-heading button').click());
  await wait(() => !document.querySelector('.display_setting_edit_dialog'));
  for (const width of [1920,950,390,320]) {
   await metrics(width,1000);

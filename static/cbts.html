@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8" />
     <title>Badminton Tournament Server</title>
-    <link rel="preload" href="{{static_path}}css/seg7.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="{{static_path}}ui-library/assets/seg7.ttf" as="font" type="font/ttf" crossorigin />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="{{static_path}}css/admin.css" />
     <link rel="stylesheet" href="{{static_path}}css/toprow.css" />
@@ -12,8 +12,6 @@
     <link rel="stylesheet" href="{{static_path}}css/court.css" />
     <link rel="stylesheet" href="{{static_path}}css/cumpires.css" />
     <link rel="stylesheet" href="{{static_path}}css/speech_health.css" />
-    <link rel="stylesheet" href="{{static_path}}css/audio_activation.css" />
-    <link rel="stylesheet" href="{{static_path}}css/duration_input.css" />
     <link rel="stylesheet" href="{{static_path}}css/leitstand.css" />
     <link rel="stylesheet" href="{{static_path}}css/scoring_settings.css" />
     <link rel="stylesheet" href="{{static_path}}css/display_settings.css" />
@@ -21,7 +19,8 @@
     <link rel="stylesheet" href="{{static_path}}css/advertisement_settings.css" />
     <link rel="stylesheet" href="{{static_path}}css/location_settings.css" />
     <link rel="stylesheet" href="{{static_path}}css/speech_settings.css" />
-    <link rel="stylesheet" href="{{static_path}}css/number_input.css" />
+    <link rel="stylesheet" href="{{static_path}}ui-library/ui-library.css" />
+    <link rel="stylesheet" href="{{static_path}}css/ui_catalog.css" />
     <style id="printing_orientation"></style>
 </head>
 <body id="bts-data-holder" data-app-root="{{app_root}}" data-error-reporting="{{error_reporting}}">
@@ -82,6 +81,21 @@
     <script src="{{static_path}}js/timezones.js"></script>
 
     <!-- All other modules -->
+    <script src="{{static_path}}ui-library/components/switch.js"></script>
+    <script src="{{static_path}}ui-library/components/native.js"></script>
+    <script src="{{static_path}}ui-library/components/text.js"></script>
+    <script src="{{static_path}}ui-library/components/icons.js"></script>
+    <script src="{{static_path}}ui-library/components/button.js"></script>
+    <script src="{{static_path}}ui-library/components/number.js"></script>
+    <script src="{{static_path}}ui-library/components/duration.js"></script>
+    <script src="{{static_path}}ui-library/components/dropdown.js"></script>
+    <script src="{{static_path}}ui-library/components/layout.js"></script>
+    <script src="{{static_path}}ui-library/components/readouts.js"></script>
+<script src="{{static_path}}ui-library/components/battery.js"></script>
+<script src="{{static_path}}ui-library/components/dialog.js"></script>
+    <script src="{{static_path}}ui-library/ui-library.js"></script>
+    <script src="{{static_path}}js/admin_ui.js"></script>
+    <script src="{{static_path}}js/ui_catalog.js"></script>
     <script src="{{static_path}}js/speech_context_v2.js"></script>
     <script src="{{static_path}}js/speech_context.js"></script>
     <script src="{{static_path}}js/announcement_text.js"></script>
@@ -103,6 +117,7 @@
     <script src="{{static_path}}js/match_scoring.js"></script>
     <script src="{{static_path}}js/cmatch_history.js"></script>
     <script src="{{static_path}}js/btp_entry_status.js"></script>
+    <script src="{{static_path}}js/payment_readbacks.js"></script>
     <script src="{{static_path}}js/btp_dns_todos.js"></script>
     <script src="{{static_path}}js/btp_dsq_todos.js"></script>
     <script src="{{static_path}}js/official_picker.js"></script>
@@ -149,6 +164,8 @@
     <script src="{{static_path}}js/countries.js"></script>
     <script src="{{static_path}}js/service_status.js"></script>
     <script src="{{static_path}}js/accounting_stock.js"></script>
+    <script src="{{static_path}}js/accounting_defaults.js"></script>
+    <script src="{{static_path}}js/accounting_checkout.js"></script>
     <script src="{{static_path}}js/cash_register.js"></script>
     <script src="{{static_path}}js/registration_status_identity.js"></script>
     <script src="{{static_path}}js/ctournament.js"></script>

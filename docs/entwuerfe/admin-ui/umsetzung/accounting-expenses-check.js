@@ -62,7 +62,7 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
  await c.evaluate("[...document.querySelectorAll('.cash-toolbar button')].find(b=>b.textContent==='Geld zählen').click()");
  await check('Denomination dialog shows all euro coins and notes', "document.querySelector('.cash-count-dialog').open&&document.querySelectorAll('[data-denomination]').length===15");
  await c.evaluate(`(()=>{for(const [value,quantity] of [[2000,2],[200,3],[50,4],[1,5]]){const input=document.querySelector('[data-denomination="'+value+'"]');input.value=quantity;input.dispatchEvent(new Event('input',{bubbles:true}));}})()`);
- await check('Cash count arrows retain compact padding and readable chevrons', "(()=>{const b=document.querySelector('.cash-count-dialog .number-input-increase');return getComputedStyle(b).padding==='0px'&&getComputedStyle(b).minHeight==='0px'&&getComputedStyle(b,'::before').width==='5px'})()");
+ await check('Cash count arrows retain compact padding and readable chevrons', "(()=>{const b=document.querySelector('.cash-count-dialog .number-input-increase');return getComputedStyle(b).padding==='0px'&&getComputedStyle(b).minHeight==='0px'&&b.querySelector('svg[data-icon=down]').getBoundingClientRect().width===12})()");
  await c.evaluate("document.querySelector('[data-denomination=\"2000\"]').parentElement.querySelector('.number-input-increase').click()");
  await check('Up arrow increases quantity and total', "document.querySelector('.cash-count-total').textContent==='Gezählt: 68,05 EUR'");
  await c.evaluate("document.querySelector('[data-denomination=\"2000\"]').parentElement.querySelector('.number-input-decrease').click()");
@@ -75,5 +75,39 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
  await c.evaluate("(()=>{const f=document.querySelector('.cash-count-form');f.elements.person.value='Mia';f.requestSubmit();})()");
  await c.evaluate(`new Promise((resolve,reject)=>{const start=Date.now();const timer=setInterval(()=>{if(!document.querySelector('.cash-count-dialog')){clearInterval(timer);resolve();}else if(Date.now()-start>5000){clearInterval(timer);reject(new Error('Count not saved: '+document.querySelector('.cash-count-form [role=status]').textContent));}},30)})`);
  await check('Saved cash count retains denomination breakdown', "document.querySelector('.cash-count-history').textContent.includes('48,05 EUR')&&document.querySelector('.cash-count-history').textContent.includes('0,01 EUR × 5')");
+
+ await click('#accounting-tab-expenses');
+ await c.evaluate(`(async()=>{
+  window.__expenseCashBefore=await(await fetch('/h/preview/accounting/cash')).json();
+  const form=document.querySelector('.accounting-expense-form');
+  form.elements.funding.value='cash';form.elements.funding.dispatchEvent(new Event('change'));
+  form.elements.description.value='Referee Tagegeld';form.elements.amount.value='30,00';form.elements.category.value='Schiedsrichter';form.elements.person.value='';
+ })()`);
+ await check('Direct cash payout is offered without requiring a private payer or reimbursement date', String.raw`(()=>{const form=document.querySelector('.accounting-expense-form');return form.elements.funding.selectedOptions[0].textContent==='Aus Barkasse ausgezahlt'&&!form.elements.person.required&&form.elements.person.closest('label').textContent==='Empfänger (optional)'&&!form.elements.cash_date.required&&form.elements.cash_date.closest('label').hidden&&form.checkValidity()})()`);
+ await c.evaluate(String.raw`document.querySelector('.accounting-expense-form').requestSubmit();document.querySelector('.accounting-expense-form').requestSubmit()`);
+ await c.evaluate(String.raw`(async()=>{for(let i=0;i<150;i++){const row=document.querySelector('.accounting-expense-list .accounting-expense-row');if(row?.textContent.includes('Referee Tagegeld')&&row.querySelector('.accounting-expense-status').textContent==='Aus Barkasse ausgezahlt')return;await new Promise(r=>setTimeout(r,20));}throw new Error('Direct cash payout not saved');})()`);
+ await check('Direct cash payout is paid immediately and has no reimbursement action', String.raw`(()=>{const row=document.querySelector('.accounting-expense-list .accounting-expense-row');return document.querySelectorAll('.accounting-expense-list .accounting-expense-row').length===3&&row.textContent.includes('30,00 EUR')&&!row.textContent.includes('Als erstattet buchen')&&row.parentElement.parentElement.textContent.includes('Noch zu erstatten: 0,00 EUR')})()`);
+ await c.evaluate(String.raw`(async()=>{window.__expenseCashAfter=await(await fetch('/h/preview/accounting/cash')).json();})()`);
+ await check('Saving the expense reduces cash exactly once without an unresolved classification or manual withdrawal', String.raw`__expenseCashAfter.balance_cents===__expenseCashBefore.balance_cents-3000&&__expenseCashAfter.unresolved.length===__expenseCashBefore.unresolved.length&&__expenseCashAfter.movements.filter(row=>row.description==='Referee Tagegeld').length===1&&__expenseCashAfter.movements.find(row=>row.description==='Referee Tagegeld').amount_cents===-3000`);
+ await c.evaluate(`(()=>{
+  const create=URL.createObjectURL,click=HTMLAnchorElement.prototype.click;
+  try {
+   URL.createObjectURL=blob=>{window.__expenseCashCsv=blob.text();return create.call(URL,blob);};HTMLAnchorElement.prototype.click=()=>{};
+   [...document.querySelectorAll('#accounting-panel-expenses button')].find(button=>button.textContent==='Ausgaben als CSV').click();
+  } finally {URL.createObjectURL=create;HTMLAnchorElement.prototype.click=click;}
+ })()`);
+ await check('Expense CSV identifies the direct cash payout explicitly', String.raw`(await __expenseCashCsv).includes('"Referee Tagegeld";"Schiedsrichter";"30,00";"";"Aus Barkasse ausgezahlt"')`);
+ for(const width of [1366,390,320]) {
+  await metrics(width,768);
+  await check('Direct cash payout fits at '+width, String.raw`document.documentElement.scrollWidth<=innerWidth&&[...document.querySelectorAll('.accounting-expense-form select')].every(input=>input.getBoundingClientRect().right<=innerWidth)`);
+ }
+ await metrics(1366,900);if(capture) await capture('buchhaltung-barkassenausgabe',true);
+ await click('#accounting-tab-cash');
+ await c.evaluate(String.raw`(async()=>{for(let i=0;i<150;i++){if(document.querySelector('.cash-ledger').textContent.includes('Referee Tagegeld'))return;await new Promise(r=>setTimeout(r,20));}throw new Error('Cash ledger did not refresh after expense');})()`);
+ await check('The cash ledger automatically shows the direct payout', String.raw`document.querySelector('.cash-ledger').textContent.includes('Referee Tagegeld')&&document.querySelector('.cash-ledger').textContent.includes('-30,00 EUR')`);
+ await click('#accounting-tab-expenses');
+ await c.evaluate(String.raw`(()=>{const original=window.prompt;try {window.prompt=()=>'Falscher Betrag';[...document.querySelector('.accounting-expense-list .accounting-expense-row').querySelectorAll('button')].find(button=>button.textContent==='Stornieren').click();}finally{window.prompt=original;}})()`);
+ await c.evaluate(String.raw`(async()=>{for(let i=0;i<150;i++){if(document.querySelector('.accounting-expense-status').textContent==='Storniert: Falscher Betrag')return;await new Promise(r=>setTimeout(r,20));}throw new Error('Cash payout cancellation not saved');})()`);
+ await check('Cancelling the payout restores the cash balance without an extra booking', String.raw`(await(await fetch('/h/preview/accounting/cash')).json()).balance_cents===__expenseCashBefore.balance_cents`);
 
 };

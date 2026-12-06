@@ -1,5 +1,5 @@
 /* eslint-env browser */
-/* global ci18n */
+/* global ci18n, btsUI */
 'use strict';
 
 // This notice belongs to the browser session, so changing an admin tab must
@@ -11,20 +11,13 @@
         if (notice) notice.style.top = ((document.querySelector('.toprow')?.offsetHeight || 0) + 12) + 'px';
     };
     function create() {
-        notice = document.createElement('aside');
-        notice.className = 'audio-activation';
-        notice.setAttribute('aria-labelledby', 'audio-activation-title');
-        const text = document.createElement('div');
-        text.setAttribute('role', 'status');
-        title = document.createElement('strong');
-        title.id = 'audio-activation-title';
-        description = document.createElement('p');
-        text.append(title, description);
-        button = document.createElement('button');
-        button.type = 'button';
-        button.addEventListener('click', activate);
-        notice.append(text, button);
-        document.body.append(notice);
+        const banner = btsUI.banner(document.body,{className:'audio-activation',id:'audio-activation-title'});
+        notice = banner.box;
+        notice.dataset.placement = 'floating';
+        title = banner.heading;
+        description = banner.message;
+        button = btsUI.button.append(notice,{label:ci18n('audio:activation:button'),variant:'primary'});
+        button.addEventListener('click',activate);
         if (window.ResizeObserver) new ResizeObserver(position).observe(document.querySelector('.toprow'));
         window.addEventListener('resize', position);
         position();
@@ -38,7 +31,7 @@
         notice.hidden = !blocked;
         title.textContent = ci18n('audio:activation:title');
         description.textContent = ci18n(retry ? 'audio:activation:retry' : 'audio:activation:description');
-        button.textContent = ci18n(pending ? 'audio:activation:pending' : 'audio:activation:button');
+        btsUI.button.setLabel(button,ci18n(pending ? 'audio:activation:pending' : 'audio:activation:button'));
         button.disabled = pending;
         notice.setAttribute('aria-busy', String(pending));
     }

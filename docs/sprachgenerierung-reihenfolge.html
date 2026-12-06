@@ -205,7 +205,7 @@ main { padding:24px 30px 32px; margin:auto; max-width:1880px; }
 <p class="speech_plan_follow_status" aria-live="polite">Die Live-Ansicht zeigt hier den aktuellen Schritt.</p>
 <section class="diagram" aria-labelledby="flow-heading">
 <h2 id="flow-heading" class="flow-heading">Zustandsübergangsdiagramm · vom Start zum aktuellen Zustand</h2>
-<p class="flow-hint">Petrol zeigt die geprüften Bereiche bis zum ausgewählten Auftrag. Ein goldener Rahmen markiert den aktuellen Zustand oder den nächsten vorgemerkten Bereich. Fertig- und Bedarfsprüfungen stehen direkt im Zustand; Rauten zeigen Entscheidungen zur Turnierphase und zu den Voraussetzungen der Generierung. Turniervorarbeit, aktueller Spielbetrieb, dessen Vorbereitung und Anmeldung enthalten Unterzustände. Hellgrün: fertig. Balken: bereit / in der Queue / gesamt. Ein laufender Auftrag wird vor einer neuen Priorisierung beendet. Auf schmalen Bildschirmen stehen Unterzustände untereinander. Gescrollt wird über die Seite.</p>
+<p class="flow-hint">Petrol zeigt die geprüften Bereiche bis zum ausgewählten Auftrag. Ein goldener Rahmen markiert den aktuellen Zustand oder den nächsten vorgemerkten Bereich. Fertig- und Bedarfsprüfungen stehen direkt im Zustand; Rauten zeigen Entscheidungen zur Turnierphase und zu den Voraussetzungen der Generierung. Turniervorarbeit, aktueller Spielbetrieb, dessen Vorbereitung und Anmeldung enthalten Unterzustände. Hellgrün: fertig. Balken: bereit / in der Warteschlange / gesamt. Ein laufender Auftrag wird vor einer neuen Priorisierung beendet. Auf schmalen Bildschirmen stehen Unterzustände untereinander. Gescrollt wird über die Seite.</p>
 <div class="flow-viewport" tabindex="0" aria-label="Ablaufplan der Sprachvorbereitung"><div class="flow-canvas"><div id="overview" class="speech_flow automatic" aria-label="Zustandsübergangsdiagramm der Sprachvorbereitung"></div></div></div>
 <details class="flow-trace"><summary id="decision-summary">Entscheidungsweg · wartet auf BTS</summary><ol id="decision-trace"></ol></details>
 </section>
@@ -404,7 +404,7 @@ main { padding:24px 30px 32px; margin:auto; max-width:1880px; }
     const registrationFlow = make(rows.get('registration').node, 'section', 'registration-flow');
     registrationFlow.setAttribute('aria-label', 'Unterablauf der Anmeldevorarbeit');
     make(registrationFlow, 'h4', '', 'Unterzustände der Anmeldung');
-    make(registrationFlow, 'p', '', 'Zuerst geöffnete Anmeldungen, dann noch nicht geöffnete Anmeldungen. Abgeschlossene Anmeldungen gehören zur Vorbereitung angemeldeter Disziplinen. In jedem Bereich: Landesverbände → Vereine → je Disziplin Spieler/Paarungen und danach die Spielnummern ihrer ersten Runde. Innerhalb jeder Phase folgen die Disziplinen ihrem ersten angesetzten Spiel, auch vor der Auslosung; ohne Spielplanung gilt die BTP-Listenreihenfolge. Spieler/Paarungen stehen je Disziplin links, die Spielnummern rechts. Die Pfeile führen zeilenweise nach rechts und dann zurück nach links zur nächsten Disziplin. Auf schmalen Bildschirmen stehen die Karten und Phasen untereinander. Balken: abspielbare Bausteine bereit / in der Queue / gesamt. Gleiche Bausteine zählen pro Phase und Bereich einmal. Hellgrün: fertig. Petrol: Auswahlweg.');
+    make(registrationFlow, 'p', '', 'Zuerst geöffnete Anmeldungen, dann noch nicht geöffnete Anmeldungen. Abgeschlossene Anmeldungen gehören zur Vorbereitung angemeldeter Disziplinen. In jedem Bereich: Landesverbände → Vereine → je Disziplin Spieler/Paarungen und danach die Spielnummern ihrer ersten Runde. Innerhalb jeder Phase folgen die Disziplinen ihrem ersten angesetzten Spiel, auch vor der Auslosung; ohne Spielplanung gilt die BTP-Listenreihenfolge. Spieler/Paarungen stehen je Disziplin links, die Spielnummern rechts. Die Pfeile führen zeilenweise nach rechts und dann zurück nach links zur nächsten Disziplin. Auf schmalen Bildschirmen stehen die Karten und Phasen untereinander. Balken: abspielbare Bausteine bereit / in der Warteschlange / gesamt. Gleiche Bausteine zählen pro Phase und Bereich einmal. Hellgrün: fertig. Petrol: Auswahlweg.');
     const registrationInner = subFlow(registrationFlow, 'registration', 'registration-flow-body', rows.get('registration').node);
     const registrationBody = registrationInner.body;
     make(registrationFlow, 'p', '', 'Innerhalb einer Disziplin gilt die BTP-Listen- und Meldereihenfolge, keine alphabetische Sortierung. In Phase 3 je Disziplin: einzelne Spieler → je Meldung Paarungsaufruf und Teamstücke → bekannte Spielnummern der ersten Runde. Danach folgen die noch nicht geöffneten Disziplinen. Einzelaufrufe entfallen für anwesend/abwesend erfasste Personen; vollständige Paarungen werden aufgerufen, solange mindestens eine Person offen ist.');
@@ -892,7 +892,7 @@ main { padding:24px 30px 32px; margin:auto; max-width:1880px; }
         }
     }
     new ResizeObserver(scheduleLayout).observe(viewport);
-    function counts(value) { return value.ready + ' bereit · ' + value.queued + ' in der Queue · ' + value.total + ' gesamt'; }
+    function counts(value) { return value.ready + ' bereit · ' + value.queued + ' in der Warteschlange · ' + value.total + ' gesamt'; }
     function presentation(snapshot) {
         // Older BTS processes also use "updating" while a complete plan and a
         // running job are available. Keep this read-only view usable immediately.
@@ -961,7 +961,7 @@ main { padding:24px 30px 32px; margin:auto; max-width:1880px; }
                 value?.queued ? 'queued' : value?.total ? 'reserve' : 'empty';
             row.node.dataset.status = state;
             const labels = { working: 'Wird bearbeitet', waiting: 'Als Nächstes', skipped: 'Derzeit übersprungen',
-                failed: 'Fehler offen', ready: 'Bereit', queued: 'In der Queue', reserve: 'Vorgemerkt', empty: 'Aktuell kein Bedarf',
+                failed: 'Fehler offen', ready: 'Bereit', queued: 'In der Warteschlange', reserve: 'Vorgemerkt', empty: 'Aktuell kein Bedarf',
                 unavailable: 'Keine Offiziellen im Turnier' };
             setText(row.status, snapshot ? labels[state] : '');
             if (value) {

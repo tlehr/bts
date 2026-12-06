@@ -24,7 +24,7 @@ module.exports = async function({c, open, check, metrics, previews}) {
  })()`);
  await check('Waiting shows tablet and clock icons without the source court number',`(()=>{
   const player=__activityQA.player(99003),hint=player.querySelector('.tabletoperator_waiting_inline');
-  return hint&&hint.querySelectorAll('svg').length===2&&!player.querySelector('.court,.tablet_inline,.ls-resource-court')&&hint.textContent===''&&hint.title==='Wartet auf Tabletbedienung';
+  return hint&&hint.querySelectorAll('svg').length===1&&hint.querySelector('svg rect')&&hint.querySelector('svg circle')&&!player.querySelector('.court,.tablet_inline,.ls-resource-court')&&hint.textContent===''&&hint.title==='Wartet auf Tabletbedienung';
  })()`);
  await check('Playing, operating, waiting and free players each have exactly their own activity indicator',`[99001,99002,99003,99004].every((id,index)=>__activityQA.player(id).querySelectorAll('.ls-resource-hint').length===(index===3?0:1))`);
  await c.evaluate(`(()=>{
@@ -65,5 +65,28 @@ module.exports = async function({c, open, check, metrics, previews}) {
   const hints=[...__activityQA.row.querySelectorAll('.ls-resource-court')];
   return hints.length===2&&hints.every(hint=>{const rect=hint.getBoundingClientRect();return rect.width>=20&&rect.height>=17&&getComputedStyle(hint).fontSize==='12px';});
  })()`);
- console.log(JSON.stringify({checks:10,kind:'player-activity',previews}));
+ await open(390,844);
+ await c.evaluate(`curt.matches.push({setup:{state:'scheduled',teams:[{players:[{btp_id:997701,name:'Mara Test'}]}]}})`);
+ await c.evaluate(`document.querySelector('tr[data-match_id="match-45"] .ls-match-open').click()`);
+ await check('The game opens with the edit tab available', `!!document.querySelector('#ls-match-tab-1')`);
+ await c.evaluate(`document.querySelector('#ls-match-tab-1').click()`);
+ await c.evaluate(`(()=>{const input=document.querySelector('.match_edit_dialog .tabletoperator_assignment_input');input.scrollIntoView({block:'center'});input.focus();input.click();input.value="Ma";input.dispatchEvent(new Event("input",{bubbles:true}));})()`);
+ await check('Search and queue rows align their names beside the combined icon and boxed rank', `(()=>{
+  const rank=[...document.querySelectorAll('.tabletoperator_assignment_option .ls-tablet-queue-position')].find(node=>node.textContent==='2');
+  if(!rank)return false;
+  const icon=rank.parentElement, label=icon.closest('[role=option]').querySelector('.tabletoperator_assignment_label');
+  const labels=[...icon.closest('[role=listbox]').querySelectorAll('.tabletoperator_assignment_label')];
+  if (!labels.some(node=>node.previousElementSibling.childElementCount===0)) return false;
+  if (!labels.every(node=>Math.abs(node.getBoundingClientRect().left-label.getBoundingClientRect().left)<0.1)) return false;
+  return !!icon.querySelector('svg:first-child rect') && icon.querySelectorAll('svg').length===1 && !!icon.querySelector('svg circle') && getComputedStyle(rank).borderTopWidth==='1px'
+   && icon.getAttribute('aria-label')==='Tabletwarteliste · Platz 2'
+   && rank.getBoundingClientRect().right<=label.getBoundingClientRect().left && label.clientWidth>0;
+ })()`);
+ await c.evaluate(`[...document.querySelectorAll('.tabletoperator_assignment_option')].find(row=>row.querySelector('.ls-tablet-queue-position')?.textContent==='2').dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true}))`);
+ await check('The selected queue rank leaves room for the name on mobile', `(()=>{
+  const input=document.querySelector('.tabletoperator_assignment_input'),rank=input.parentElement.querySelector('.ls-tablet-queue-position');
+  const box=input.getBoundingClientRect(),start=box.left+parseFloat(getComputedStyle(input).paddingLeft);
+  return rank?.textContent==='2' && rank.getBoundingClientRect().right<=start && start<box.right && input.value.length>0;
+ })()`);
+ console.log(JSON.stringify({checks:13,kind:'player-activity',previews}));
 };

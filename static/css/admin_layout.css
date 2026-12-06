@@ -1,5 +1,6 @@
 :root {
 	--admin-content-width: 1440px;
+	--bts-ui-workspace-width: var(--admin-content-width);
 	--admin-page-gutter: clamp(12px, 3vw, 48px);
 	--admin-tab-line: #dce5e3;
 	--admin-tab-active: #0e5a63;

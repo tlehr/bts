@@ -92,6 +92,7 @@
    if(window.__holdProtocolResponse)window.__heldProtocolResponse=respond;else setTimeout(respond,0);
    return;
   }
+  if(message.type==='tournament_list')return setTimeout(()=>callback?.(null,{tournaments:[{key:fixture.key,name:fixture.name}]}),0);
   if(message.type==='tournament_get')return setTimeout(()=>callback?.(null,{tournament:structuredClone(fixture)}),0);
   if(message.type==='preparation_selection_get')return setTimeout(()=>callback?.(null,{selections:[{location_id:'CH',demand_court_ids:['CH_4','CH_5','CH_7','CH_13'],current_preparation_count:2,required_preparation_count:4,missing_preparation_count:2,diagnostics_by_match_id:{},call_on_court_diagnostics_by_match_id:{}}]}),0);
   window.__writes.push(structuredClone(message));if(callback)setTimeout(()=>callback(null,{}),0);

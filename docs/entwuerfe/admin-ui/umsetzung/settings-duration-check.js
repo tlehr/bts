@@ -7,13 +7,13 @@ module.exports = async function({c, verify, key, capture}) {
   window.__durationField=name=>document.querySelector('.settings-content [name="'+name+'"]');
   window.__durationEdit=(name,text)=>{const node=__durationField(name);__settingsSection(node.closest('[data-settings-section]').dataset.settingsSection);node.value=text;node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));};
  })()`);
- await verify('All fifteen duration settings share minutes:seconds inputs and a visible minutes suffix', String.raw`__durationFields.length===15&&__durationFields.every(node=>node.type==='text'&&node.placeholder==='0:00'&&node.btsDuration&&node.parentElement.querySelector('.settings-field-unit').textContent==='Minuten'&&node.getAttribute('aria-describedby'))&&!document.querySelector('.settings-content input[type=time]')`);
+ await verify('All fifteen duration settings share minutes:seconds inputs and a visible minutes suffix', String.raw`__durationFields.length===15&&__durationFields.every(node=>node.type==='text'&&node.placeholder==='0:00'&&node.btsDuration&&node.parentElement.querySelector('.duration-input-unit').textContent==='Minuten'&&node.getAttribute('aria-describedby'))&&!document.querySelector('.settings-content input[type=time]')`);
  for (const [name, text, stored] of [
   ['tabletoperator_break_seconds','5:30',330],
   ['technical_official_break_after_assignment_seconds','10:00',600],
   ['technical_official_break_after_assignment_seconds','0:00',0],
   ['preparation_call_time_limit_before_scheduled_minutes','30:30',30.5],
-  ['self_check_in_called_overlay_duration_ms','0:12,5',12500],
+  ['self_check_in_called_overlay_duration_ms','0:13',13000],
   ['announcement_pause_time_ms','0:00.125',.125],
   ['btp_autofetch_timeout_intervall','0:01,5',1.5],
  ]) {
@@ -22,12 +22,13 @@ module.exports = async function({c, verify, key, capture}) {
   await c.evaluate(`__settingsReply(${JSON.stringify(name)})`);
  }
  await verify('Disabling the official break saves a numeric zero and keeps its minutes:seconds format', String.raw`curt.technical_official_break_after_assignment_seconds===0&&__durationField('technical_official_break_after_assignment_seconds').value==='0:00'&&__durationField('technical_official_break_after_assignment_seconds').checkValidity()`);
- await verify('Second fractions normalize to a decimal comma while retaining millisecond precision', String.raw`__durationField('announcement_pause_time_ms').value==='0:00,125'&&__durationField('self_check_in_called_overlay_duration_ms').value==='0:12,5'&&__durationField('btp_autofetch_timeout_intervall').value==='0:01,5'`);
+ await verify('Second fractions normalize to a decimal comma while retaining millisecond precision', String.raw`__durationField('announcement_pause_time_ms').value==='0:00,125'&&__durationField('btp_autofetch_timeout_intervall').value==='0:01,5'`);
  for (const [name, text] of [
   ['tabletoperator_break_seconds',''],['tabletoperator_break_seconds','5'],['tabletoperator_break_seconds','0:60'],
   ['technical_official_break_after_assignment_seconds','60:01'],
   ['preparation_call_time_limit_before_scheduled_minutes','180:01'],
-  ['self_check_in_called_overlay_duration_ms','0:00'],
+  ['self_check_in_called_overlay_duration_ms','0:00'], ['self_check_in_called_overlay_duration_ms','0:12,5'],
+  ['preparation_call_min_gap_seconds','0:04,5'],
  ]) {
   await c.evaluate(`window.__durationBefore=__settingsCommands.length;__durationEdit(${JSON.stringify(name)},${JSON.stringify(text)})`);
   await verify('Invalid or out-of-range duration '+JSON.stringify(text)+' cannot save '+name, `__settingsCommands.length===__durationBefore&&__durationField(${JSON.stringify(name)}).getAttribute('aria-invalid')==='true'&&!__durationField(${JSON.stringify(name)}).checkValidity()`);
@@ -47,7 +48,7 @@ module.exports = async function({c, verify, key, capture}) {
  await verify('An unfocused duration receives live numeric values in the common minutes:seconds format', String.raw`__durationField('tabletoperator_break_seconds').value==='5:35'&&__durationFields.every(node=>node.isConnected)`);
  await c.evaluate(String.raw`__durationEdit('tabletoperator_break_seconds','5:40');__settingsReply('tabletoperator_break_seconds',{message:'Synthetic duration error'})`);
  await verify('A failed current save restores the previous duration without losing its format', String.raw`__durationField('tabletoperator_break_seconds').value==='5:35'&&curt.tabletoperator_break_seconds===335`);
- await c.evaluate(String.raw`__settingsSection('debug');__settingsSetClock('offset');__durationField('test_clock_offset_minutes').value='-2:30';document.querySelector('[name="test_clock_offset_target"]').value='';__durationField('test_clock_offset_minutes').closest('.settings-card').querySelector('.settings-card-actions .btn').click()`);
+ await c.evaluate(String.raw`__settingsSection('debug');__settingsSetClock('offset');__durationField('test_clock_offset_minutes').value='-2:30';document.querySelector('[name="test_clock_offset_target"]').value='';__durationField('test_clock_offset_minutes').closest('.settings-card').querySelector('.settings-card-actions button').click()`);
  await verify('The Debug clock accepts a negative minutes:seconds offset and sends milliseconds', String.raw`__settingsClockRequests.at(-1).mode==='offset'&&__settingsClockRequests.at(-1).offset_ms===-150000`);
  await c.evaluate(String.raw`__settingsClockReply({mode:'offset',fixed_ts:null,offset_ms:-150000})`);
  await verify('The confirmed clock offset retains seconds instead of rounding to whole minutes', String.raw`__durationField('test_clock_offset_minutes').value==='-2:30'`);

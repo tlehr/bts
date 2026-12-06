@@ -48,7 +48,7 @@ module.exports=async function({c,open,metrics,previews}) {
   const form=document.createElement('form'),fieldset=document.createElement('fieldset');form.inert=true;document.querySelector('.main').append(form);form.append(fieldset);
   const input=document.createElement('input');input.type='number';input.value='2';fieldset.append(input);await new Promise(requestAnimationFrame);
   const wrap=input.closest('.number-input-wrap'),arrows=[...wrap.querySelectorAll('[data-step]')];
-  fieldset.disabled=true;await new Promise(requestAnimationFrame);const fieldsetDisabled=arrows.every(button=>button.disabled);arrows[0].click();const blocked=input.value==='2';
+  fieldset.disabled=true;await new Promise(requestAnimationFrame);const fieldsetDisabled=arrows.every(button=>button.matches(':disabled'));arrows[0].click();const blocked=input.value==='2';
   fieldset.disabled=false;input.readOnly=true;await new Promise(requestAnimationFrame);const readonly=arrows.every(button=>button.disabled);
   input.readOnly=false;form.inert=false;await new Promise(requestAnimationFrame);arrows[0].click();
   const result={value:input.value,arrows:arrows.length,wrappers:form.querySelectorAll('.number-input-wrap').length,fieldsetDisabled,blocked,readonly};form.remove();return result;

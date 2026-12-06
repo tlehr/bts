@@ -2,6 +2,8 @@
 
 Stand: 27. Oktober 2026. Die verlinkten Mockups bleiben eine simulierte Diskussionsgrundlage. Die ausgewählte Turnierleitung aus Konzept A ist inzwischen in die echte Oberfläche übertragen; Details und aktuelle Bildschirmbilder stehen unter [Umsetzung der Turnierleitung](umsetzung/README.md).
 
+Die [Bestandsaufnahme für eine gemeinsame UI Library](ui-library-bestandsaufnahme.md) erfasst wiederkehrende Elemente der produktiven Adminoberfläche und beschreibt die schrittweise Übernahme mit Komponentenkatalog und gelber Markierung.
+
 ## Vorschau öffnen
 
 - Galerie: `/static/mockups/admin/index.html`

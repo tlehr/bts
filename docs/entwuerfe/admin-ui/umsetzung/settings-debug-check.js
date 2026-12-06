@@ -25,12 +25,12 @@ module.exports = async function({c,open,metrics,key,capture,check}) {
  });
  await wait(() => !!document.querySelector('.settings-area-link[href$="/edit/debug"]'));
  await run(() => document.querySelector('.settings-area-link[href$="/edit/debug"]').click());
- await verify('Debug settings use five shared cards with logging, automation, connections, clock simulation and random results',() =>
+ await verify('Debug settings include the UI library alongside logging, automation, connections, clock simulation and random results',() =>
   location.pathname.endsWith('/edit/debug') && document.querySelector('.page-settings').dataset.settingsSection==='debug' &&
   [...document.querySelectorAll('.settings-debug .settings-card-heading h2')].map(node => node.textContent).join('|')===
-   'Protokollierung & Messungen|Automatik prüfen|Anzeigen und Tablet-Verbindung|Zeitsimulation|Zufällige Testergebnisse' && !document.querySelector('.settings-debug>.settings'));
+   'UI Library|Protokollierung & Messungen|Automatik prüfen|Anzeigen und Tablet-Verbindung|Zeitsimulation|Zufällige Testergebnisse' && !document.querySelector('.settings-debug>.settings'));
  await verify('All eight debug toggles use labelled switches with their own linked explanations',() => {
-  const controls=[...document.querySelectorAll('.settings-debug input[type=checkbox]')];
+  const controls=[...document.querySelectorAll('.settings-debug input[type=checkbox]:not([name=ui_library_highlight])')];
   return controls.length===8 && controls.every(node => node.getAttribute('role')==='switch' && node.labels.length===1 &&
    node.getAttribute('aria-describedby')?.split(' ').every(id => document.getElementById(id)?.textContent.length>0));
  });
@@ -39,7 +39,7 @@ module.exports = async function({c,open,metrics,key,capture,check}) {
   __debugField('bup_v2_admin_wait_for_score_updates').labels[0].textContent==='Rückmeldungen zu Spielstandsänderungen anzeigen' &&
   __debugField('bup_v2_admin_wait_for_score_updates').closest('.settings-row').textContent.includes('bereits dargestellt haben'));
  await verify('Diagnostic messages have a direct link to the new logs workspace',() => {
-  const link=document.querySelector('.settings-debug .settings-related-link');
+  const link=document.querySelector('.settings-debug .settings-related-link[href$="/devices/logs"]');
   return link.getAttribute('href')==='/admin/t/preview/devices/logs' && !link.target;
  });
  await run(() => {window.__debugNodes=[...document.querySelectorAll('.settings-debug input,.settings-debug select')];});

@@ -1,39 +1,18 @@
-/* global cleitstand */
+/* global cleitstand, btsUI */
 'use strict';
 
 // Keep the existing settings controls mounted while switching their surrounding pages.
 // eslint-disable-next-line no-unused-vars -- Used by the classic tournament script.
 var btsSettingsWorkspace = (() => {
- let fieldSequence = 0;
- function element(parent, tag, className, text) {
-  const node = parent.ownerDocument.createElement(tag);node.className = className || '';
-  if (text != null) node.textContent = text;parent.append(node);return node;
+ const dropdowns = new WeakMap();
+ function refreshDropdown(select) {dropdowns.get(select)?.refresh();}
+ function card(parent, {title, description, badge, badgeTone}) {
+  return btsUI.card(parent,{title,description,badgeText:badge,badgeTone,className:'settings-card',
+   headingClass:'settings-card-heading',bodyClass:'settings-card-body',badgeClass:'settings-card-badge'}).body;
  }
- function card(parent, {title, description, badge}) {
-  const section = element(parent, 'section', 'settings-card');
-  const header = element(section, 'header', 'settings-card-heading'), heading = element(header, 'div');
-  element(heading, 'h2', '', title);
-  if (description) element(heading, 'p', '', description);
-  if (badge) element(header, 'span', 'settings-card-badge', badge);
-  return element(section, 'div', 'settings-card-body');
- }
- function field(parent, {label, description, unit, tag = 'input', attributes = {}}) {
-  const row = element(parent, 'div', 'settings-row'), info = element(row, 'div', 'settings-row-info');
-  const title = element(info, tag === 'button' ? 'span' : 'label', 'settings-field-label', label), controls = element(row, 'div', 'settings-row-control');
-  const control = element(controls, tag), id = 'settings-field-' + (++fieldSequence);
-  for (const [name, value] of Object.entries(attributes)) control.setAttribute(name, value);
-  control.id = id;if (tag !== 'button') title.htmlFor = id;
-  const describedBy = [];
-  if (description) {
-   const hint = element(info, 'p', 'settings-field-description', description);hint.id = id + '-description';
-   describedBy.push(hint.id);
-  }
-  if (unit) {
-   controls.classList.add('has-unit');
-   const suffix = element(controls, 'span', 'settings-field-unit', unit);suffix.id = id + '-unit';describedBy.push(suffix.id);
-  }
-  if (describedBy.length) control.setAttribute('aria-describedby', describedBy.join(' '));
-  return control;
+ const field = btsUI.field;
+ function textField(parent, options) {
+  return btsUI.text.enhance(field(parent, options));
  }
  const groups = [
   ['Turnier', [
@@ -70,17 +49,28 @@ var btsSettingsWorkspace = (() => {
   const saveStatus = el(page, 'div', 'settings-save-status');
   status.setAttribute('role', 'status');status.setAttribute('aria-live', 'polite');saveStatus.append(status);
   const workspace = el(page, 'div', 'settings-workspace');
-  const sidebar = el(workspace, 'nav', 'settings-navigation');sidebar.setAttribute('aria-label', 'Einstellungsbereiche');
-  const mobile = el(workspace, 'label', 'settings-mobile-navigation');el(mobile, 'span', '', 'Einstellungsbereich');
-  const select = el(mobile, 'select');select.name = 'settings_section';
+  const sidebar = btsUI.navigation(workspace,{label:'Einstellungsbereiche',className:'settings-navigation',variant:'sidebar'});
+  const mobile = el(workspace, 'div', 'settings-mobile-navigation');
+  const mobileLabel = el(mobile, 'label', '', 'Einstellungsbereich');
+  const select = el(mobile, 'select');select.name = 'settings_section';select.id = 'settings-section-select';mobileLabel.htmlFor = select.id;
   content.classList.add('settings-content');workspace.append(content);
   const panels = new Map([...content.children].filter(node => node.dataset.settingsSection).map(node => [node.dataset.settingsSection, node]));
+  const selections = new Map();
+  for (const select of content.querySelectorAll('.settings-row-control > select:not([multiple])')) {
+   const picker = new btsUI.Dropdown(select, {libraryButton:true, showSymbol:false});
+   selections.set(select,picker);dropdowns.set(select,picker);
+  }
+  const optionsObserver = new MutationObserver(records => {
+   const changed = new Set(records.map(record => (record.target.nodeType === 3 ? record.target.parentElement : record.target)?.closest('select')));
+   for (const select of changed) refreshDropdown(select);
+  });
+  for (const select of selections.keys()) optionsObserver.observe(select,{subtree:true, childList:true, characterData:true, attributes:true, attributeFilter:['disabled','selected','value','label','aria-describedby']});
   const legacy = panels.get('upcoming');
   if (legacy) {legacy.classList.add('settings-panel');legacy.setAttribute('role', 'region');legacy.setAttribute('aria-label', 'Bisherige Web-Spielübersichten');}
   const links = new Map();
   for (const [group, entries] of groups) {
    const available = entries.filter(([id]) => panels.has(id));if (!available.length) continue;
-   el(sidebar, 'div', 'settings-navigation-group', group);
+   el(sidebar, 'div', 'settings-navigation-group bts-ui-nav-group', group);
    const options = el(select, 'optgroup');options.label = group;
    for (const [id, label, symbol] of available) {
     const panel = panels.get(id);
@@ -95,19 +85,22 @@ var btsSettingsWorkspace = (() => {
     }, {signal});
    }
   }
+  const navigationPicker = new btsUI.Dropdown(select, {libraryButton:true, showSymbol:false});
+  selections.set(select,navigationPicker);
   content.addEventListener('click', event => {
    const link = event.target.closest('a[data-settings-target]');
    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
    event.preventDefault();onSelect(link.dataset.settingsTarget);
   }, {signal});
   const footer = el(page, 'footer', 'settings-footer');
-  back.classList.add('btn');back.type = 'button';back.textContent = 'Zur Turnierleitung';footer.append(back);
+  footer.append(back);
   let selected, disposed = false, frame = null;
   function show(id, focus = false) {
    if (disposed) return;const next = resolve(id), changed = selected !== next;
    const previous = panels.get(selected);
+   if (changed) for (const picker of selections.values()) picker.close();
    if (previous?.contains(doc.activeElement)) doc.activeElement.blur();
-   selected = next;select.value = next === 'upcoming' ? 'devices' : next;
+   selected = next;select.value = next === 'upcoming' ? 'devices' : next;navigationPicker.refresh();
    for (const [key, panel] of panels) panel.hidden = key !== next;
    for (const [key, link] of links) {
     if (key === (next === 'upcoming' ? 'devices' : next)) link.setAttribute('aria-current', 'page');else link.removeAttribute('aria-current');
@@ -130,6 +123,8 @@ var btsSettingsWorkspace = (() => {
   });resize.observe(top);resize.observe(footer);resize.observe(saveStatus);
   function dispose() {
    if (disposed) return;disposed = true;lifetime.abort();resize.disconnect();observer.disconnect();
+   optionsObserver.disconnect();
+   for (const [select,picker] of selections) {dropdowns.delete(select);picker.destroy();}
    if (frame !== null) cancelAnimationFrame(frame);page.remove();onDispose();
   }
   const observer = new MutationObserver(() => {if (!page.isConnected) dispose();});observer.observe(owner, {childList: true});
@@ -137,5 +132,5 @@ var btsSettingsWorkspace = (() => {
   show(section);sizeBars();doc.getElementById('leitstand-page-title')?.focus({preventScroll: true});
   return {page, tournamentKey, show, selected: () => selected, dispose};
  }
- return {create, resolve, card, field};
+ return {create, resolve, card, field, textField, refreshDropdown};
 })();

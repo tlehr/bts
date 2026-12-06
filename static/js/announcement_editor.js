@@ -1,3 +1,4 @@
+/* global btsUI */
 /* exported btsAnnouncementEditor */
 'use strict';
 
@@ -102,7 +103,7 @@ const btsAnnouncementEditor = (() => {
     function create({ textarea, getTournament, getKey }) {
         const doc = textarea.ownerDocument, view = doc.defaultView, controller = new AbortController(), { signal } = controller;
         const id = 'announcement-completion-' + (++sequence), popup = doc.createElement('div');
-        popup.id = id;popup.className = 'announcement-completions';popup.setAttribute('role', 'listbox');popup.setAttribute('aria-label', 'Textvervollständigung');
+        popup.id = id;popup.className = 'bts-ui-suggestions announcement-completions';popup.dataset.btsUi = 'dropdown-list';popup.dataset.variant = 'completion';popup.setAttribute('role', 'listbox');popup.setAttribute('aria-label', 'Textvervollständigung');
         textarea.setAttribute('role', 'combobox');textarea.setAttribute('aria-autocomplete', 'list');textarea.setAttribute('aria-haspopup', 'listbox');
         textarea.setAttribute('aria-controls', id);textarea.setAttribute('aria-expanded', 'false');
         textarea.placeholder = 'Freie Durchsage … / ergänzt Namen · ↑/↓ letzte Ansagen';
@@ -125,13 +126,7 @@ const btsAnnouncementEditor = (() => {
         }
         function position() {
             if (!popup.isConnected) return;
-            const box = textarea.getBoundingClientRect(), height = view.innerHeight, width = view.innerWidth;
-            if (!textarea.isConnected || !textarea.getClientRects().length || box.bottom < 0 || box.top > height) { close();return; }
-            const above = box.top - 8, below = height - box.bottom - 8, upwards = below < 180 && above > below;
-            const available = Math.min(box.width, width - 16);
-            popup.style.width = available + 'px';popup.style.left = Math.max(8, Math.min(box.left, width - available - 8)) + 'px';
-            popup.style.maxHeight = Math.max(0, Math.min(300, upwards ? above : below)) + 'px';
-            popup.style.top = upwards ? 'auto' : box.bottom + 4 + 'px';popup.style.bottom = upwards ? height - box.top + 4 + 'px' : 'auto';
+            if (!btsUI.Dropdown.positionList(textarea,popup,{flipThreshold:180})) close();
         }
         function activate(index, scroll = false) {
             active = index;
@@ -173,20 +168,20 @@ const btsAnnouncementEditor = (() => {
             for (const [kind, label] of Object.entries(labels)) {
                 const matches = source.filter(row => row.kind === kind && terms.every(term => row.search.includes(term)));
                 if (!matches.length) continue;
-                const title = append(fragment, 'div', 'announcement-completion-group', label + (matches.length > 20 ? ' · erste 20 von ' + matches.length : ''));
+                const title = append(fragment, 'div', 'ls-official-group', label + (matches.length > 20 ? ' · erste 20 von ' + matches.length : ''));
                 title.setAttribute('role', 'presentation');
                 for (const item of matches.slice(0, 20)) {
-                    const node = append(fragment, 'div', 'announcement-completion-option', '');node.id = id + '-' + rows.length;
+                    const node = append(fragment, 'div', 'bts-ui-suggestion', '');node.id = id + '-' + rows.length;
                     node.setAttribute('role', 'option');node.dataset.kind = kind;
-                    append(node, 'span', 'announcement-completion-label', item.label);
-                    if (item.detail) append(node, 'small', 'announcement-completion-detail', item.detail);
+                    append(node, 'span', 'ls-choice-label', item.label);
+                    if (item.detail) append(node, 'small', 'ls-choice-context', item.detail);
                     const disabled = !replacement(textarea.value, range, item.value, textarea.maxLength);
                     node.setAttribute('aria-disabled', String(disabled));
                     if (disabled) node.title = 'Dieser Eintrag würde die maximale Textlänge von ' + textarea.maxLength + ' Zeichen überschreiten.';
                     rows.push({ ...item, node, disabled });
                 }
             }
-            if (!rows.length) append(fragment, 'div', 'announcement-completion-empty', 'Keine passenden Vorschläge.');
+            if (!rows.length) append(fragment, 'div', 'ls-official-empty', 'Keine passenden Vorschläge.');
             popup.replaceChildren(fragment);activate(rows.findIndex(row => !row.disabled));
             if (!popup.isConnected) {
                 doc.body.append(popup);popupEvents = new AbortController();const signal = popupEvents.signal;

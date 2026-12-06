@@ -1,4 +1,4 @@
-/* global cleitstand, cbts_utils */
+/* global btsUI, cbts_utils */
 'use strict';
 
 // eslint-disable-next-line no-unused-vars -- Used by the tournament settings.
@@ -10,21 +10,20 @@ var btsLogoPicker = (() => {
    const node = doc.createElement(tag);node.className = className || '';
    if (text != null) node.textContent = text;parent.append(node);return node;
   }
-  const dialog = el(doc.body, 'dialog', 'leitstand-dialog settings-logo-dialog');dialog.setAttribute('aria-labelledby', 'settings-logo-dialog-title');
-  const header = el(dialog, 'header', 'dialog-heading'), heading = el(header, 'h2', '', 'Vorhandenes Logo auswählen');heading.id = 'settings-logo-dialog-title';
-  const close = el(header, 'button', 'ls-dialog-close');close.type = 'button';close.setAttribute('aria-label', 'Schließen');close.innerHTML = cleitstand.icon('close');
-  const form = el(dialog, 'form'), content = el(form, 'div', 'settings-logo-dialog-content');
+  const {dialog,close,form,content,footer} = btsUI.dialog.frame(owner,{title:'Vorhandenes Logo auswählen',id:'settings-logo-dialog-title',
+   className:'leitstand-dialog settings-logo-dialog',contentClass:'settings-logo-dialog-content',size:'wide'});
   el(content, 'p', 'settings-logo-dialog-hint', 'Wähle ein bereits hochgeladenes Logo aus. Hintergrund- und Textfarbe dieses Turniers bleiben erhalten.');
   const status = el(content, 'p', 'settings-logo-dialog-status');status.setAttribute('role', 'status');
-  const retry = el(content, 'button', 'btn', 'Erneut laden');retry.type = 'button';retry.hidden = true;
-  const grid = el(content, 'div', 'settings-logo-gallery');grid.setAttribute('role', 'radiogroup');grid.setAttribute('aria-label', 'Gespeicherte Logos');
-  const footer = el(form, 'footer', 'ls-dialog-footer'), cancel = el(footer, 'button', 'btn', 'Abbrechen'), save = el(footer, 'button', 'btn primary', 'Logo übernehmen');
-  cancel.type = 'button';save.type = 'submit';save.disabled = true;
+  const retry = btsUI.button.create({document:doc,label:'Erneut laden'});retry.hidden = true;content.append(retry);
+  const grid = btsUI.mediaGallery(content,{className:'settings-logo-gallery',label:'Gespeicherte Logos',variant:'logo'});
+  const cancel = btsUI.button.create({document:doc,label:'Abbrechen'});
+  const save = btsUI.button.create({document:doc,label:'Logo übernehmen',variant:'primary',type:'submit',disabled:true});
+  footer.append(cancel, save);
   let disposed = false, busy = false, loading = false, selected = '', items = [];
   function refresh() {
    save.disabled = busy || loading || !selected || selected === tournament().logo_id;
    close.disabled = cancel.disabled = busy;grid.inert = busy;retry.disabled = loading;
-   save.textContent = busy ? 'Wird übernommen …' : 'Logo übernehmen';form.setAttribute('aria-busy', String(busy || loading));
+   btsUI.button.setLabel(save, busy ? 'Wird übernommen …' : 'Logo übernehmen');form.setAttribute('aria-busy', String(busy || loading));
   }
   function finish(force = false) {
    if (disposed || busy && !force) return;
@@ -45,13 +44,10 @@ var btsLogoPicker = (() => {
     for (const item of items) {
      const date = new Date(item.uploaded_at), dateText = Number.isFinite(date.getTime()) ? date.toLocaleString('de-DE', {dateStyle:'short', timeStyle:'short'}) : '';
      const name = item.name || (dateText ? 'Logo vom ' + dateText : 'Gespeichertes Logo');
-     const card = el(grid, 'label', 'settings-logo-choice');
-     const input = el(card, 'input');input.type = 'radio';input.name = 'saved_logo';input.value = item.id;input.checked = item.id === selected;
-     const preview = el(card, 'span', 'settings-logo-choice-preview'), image = el(preview, 'img');
+     const {input,preview} = btsUI.mediaChoice(grid,{className:'settings-logo-choice',name:'saved_logo',
+      value:item.id,title:name,detail:item.name && dateText,status:item.id === current && 'Aktuelles Logo',checked:item.id === selected});
+     const image = el(preview,'img');
      image.src = '/h/' + encodeURIComponent(key) + '/logo/' + encodeURIComponent(item.id);image.alt = '';image.loading = 'lazy';
-     el(card, 'span', 'settings-logo-choice-name', name);
-     if (item.name && dateText) el(card, 'span', 'settings-logo-choice-date', dateText);
-     if (item.id === current) el(card, 'span', 'settings-logo-choice-current', 'Aktuelles Logo');
      input.addEventListener('change', () => {selected = input.value;status.textContent = '';status.classList.remove('is-error');refresh();});
     }
     refresh();(grid.querySelector('input:checked') || grid.querySelector('input') || cancel).focus({preventScroll:true});

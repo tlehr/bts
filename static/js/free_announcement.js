@@ -1,5 +1,5 @@
 /* exported createFreeAnnouncementForm */
-/* global btsAnnouncementEditor */
+/* global btsAnnouncementEditor, btsUI */
 'use strict';
 
 let freeAnnouncementDialogSequence = 0;
@@ -23,47 +23,37 @@ function createFreeAnnouncementForm({ form, textarea, localButton, remoteButton,
         return node;
     }
     function text(node, value) { if (node.textContent !== value) node.textContent = value; }
-    function icon(parent, path) {
-        const node = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-        node.setAttribute('class', 'ico');node.setAttribute('viewBox', '0 0 24 24');node.setAttribute('aria-hidden', 'true');
-        const shape = doc.createElementNS('http://www.w3.org/2000/svg', 'path');shape.setAttribute('d', path);node.append(shape);parent.append(node);
-        return shape;
-    }
-    const menu = el(form, 'dialog', 'leitstand-dialog is-warning announcement-playback-menu');
-    menu.id = prefix;menu.setAttribute('role', 'alertdialog');
-    menu.setAttribute('aria-labelledby', prefix + '-title');menu.setAttribute('aria-describedby', prefix + '-status');
-    const header = el(menu, 'div', 'dialog-heading'), heading = el(header, 'h2');heading.id = prefix + '-title';
-    const headingIcon = icon(heading, 'm12 3 10 18H2Z M12 9v5M12 17v1');
-    const caption = el(heading, 'span');
-    const closeButton = el(header, 'button', 'ls-dialog-close');closeButton.type = 'button';closeButton.setAttribute('aria-label', 'Schließen');
-    icon(closeButton, 'm6 6 12 12M6 18 18 6');
-    const body = el(menu, 'div', 'dialog-content');
+    const {dialog:menu, close:closeButton, heading, caption, content:body, footer} = btsUI.dialog.frame(form, {
+        title:'Durchsage noch nicht bereit', id:prefix + '-title', icon:'alert', withForm:false,
+        className:'leitstand-dialog is-warning announcement-playback-menu', contentClass:'dialog-content',
+    });
+    form.append(menu);
+    closeButton.classList.add('ls-dialog-close');
+    menu.id = prefix;
+    menu.setAttribute('role', 'alertdialog');
+    menu.setAttribute('aria-describedby', prefix + '-status');
     const target = el(body, 'p', 'announcement-target');el(target, 'strong', '', 'Ausgabeziel');
     const targetText = el(target, 'span');
     const preview = el(body, 'section', 'announcement-preview');
     const previewHeading = el(preview, 'h3', '', 'Durchsagentext');previewHeading.id = prefix + '-preview';preview.setAttribute('aria-labelledby', previewHeading.id);
     const previewText = el(preview, 'p', 'announcement-preview-text');
-    const detail = el(body, 'p', 'announcement-status');detail.id = prefix + '-status';
-    detail.setAttribute('role', 'status');
-    const footer = el(menu, 'div', 'ls-dialog-footer');
-    function option(text, className) {
-        const button = el(footer, 'button', 'btn ' + className, text);
-        button.type = 'button';
-        return button;
-    }
-    const cancelButton = option('Abbrechen', 'announcement-cancel-button');
-    const browserButton = option('Mit Browserstimme abspielen', 'announcement-browser-button');
+    const detail = btsUI.notice(body,{className:'announcement-status', tone:'warning'});
+    detail.id = prefix + '-status';
+    const cancelButton = btsUI.button.append(footer,{label:'Abbrechen'});
+    cancelButton.classList.add('announcement-cancel-button');
+    const browserButton = btsUI.button.append(footer,{label:'Mit Browserstimme abspielen'});
+    browserButton.classList.add('announcement-browser-button');
     const backgroundLabel = 'Im Hintergrund warten und abspielen';
-    const backgroundButton = option('', 'announcement-background-button primary');
-    const backgroundText = el(backgroundButton, 'span', 'announcement-action-label', backgroundLabel);
+    const backgroundButton = btsUI.button.append(footer,{label:backgroundLabel,variant:'primary'});
+    backgroundButton.classList.add('announcement-background-button');
     backgroundButton.dataset.sizingLabel = backgroundLabel;
     backgroundButton.setAttribute('aria-describedby', detail.id);
-    const pending = el(form, 'div', 'announcement-pending');pending.hidden = true;
+    const pending = el(form, 'div', 'announcement-pending');pending.hidden = true;pending.dataset.btsUiTextOverlayContent = '';
     const pendingStatus = el(pending, 'p', 'announcement-pending-status');pendingStatus.id = prefix + '-pending-status';pendingStatus.setAttribute('role', 'status');
     const pendingText = el(pending, 'p', 'announcement-pending-text');pendingText.id = prefix + '-pending-text';
     const pendingActions = el(pending, 'div', 'announcement-pending-actions');
-    const pendingRetry = el(pendingActions, 'button', 'btn announcement-pending-retry', 'Erneut versuchen');pendingRetry.type = 'button';
-    const pendingCancel = el(pendingActions, 'button', 'btn announcement-pending-cancel', 'Abbrechen');pendingCancel.type = 'button';
+    const pendingRetry = btsUI.button.append(pendingActions,{label:'Erneut versuchen',size:'inline'});pendingRetry.classList.add('announcement-pending-retry');
+    const pendingCancel = btsUI.button.append(pendingActions,{label:'Abbrechen',size:'inline'});pendingCancel.classList.add('announcement-pending-cancel');
     for (const button of [pendingRetry, pendingCancel]) button.setAttribute('aria-describedby', pendingStatus.id + ' ' + pendingText.id);
     let selected = null;
     let waiting = null;
@@ -132,8 +122,9 @@ function createFreeAnnouncementForm({ form, textarea, localButton, remoteButton,
         if (ready) failure = null;
         const reason = waitReason(selected.text);
         menu.classList.toggle('is-warning', !ready);
-        const path = ready ? 'm5 12 4 4L20 5' : 'm12 3 10 18H2Z M12 9v5M12 17v1';
-        if (headingIcon.getAttribute('d') !== path) headingIcon.setAttribute('d', path);
+        const symbol = ready ? 'check' : 'alert';
+        const mark = heading.querySelector('[data-icon]');
+        if (mark.dataset.icon !== symbol) mark.replaceWith(btsUI.icons.create(symbol,doc));
         text(caption, ready ? 'Durchsage ist bereit' : 'Durchsage noch nicht bereit');
         const messages = {
             preparing: 'Das Serveraudio wird noch vorbereitet.',
@@ -146,11 +137,11 @@ function createFreeAnnouncementForm({ form, textarea, localButton, remoteButton,
         const error = !reason && !ready && ['failed', 'audio_error', 'unavailable'].includes(state);
         text(detail, reason || (ready ? 'Das Serveraudio ist bereit und kann jetzt abgespielt werden.' :
             messages[state] || 'Für diesen Text liegt noch kein fertiges Serveraudio vor.'));
-        detail.classList.toggle('is-error', error);detail.setAttribute('role', error ? 'alert' : 'status');
+        detail.dataset.tone = error ? 'error' : ready ? 'success' : 'warning';detail.classList.toggle('is-error', error);detail.setAttribute('role', error ? 'alert' : 'status');
         backgroundButton.disabled = !!reason;
         backgroundButton.title = reason || (ready ? 'Die bestätigte Durchsage jetzt mit Serveraudio abspielen.' :
             'Dialog schließen und die bestätigte Durchsage abspielen, sobald das Serveraudio bereit ist.');
-        text(backgroundText, ready ? 'Jetzt abspielen' : backgroundLabel);
+        btsUI.button.setLabel(backgroundButton, ready ? 'Jetzt abspielen' : backgroundLabel);
         browserButton.hidden = service.settings().mode !== 'auto';
     }
     function play(choice, mode) {

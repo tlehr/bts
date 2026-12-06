@@ -22,46 +22,53 @@ function amount(value,zero=false) {
 const fields=['accounting_entries','btp_payments','accounting_expenses','accounting_cash_deposits','accounting_cash'];
 const state=t=>Object.fromEntries(fields.map(field=>[field,t[field]]));
 function sources(t) {
- const rows=[],local=t.accounting_entries||[],covered=new Set(),remoteIds=new Set();
+ const rows=[],local=t.accounting_entries||[];
  const add=(id,entry,amount,method,kind,description,person,when)=>{
   const invalid_amount=!Number.isSafeInteger(amount);
   if(invalid_amount) {amount=0;method=null;description='Ungültiger Betrag – '+description;}
   const row={id,invalid_amount,amount_cents:amount,default_cash:method,kind,description:String(description||''),person:String(person||''),date:String(when||'')};
-  row.fingerprint=hash(row);rows.push(row);
+  row.fingerprint=hash(row);rows.push(row);return row;
  };
  for(const e of local.filter(e=>e.kind==='payment')) {
-  for(const tr of [...(e.btp_payment_transfers||[]),...(e.original_btp_payment_transfers||[])]) if(tr.guid||tr.GUID) covered.add(guid(tr.guid||tr.GUID));
   if(e.btp_source_payment) {
    const p=e.btp_source_payment;
-   if(p.guid||p.GUID) covered.add(guid(p.guid||p.GUID));
-   if(p.id!=null) remoteIds.add(String(p.id));
    // BTP-only cancellations carry the original import, which was never a local payment.
    if(e.is_cancellation&&!local.some(other=>other.id===e.voids_entry_id)) add('import-original:'+e.id,p,cents(p.amount),Number(p.payment_type)===1?true:[2,3].includes(Number(p.payment_type))?false:null,'Zahlung',p.description||'BTP-Zahlung',p.player_name||p.player_id,p.payment_date);
   }
   // Position corrections explicitly do not move money: retain the initial receipt.
   if(e.replaces_entry_id || (e.is_cancellation&&e.adjustment_token)) continue;
   const method=e.is_cancellation?null:e.payment_method==='cash'?true:['transfer','card'].includes(e.payment_method)?false:null;
-  add('payment:'+e.id,e,cents(e.amount),method,e.is_cancellation?'Zahlungsstorno':'Zahlung',e.description||'Zahlung',e.buyer_name||e.player_name,e.purchase_at||e.created_at);
+  const row=add('payment:'+e.id,e,cents(e.amount),method,e.is_cancellation?'Zahlungsstorno':'Zahlung',e.description||'Zahlung',e.buyer_name||e.player_name,e.purchase_at||e.created_at);
+  if(e.is_cancellation) row.reverses_source_id='payment:'+e.voids_entry_id;
  }
- const seen=new Set();
+ const seen=new Set(),readbacks=require('./payment_readbacks').represented_payments(t);
  for(const [index,p] of (t.btp_payments?.payments||[]).entries()) {
   const g=guid(p.guid||p.GUID);
-  if((g&&covered.has(g))||remoteIds.has(String(p.id))) continue;
+  if(readbacks.has(p)) continue;
   const id=g||String(p.id??'row-'+index);
   if(seen.has(id)) continue;seen.add(id);
-  // Without GUIDs the import may be a local payment's readback. Require explicit review.
-  const method=!g||Number(p.amount)<0?null:Number(p.payment_type)===1?true:[2,3].includes(Number(p.payment_type))?false:null;
-  add('btp:'+id,p,cents(p.amount),method,'BTP-Zahlung',g?'Importierte Zahlung':'BTP-Zahlung ohne eindeutige Zuordnung (möglicherweise bereits in BTS erfasst)',p.player_name||p.player_id,p.payment_date);
+  // Card and transfer payments never move cash, even when BTP omits the GUID.
+  // Ambiguous cash readbacks still need review to avoid counting money twice.
+  const type=Number(p.payment_type),nonCash=type===2||type===3;
+  const method=nonCash?false:!g||Number(p.amount)<0?null:type===1?true:null;
+  const description=nonCash?(type===3?'Importierte Kartenzahlung':'Importierte Überweisung'):g?'Importierte Zahlung':'BTP-Zahlung ohne eindeutige Zuordnung (möglicherweise bereits in BTS erfasst)';
+  add('btp:'+id,p,cents(p.amount),method,'BTP-Zahlung',description,p.player_name||p.player_id,p.payment_date);
  }
  for(const e of t.accounting_expenses||[]) {
   if(e.cancelled_at) continue;
   if(e.funding==='private'&&!e.reimbursed_date) continue;
-  add('expense:'+e.id,e,-e.amount_cents,e.funding==='private_cash'?true:null,'Ausgabe',e.description,e.person,e.reimbursed_date||e.date);
+  add('expense:'+e.id,e,-e.amount_cents,['private_cash','cash'].includes(e.funding)?true:null,'Ausgabe',e.description,e.person,e.reimbursed_date||e.date);
  }
  for(const e of t.accounting_cash_deposits||[]) {
   if(e.cancelled_at) continue;
   add('deposit:'+e.id,e,e.amount_cents,true,'Private Einlage',e.note||'Private Einlage',e.person,e.date);
   if(e.returned_date) add('return:'+e.id,e,-e.amount_cents,true,'Einlagenrückzahlung','Rückzahlung private Einlage',e.person,e.returned_date);
+ }
+ const ids=new Set(rows.map(row=>row.id));
+ for(const row of rows) if(row.reverses_source_id&&!ids.has(row.reverses_source_id)) {
+  const imported='import-original:'+row.id.slice('payment:'.length);
+  if(ids.has(imported)) row.reverses_source_id=imported;
+  else delete row.reverses_source_id;
  }
  return rows;
 }
@@ -72,6 +79,11 @@ function snapshot(t) {
   row.cash=decision&&decision.cash!==null?decision.cash:row.default_cash;
   row.reason=decision?.reason||'';
  }
+ // A cancellation reverses the original payment's effective cash movement,
+ // including manual corrections. Keep the original fingerprints so existing
+ // classifications remain valid; there is no separate refund decision.
+ const byId=new Map(all.map(row=>[row.id,row]));
+ for(const row of all) if(row.reverses_source_id&&!row.invalid_amount) row.cash=byId.get(row.reverses_source_id).cash;
  const manual=(cash.movements||[]).filter(e=>!e.cancelled_at);
  const opening=manual.find(e=>e.kind==='opening');
  const movements=[...all.filter(e=>e.cash===true),...manual.map(e=>({...e,amount_cents:e.kind==='withdrawal'?-e.amount_cents:e.amount_cents,description:e.reason,source:'manual'}))];
@@ -130,6 +142,7 @@ function register(app) {
     const source=view.sources.find(e=>e.id===values.source_id&&e.fingerprint===values.fingerprint);
     if(source?.invalid_amount) fail('Bitte zuerst den ungültigen Betrag in der Ausgangsbuchung korrigieren.');
     if(!source) fail('Die Ausgangsbuchung hat sich geändert. Bitte aktualisieren.',409);
+    if(source.reverses_source_id) fail('Bitte den Zahlungsweg der ursprünglichen Zahlung ändern. Das Storno gleicht ihn automatisch aus.');
     (cash.decisions ||= []).push({...values,id,created_at:at});
    } else if(action==='count') {
     (cash.counts ||= []).push({id,...values,expected_cents:view.complete?view.balance_cents:null,difference_cents:view.complete?values.amount_cents-view.balance_cents:null,revision:view.revision,created_at:at});

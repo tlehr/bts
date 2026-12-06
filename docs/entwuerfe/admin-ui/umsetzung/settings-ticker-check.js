@@ -47,7 +47,7 @@ module.exports = async function({c,open,metrics,key,capture,check}) {
  await verify('Enabling the ticker activates its settings and shows a connecting badge and rotating icon',() =>
   curt.ticker_enabled === true && __tickerField('ticker_url').closest('.settings-row').dataset.settingState === 'active' &&
   document.querySelector('.settings-ticker-status').dataset.state === 'connecting' && document.querySelector('.settings-ticker-note').hidden &&
-  getComputedStyle(__tickerField('ticker_reset').querySelector('.ico')).animationName !== 'none' && __tickerField('ticker_pushall').disabled);
+  getComputedStyle(__tickerField('ticker_reset').querySelector('svg')).animationName !== 'none' && __tickerField('ticker_pushall').disabled);
  await run(() => {
   window.__tickerBadge = document.querySelector('.settings-ticker-status');window.__tickerBadgeWidth = __tickerBadge.getBoundingClientRect().width;
   window.__tickerAddress = __tickerField('ticker_url');window.__tickerPassword = __tickerField('ticker_password');

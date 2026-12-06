@@ -6243,6 +6243,28 @@ async function handle_registration_payment_cancel(app, ws, msg) {
 	catch (error) { ws.respond(msg, {message: error.message}); }
 }
 
+async function handle_registration_accounting_checkout_prepare(app, ws, msg) {
+	if (!_require_msg(ws, msg, ['tournament_key'])) return;
+	try {
+		if (typeof msg.tournament_key !== 'string' || msg.tournament_key.length > 120) throw new Error('Ungültiges Turnier.');
+		const tournament = await app.db.tournaments.findOne_async({key:msg.tournament_key});
+		if (!tournament) throw new Error('Turnier nicht gefunden.');
+		ws.respond(msg,null,require('./accounting_checkout').snapshot(tournament));
+	} catch(error) { ws.respond(msg,{message:error.message}); }
+}
+
+async function handle_registration_accounting_checkout(app, ws, msg) {
+	if (!_require_msg(ws, msg, ['tournament_key','request_id','revision'])) return;
+	try { ws.respond(msg,null,await require('./accounting_checkout').book(app,msg)); }
+	catch(error) { ws.respond(msg,{message:error.message,code:error.code||'CHECKOUT_UNKNOWN'}); }
+}
+
+async function handle_registration_accounting_checkout_preview(app, ws, msg) {
+	if (!_require_msg(ws, msg, ['tournament_key','request_id','revision'])) return;
+	try { ws.respond(msg,null,await require('./accounting_checkout').preview(app,msg)); }
+	catch(error) { ws.respond(msg,{message:error.message,code:error.code||'CHECKOUT_UNKNOWN'}); }
+}
+
 async function handle_registration_payment_adjust(app, ws, msg) {
 	if (!_require_msg(ws, msg, ['tournament_key', 'entry_id'])) return;
 	try { ws.respond(msg, null, await require('./payment_adjust')(app, msg.tournament_key, msg.entry_id, msg)); }
@@ -7392,6 +7414,11 @@ module.exports = {
 	handle_registration_open_event,
 	handle_registration_accounting_entry,
 	handle_registration_accounting_income,
+	handle_registration_accounting_checkout_prepare,
+	handle_registration_accounting_checkout_preview,
+	handle_registration_accounting_checkout,
+	registration_accounting_checkout_entry: _registration_accounting_entry_payload,
+	registration_accounting_checkout_document: _registration_accounting_document_payload,
 	handle_registration_accounting_entry_update,
 	handle_registration_accounting_entry_remove,
 	handle_registration_payment_cancel,

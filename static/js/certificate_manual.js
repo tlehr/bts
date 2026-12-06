@@ -1,3 +1,4 @@
+/* global btsUI */
 'use strict';
 
 var btsCertificateManual = (() => {
@@ -19,11 +20,11 @@ var btsCertificateManual = (() => {
   function el(parent, tag, className = '', text) {const node = doc.createElement(tag);node.className = className;if (text != null) node.textContent = text;parent.append(node);return node;}
   el(owner, 'h2', '', 'Altersklassen zuordnen');
   el(owner, 'p', 'certificate-selection-note', 'Hier Altersklassen je Spieler oder Paarung für Urkunden zuordnen. Gesamtplatzierungen können unabhängig davon unter „Disziplinen“ korrigiert werden. Die Vorschläge berücksichtigen die BTP-Altersgrenzen und separat gespielte Klassen. Der Altersklassenplatz folgt der Gesamtreihenfolge aller Teilnehmer, einschließlich bestätigter Urkundenkorrekturen und unabhängig von der Exportauswahl. Zuordnungen werden automatisch gespeichert.');
-  const filters = el(owner, 'div', 'certificate-filters');
+  const filters = btsUI.toolbar(owner,'certificate-filters','panel');
   const searchLabel = el(filters, 'label', '', 'Spieler / Paarung suchen'), search = el(searchLabel, 'input');search.type = 'search';search.name = 'certificate_manual_search';
   const eventLabel = el(filters, 'label', '', 'Disziplin'), eventFilter = el(eventLabel, 'select');eventFilter.name = 'certificate_manual_event';
   const summaryNode = el(owner, 'p', 'certificate-selection-summary');summaryNode.setAttribute('aria-live', 'polite');
-  const table = el(owner, 'table', 'certificate-manual-table');table.setAttribute('aria-label', 'Sportliche Platzierungen und Altersklassen je Spieler oder Paarung');
+  const table = btsUI.table(owner, 'certificate-manual-table');table.setAttribute('aria-label', 'Sportliche Platzierungen und Altersklassen je Spieler oder Paarung');
   const head = el(el(table, 'thead'), 'tr');
   for (const label of ['Auswahl', 'Disziplin', 'Gesamtplatz', 'Spieler / Paarung', 'Altersklasse', 'Platz in Altersklasse', 'Letzter Export']) el(head, 'th', '', label).scope = 'col';
   const body = el(table, 'tbody');

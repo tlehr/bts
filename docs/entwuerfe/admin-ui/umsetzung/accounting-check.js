@@ -10,7 +10,7 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
  await check('Buyer, charge and receipt actions render',`document.querySelector('.accounting_table').textContent.includes('Mia Becker')&&['Zahlung','Artikel','Beleg'].every(label=>[...document.querySelectorAll('.registration_accounting_button')].some(button=>button.textContent===label))`);
  await check('Accounting separates the overview, accounts and configuration',`document.querySelectorAll('.accounting_summary_item').length===8&&!!document.querySelector('.accounting-accounts .accounting_filters')&&!!document.querySelector('.accounting-configuration .accounting_payment_settings')&&document.querySelector('#accounting-panel-income .accounting-accounts')!==null`);
  await check('Status rows have no zebra striping',`(()=>{const rows=[...document.querySelectorAll('.accounting_row_open')];return rows.length>1&&new Set(rows.map(row=>getComputedStyle(row).backgroundColor)).size===1})()`);
- await check('Save actions use petrol and card headings align left',`getComputedStyle(document.querySelector('.accounting_document_code_control button')).backgroundColor==='rgb(49, 91, 101)'&&[...document.querySelectorAll('.page-accounting h2')].every(heading=>getComputedStyle(heading).textAlign==='left')`);
+ await check('Save actions use petrol and card headings align left',`document.querySelector('.accounting_document_code_control button').dataset.variant==='primary'&&getComputedStyle(document.querySelector('.accounting_document_code_control button')).backgroundColor==='rgb(14, 90, 99)'&&[...document.querySelectorAll('.page-accounting h2')].every(heading=>getComputedStyle(heading).textAlign==='left')`);
  if(capture) await capture('buchhaltung-desktop',true);
  await check('Accounting opens with six horizontal tabs and overview',`[...document.querySelectorAll('.accounting-tabs button')].map(button=>button.textContent).join('|')==='Übersicht|Einnahmen|Ausgaben|Barkasse|Artikel|Layout'&&!document.querySelector('#accounting-panel-overview').hidden`);
  await click('#accounting-tab-items');
@@ -104,6 +104,7 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
  await c.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))`);
  await check('Dismissing the receipt error returns to accounting without booking again',`!document.querySelector('.bts-confirm-dialog')&&!!document.querySelector('.page-accounting')&&__normalPaymentMessages.length===2`);
  await require('./accounting-receipt-check')({c,check,click,capture});
+ await require('./accounting-invoice-layout-check')({c,check,click,capture});
  await click('.leitstand-nav a[href$="/preview/"]');
  await check('The board remains reachable from accounting',`!!document.querySelector('.page-leitstand')&&!document.querySelector('.main_accounting')`);
  assert(!c.events.some(event=>event.method==='Runtime.exceptionThrown'),'No browser exceptions');

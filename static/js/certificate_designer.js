@@ -1,3 +1,4 @@
+/* global btsUI */
 /* global btsCertificateDesign, btsCertificateDocument, btsNumberInput */
 'use strict';
 // eslint-disable-next-line no-unused-vars -- Used by the certificate workspace.
@@ -8,10 +9,10 @@ var btsCertificateDesigner = (() => {
   let model = btsCertificateDesign.read(initial), kind = 'single', selected, disposed = false, loading = false, revision = 0, previewError = '', uploadError = '', inspectorError = '', areaError = '', backgroundSignature = '', drag = null, samplesSignature = '';
   const undoStack = [];let lastEdit = '', lastEditAt = 0;
   function el(parent, tag, className = '', text) {const node = doc.createElement(tag);node.className = className;if (text != null) node.textContent = text;parent.append(node);return node;}
-  function button(parent, text, className = '') {const node = el(parent, 'button', className, text);node.type = 'button';return node;}
+  function button(parent, text, className = '') {const node = el(parent, 'button', className, text);node.type = 'button';return btsUI.button.enhance(node);}
   function fieldAction(parent, caption, label) {const node = button(parent, caption);node.setAttribute('aria-label', label);node.title = label;return node;}
   function choice(parent, caption, values) {
-   const label = el(parent, 'label');el(label, 'span', '', caption);const node = el(label, 'select');node.setAttribute('aria-label', caption);
+   const node = btsUI.field(parent,{label:caption,variant:'stacked',tag:'select',attributes:{'aria-label':caption}});
    for (const [value, text] of values) {const option = el(node, 'option', '', text);option.value = value;}
    return node;
   }
@@ -25,7 +26,7 @@ var btsCertificateDesigner = (() => {
   }
   const heading = el(owner, 'div', 'certificate-designer-heading');el(heading, 'h2', '', 'Urkunde gestalten');
   el(owner, 'p', 'certificate-designer-intro', 'Hintergrund wählen und Textfelder darauf platzieren. Einzel und Doppel haben eigene Vorlagen. Pro Spieler wird eine Urkunde erzeugt.');
-  const toolbar = el(owner, 'div', 'certificate-design-toolbar');
+  const toolbar = btsUI.toolbar(owner,'certificate-design-toolbar','section');
   const kindControl = choice(toolbar, 'Vorlage', [['single', 'Einzel'], ['double', 'Doppel']]);kindControl.name = 'certificate_design_kind';
   const format = choice(toolbar, 'Seitenformat', [['portrait', 'A4 Hochformat'], ['landscape', 'A4 Querformat'], ['source', 'Format der Hintergrundvorlage']]);
   const copy = button(toolbar, 'Von Doppel übernehmen'), undo = button(toolbar, 'Rückgängig');undo.disabled = true;
@@ -104,7 +105,7 @@ var btsCertificateDesigner = (() => {
   const styling = el(properties, 'div', 'certificate-field-styling');
   const boldLabel = el(styling, 'label'), bold = el(boldLabel, 'input');bold.type = 'checkbox';el(boldLabel, 'span', '', 'Fett');
   const colorLabel = el(styling, 'label');el(colorLabel, 'span', '', 'Textfarbe');const color = el(colorLabel, 'input');color.type = 'color';color.setAttribute('aria-label', 'Textfarbe');
-  const status = el(owner, 'p', 'certificate-design-status');status.setAttribute('aria-atomic', 'true');status.setAttribute('aria-live', 'polite');
+  const status = btsUI.notice(owner,{className:'certificate-design-status',role:null});status.setAttribute('aria-atomic', 'true');status.setAttribute('aria-live', 'polite');
   function template() {return model[kind];}
   function orderedFields() {return [...template().fields].sort((left, right) => left.y - right.y || left.x - right.x);}
   function currentField() {return template().fields.find(field => field.id === selected);}
@@ -117,7 +118,7 @@ var btsCertificateDesigner = (() => {
   function error() {return areaError || inspectorError || btsCertificateDesign.validate(model) || previewError;}
   function state() {
    const message = loading ? 'Hintergrundvorlage wird aufbereitet und gespeichert …' : error() || uploadError || 'Textfelder ziehen oder Position und Größe rechts eingeben. Lange Namen werden passend umgebrochen und bei Bedarf verkleinert.';
-   if (status.textContent !== message) status.textContent = message;status.classList.toggle('is-error', !!(error() || uploadError));
+   if (status.textContent !== message) status.textContent = message;status.dataset.tone = error() || uploadError ? 'error' : 'info';status.classList.toggle('is-error',status.dataset.tone === 'error');
    onStateChange();
   }
   function constrain(field) {

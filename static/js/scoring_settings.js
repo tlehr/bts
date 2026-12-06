@@ -1,3 +1,4 @@
+/* global btsUI */
 /* global btsSettingsWorkspace, ci18n, cleitstand */
 'use strict';
 
@@ -31,7 +32,7 @@ var btsScoringSettings = (() => {
   const standard = el(usage, 'div', 'settings-scoring-standard');
   el(standard, 'span', '', text('default'));const standardName = el(standard, 'strong');
   const noAssignments = el(usage, 'p', 'settings-scoring-empty');
-  const table = el(usage, 'table', 'settings-scoring-assignments-table');
+  const table = btsUI.table(usage,'settings-scoring-assignments-table',{fixed:true});
   const heading = el(el(table, 'thead'), 'tr');
   const labels = [text('event'), text('stage'), text('format')];
   for (const label of labels) {const cell = el(heading, 'th', '', label);cell.scope = 'col';}
@@ -57,9 +58,8 @@ var btsScoringSettings = (() => {
    const name = el(info, 'h3');name.id = 'settings-scoring-name-' + id;root.setAttribute('aria-labelledby', name.id);
    const meta = el(info, 'div', 'settings-scoring-meta'), sets = el(meta, 'span');
    const badge = el(meta, 'span', 'settings-scoring-default', text('default'));
-   const edit = el(header, 'button', 'btn settings-scoring-edit');edit.type = 'button';edit.dataset.scoringFormatId = id;
-   edit.innerHTML = cleitstand.icon('edit');el(edit, 'span', '', ruleText('edit'));
-   edit.addEventListener('click', () => onEdit(id));
+   const edit = cleitstand.actionButton(header, ruleText('edit'), 'edit', () => onEdit(id), {compact:true});
+   edit.dataset.scoringFormatId = id;
    const rules = el(root, 'div', 'settings-scoring-rule-columns');
    return {root, name, sets, badge, edit, regular:ruleSection(rules, ruleText('regular_sets')), last:ruleSection(rules, ruleText('last_set'))};
   }

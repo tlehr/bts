@@ -1,4 +1,4 @@
-/* global cleitstand */
+/* global btsUI, cleitstand */
 'use strict';
 
 // The selector only prepares a plan. Destructive execution needs the separate
@@ -14,11 +14,11 @@ var btsResetSelection = (() => {
    const node = doc.createElement(tag);node.className = className || '';
    if (value != null) node.textContent = value;parent.append(node);return node;
   }
-  const dialog = el(doc.body,'dialog','leitstand-dialog settings-reset-dialog');dialog.setAttribute('aria-labelledby',id);
-  const heading = el(dialog,'div','dialog-heading'), title = el(heading,'h2');title.id = id;
-  title.innerHTML = cleitstand.icon('refresh');el(title,'span','','Zurücksetzen auswählen');
-  const dismiss = el(heading,'button','ls-dialog-close');dismiss.type = 'button';dismiss.setAttribute('aria-label','Schließen');dismiss.innerHTML = cleitstand.icon('close');
-  const form = el(dialog,'form','settings-reset-form'), body = el(form,'div','settings-reset-body');
+  const {dialog, close:dismiss, form, content:body, footer} = btsUI.dialog.frame(owner, {
+   title:'Zurücksetzen auswählen', id, icon:'refresh', className:'leitstand-dialog settings-reset-dialog', contentClass:'settings-reset-body',
+  });
+  form.classList.add('settings-reset-form');
+  footer.classList.add('settings-reset-footer');
   el(body,'p','settings-reset-intro','Wähle das Ziel und die Daten aus. Im nächsten Schritt prüfst und bestätigst du die Auswahl.');
   const scope = el(body,'fieldset','settings-reset-scope');el(scope,'legend','','Wo zurücksetzen?');
   const target = el(scope,'select');target.name = 'reset_target';target.setAttribute('aria-label','Ziel des Zurücksetzens');
@@ -61,8 +61,8 @@ var btsResetSelection = (() => {
   gameScope.addEventListener('change',refresh);
   const fullHint = el(body,'p','settings-reset-note','Das vollständige Leeren des Turnierbestands ist nur in BTS verfügbar.');
   const summary = el(body,'p','settings-reset-summary');summary.setAttribute('role','status');
-  const footer = el(form,'div','settings-reset-footer'), cancel = el(footer,'button','btn','Abbrechen');cancel.type = 'button';
-  const next = el(footer,'button','btn','Auswahl prüfen');next.type = 'submit';next.name = 'reset_review';next.disabled = true;
+  const cancel = btsUI.button.append(footer,{label:'Abbrechen'});
+  const next = btsUI.button.append(footer,{label:'Auswahl prüfen',type:'submit',name:'reset_review',disabled:true,variant:'primary'});
   let done = false, resolve;
   const promise = new Promise(callback => {resolve = callback;});
   function finish(value) {

@@ -23,7 +23,7 @@ module.exports=async({c,open,previews})=>require('./call-status-benchmark')({c,o
    qa.foreignProjections=0;qa.tvRefreshes=0;const target=row('21'),other=row('22'),otherHTML=other.innerHTML;
    status({client_id:'21',battery:{level:.02,charging:false}});await btsAdminUpdates.whenSettled();await __statusBench.settle();
    qa.batteryFirst=document.querySelector('[data-tablet-client-id]').dataset.tabletClientId==='21';
-   qa.batteryCorrect=row('21')===target&&target.querySelector('.ls-tablet-percent').textContent==='2%';
+   qa.batteryCorrect=row('21')===target&&target.querySelector('.bts-ui-battery-value').textContent==='2%';
    qa.otherUnchanged=row('22')===other&&other.innerHTML===otherHTML;
    const before=qa.foreignProjections;status({client_id:'21',battery:{level:.99,charging:true}});await btsAdminUpdates.whenSettled();await __statusBench.settle();
    qa.batterySortCorrect=[...document.querySelectorAll('[data-tablet-client-id]')].map(node=>node.dataset.tabletClientId).join(',')==='23,22,21,24';
@@ -32,13 +32,13 @@ module.exports=async({c,open,previews})=>require('./call-status-benchmark')({c,o
    status({client_id:'new-tablet',online:true,panel_devicemode:'umpire',hostname:'New Tablet',battery:{level:.3}});await __statusBench.settle();
    qa.newTablet=!!row('new-tablet');status({client_id:'new-tablet',online:false});await __statusBench.settle();qa.offlineRemoved=!row('new-tablet');
    const alias={client_id:21,online:true,panel_devicemode:'umpire',hostname:'Legacy duplicate',battery:{level:.1}};curt.displays.push(alias);
-   status({client_id:21,battery:{level:.2}});await __statusBench.settle();qa.duplicateAliasCorrect=row('21').querySelector('.ls-tablet-percent').textContent==='99%';
+   status({client_id:21,battery:{level:.2}});await __statusBench.settle();qa.duplicateAliasCorrect=row('21').querySelector('.bts-ui-battery-value').textContent==='99%';
    curt.displays=curt.displays.filter(device=>device!==alias);
    status({client_id:'21',court_id:curt.courts[0]._id});await __statusBench.settle();const court=curt.courts[0],oldNumber=court.num;court.num='101';
-   status({client_id:'21',battery:{level:.88,charging:false}});await __statusBench.settle();qa.metadataFallback=row('21').querySelector('.ls-tablet-field').textContent==='101'&&row('21').querySelector('.ls-tablet-percent').textContent==='88%';
+   status({client_id:'21',battery:{level:.88,charging:false}});await __statusBench.settle();qa.metadataFallback=row('21').querySelector('.ls-tablet-field').textContent==='101'&&row('21').querySelector('.bts-ui-battery-value').textContent==='88%';
    court.num=oldNumber;status({client_id:'21',battery:{level:.87,charging:false}});await __statusBench.settle();
    const previous=row('21');ctournament.ui_show();await __statusBench.settle();const rebuilt=row('21');status({client_id:'21',battery:{level:.66,charging:false}});await btsAdminUpdates.whenSettled();await __statusBench.settle();
-   qa.rebuildCurrent=!previous.isConnected&&rebuilt===row('21')&&rebuilt.querySelector('.ls-tablet-percent').textContent==='66%';
+   qa.rebuildCurrent=!previous.isConnected&&rebuilt===row('21')&&rebuilt.querySelector('.bts-ui-battery-value').textContent==='66%';
    return {...qa,errors:__statusErrors};
   } finally {cleitstand.refreshTablets=refresh;cerror.silent=silent;}
  })()`);

@@ -1,3 +1,4 @@
+/* global btsUI */
 /* global change_queue_scheduler */
 /* global crouting, btsCourtAssignment, btsRemarksDialog, cerror, cmatch, ctournament, btp_entry_status, calc, btsAdminUpdates, btsUiBlocking, btsOfficialPicker, btsChoicePicker, btsDialogActions, btsMatchEditRules, match_scoring, ci18n, btsScoresheetRemarks */
 'use strict';
@@ -7,67 +8,20 @@
 var cleitstand = (function() {
   // Start the tiny clock fonts while the remaining modules/data are loading.
   if(typeof document!=='undefined')for(const font of ['12px "BTS Segment"','12px SEGMENT'])document.fonts?.load(font).catch(()=>{});
-  const paths = {
-    court: '<g stroke-width="1"><path d="M6 1h12v22H6ZM7.5 1v22M16.5 1v22M6 3h12M6 8.5h12M6 15.5h12M6 21h12M12 1v7.5M12 15.5V23"/><path d="M3.5 12h17" stroke-width="1.5"/></g>',
-    home: '<path d="m3 10 9-7 9 7v10H3Z"/><path d="M9 20v-7h6v7"/>',
-    people: '<circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3M16 4a3 3 0 0 1 0 6M17 13a5 5 0 0 1 4 5v2"/>',
-    mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M8 22h8"/>',
-    settings: '<path d="m10 3 4 0 1 3 3 1 3-1 2 4-2 2v3l1 2-3 3-3-1-2 1-1 3H9l-1-3-3-1-2 1-2-4 2-2v-3l-1-2 3-3 3 1 2-1Z"/><circle cx="12" cy="12" r="3"/>',
-    monitor: '<rect x="3" y="3" width="18" height="13" rx="2"/><path d="M8 21h8M12 16v5"/>',
-    tablet: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M10 18h4"/>',
-    tabletOff: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M10 18h4M3 3l18 18"/>',
-    battery: '<rect x="2" y="6" width="18" height="12" rx="2"/><path d="M22 10v4"/>',
-    bolt: '<path d="m13 2-9 12h7l-1 8 10-12h-7Z"/>',
-    umpire: '<circle cx="9" cy="4" r="2"/><path d="M7 8h6v5h5v8M7 8v7h8M7 15v6M7 18h8M4 21h6"/>',
-    serviceJudge: '<path d="M4 4h13v7H4ZM7 2h13v7M4 7h13M17 7h3M12 11v8M6 22l6-3 6 3M12 19v3"/>',
-    logs: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3" cy="6" r=".7"/><circle cx="3" cy="12" r=".7"/><circle cx="3" cy="18" r=".7"/>',
-    sheet: '<rect x="4" y="3" width="16" height="18" rx="1"/><path d="M4 8h16M4 13h16M4 18h16M10 8v13"/>',
-    certificate: '<path d="M19 12V3H3v18h8M7 7h8M7 11h4"/><circle cx="16" cy="16" r="3"/><path d="m14 18-1 4 3-1 3 1-1-4"/>',
-    search: '<circle cx="10" cy="10" r="6"/><path d="m15 15 6 6"/>',
-    chevron: '<path d="m9 5 7 7-7 7"/>',
-    down: '<path d="m6 9 6 6 6-6"/>',
-    check: '<path d="m5 12 4 4L20 5"/>',
-    close: '<path d="m6 6 12 12M6 18 18 6"/>',
-    maximize: '<path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/>',
-    minimize: '<path d="M3 8h5V3M21 8h-5V3M8 21v-5H3M16 21v-5h5"/>',
-    more: '<circle cx="4" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="20" cy="12" r="1"/>',
-    edit: '<path d="m15 3 6 6M4 20l4-1L21 6l-4-4L4 15Z"/>',
-    history: '<path d="M3 10a9 9 0 1 1 2 9M3 3v7h7M12 7v6l4 2"/>',
-    code: '<path d="m8 5-6 7 6 7M16 5l6 7-6 7M14 2l-4 20"/>',
-    play: '<path d="m8 4 12 8-12 8Z"/>',
-    pause: '<path d="M8 4v16M16 4v16"/>',
-    speaker: '<path d="m11 3-6 5H2v8h3l6 5ZM15 8a6 6 0 0 1 0 8M18 4a11 11 0 0 1 0 16"/>',
-    refresh: '<path d="M20 9a8 8 0 0 0-14-5L3 7M3 2v5h5M4 15a8 8 0 0 0 14 5l3-3M21 22v-5h-5"/>',
-    download: '<path d="M12 2v14m-5-5 5 5 5-5M3 16v5h18v-5"/>',
-    upload: '<path d="M12 16V2m-5 5 5-5 5 5M3 16v5h18v-5"/>',
-    plus: '<path d="M12 4v16M4 12h16"/>',
-    copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V3H3v13h5"/>',
-    trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/>',
-    arrow: '<path d="M3 12h18m-6-6 6 6-6 6"/>',
-    alert: '<path d="m12 3 10 18H2Z"/><path d="M12 9v5M12 17v1"/>',
-    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1"/>',
-    bell: '<path d="M4 17h16l-2-3V9a6 6 0 0 0-12 0v5ZM10 21h4"/>',
-    shield: '<path d="m12 2 8 3v7c0 5-8 10-8 10S4 17 4 12V5Z"/><path d="m8 11 3 3 5-6"/>',
-    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v7l4 2"/>',
-    calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6M17 2v6M3 11h18"/>',
-    folder: '<path d="M3 5h7l2 3h9v13H3Z"/>',
-    server: '<rect x="3" y="3" width="18" height="7" rx="1"/><rect x="3" y="14" width="18" height="7" rx="1"/><path d="M7 6h1M7 17h1M12 6h6M12 17h6"/>',
-    arrowUp: '<path d="M12 21V3m-6 6 6-6 6 6"/>',
-    arrowDown: '<path d="M12 3v18m-6-6 6 6 6-6"/>',
-    arrowLeft: '<path d="M21 12H3m6-6-6 6 6 6"/>',
-    layout: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M16 9v12"/>',
-    grip: '<circle cx="8" cy="5" r="1"/><circle cx="16" cy="5" r="1"/><circle cx="8" cy="12" r="1"/><circle cx="16" cy="12" r="1"/><circle cx="8" cy="19" r="1"/><circle cx="16" cy="19" r="1"/>',
-    collapse: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18m7-12-3 3 3 3"/>',
-    export: '<path d="M12 3H3v18h18v-9M14 2h8v8m0-8L11 13"/>',
-    save: '<path d="M3 3h15l3 3v15H3ZM7 3v6h10V3M7 21v-7h10v7"/>',
-    flag: '<path d="M5 22V3c5-5 9 5 15 0v12c-6 5-10-5-15 0"/>',
-    sort: '<path d="M4 5h16M4 12h11M4 19h6"/>',
-    chart: '<path d="M3 3v18h19M6 16l4-6 5 3 6-8"/>',
-    eyeOff: '<path d="m3 3 18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A12 12 0 0 1 21 12a15 15 0 0 1-3.2 4.1M6.3 6.3A15 15 0 0 0 3 12s3 7 9 7a11 11 0 0 0 5.7-1.7"/>',
-  };
-  const icon = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${paths[name] || paths.info}</svg>`;
-  const button = (label, action = 'demo', symbol, kind = '', extra = '') => `<button type="button" class="btn ${kind}" data-action="${action}" ${extra}>${symbol ? icon(symbol) : ''}${label}</button>`;
-  const tiny = (name, action, label, extra = '') => button('', action, name, 'icon-only', `title="${label}" aria-label="${label}" ${extra}`);
+  const icon = name => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${btsUI.icons.legacyContent(name)}</svg>`;
+  function actionButton(parent, label, symbol, action, {signal, compact = false} = {}) {
+    const doc = parent.ownerDocument;
+    const node = btsUI.button.create({document:doc, label, icon:symbol, compact});
+    if (action) node.addEventListener('click', action, {signal});
+    parent.append(node);
+    return node;
+  }
+  function button(label, action, symbol, attributes = {}, {iconOnly = false, primary = false} = {}) {
+    const node = btsUI.button.create({label, icon:symbol, iconOnly, compact:true, variant:primary ? 'primary' : 'default'});
+    node.dataset.action = action;
+    for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+    return node.outerHTML;
+  }
   const boardCards = [
     {id:'operators',label:'Nächste Tabletbediener',width:1.1}, {id:'rotation',label:'Rotation',width:1.5}, {id:'announcement',label:'Freie Durchsage',width:1.45},
     {id:'device',label:'Auf diesem Gerät',width:1.35}, {id:'automation',label:'Automatik',width:1.15},
@@ -109,7 +63,7 @@ var cleitstand = (function() {
   function nextDensity() {return densityModes[(densityModes.indexOf(state.density)+1)%densityModes.length];}
   function densityControl(node) {
     const label=densityLabels[state.density],next=densityLabels[nextDensity()];
-    if(node.textContent.trim()!==label)node.innerHTML=icon('logs')+label;
+    btsUI.button.setLabel(node,label);
     node.title='Ansicht wechseln: '+next;
     node.setAttribute('aria-label','Ansicht: '+label+'. Wechseln zu '+next+'.');
   }
@@ -239,12 +193,12 @@ var cleitstand = (function() {
     deferredFrame=requestAnimationFrame(refresh);return true;
   }
   const tabletSignatures=new WeakMap();
-  const scoreViews=new WeakMap(),rowViews=new WeakMap();
+  const rowViews=new WeakMap();
   let searchControl=null;
   function readStorage(key) {try{return localStorage.getItem(key);}catch{return null;}}
   function writeStorage(key,value) {try{localStorage.setItem(key,value);return true;}catch{return false;}}
   function el(parent,tag,className,text) {const node=document.createElement(tag);if(className)node.className=className;if(text!=null)node.textContent=text;if(parent)parent.append(node);return node;}
-  function toast(text) {if(!root)return;let node=root.querySelector('.board-toast');if(!node){node=el(root,'div','board-toast');node.setAttribute('role','status');}node.textContent=text;node.hidden=false;clearTimeout(toast.timeout);toast.timeout=setTimeout(()=>{node.hidden=true;},3200);}
+  function toast(text) {if(!root)return;let node=root.querySelector('.board-toast');if(!node){node=btsUI.notice(root,{className:'board-toast',variant:'toast'});}node.textContent=text;node.hidden=false;clearTimeout(toast.timeout);toast.timeout=setTimeout(()=>{node.hidden=true;},3200);}
   function active(node) {return !!root&&node?.closest?.('.leitstand')===root;}
   function nameParts(person={}) {
     const clean=value=>String(value||'').trim().replace(/\s+/g,' ');
@@ -290,6 +244,11 @@ var cleitstand = (function() {
     nameTooltip(target,{full,shortened:label!==full});
   }
   function checkInTarget(target,editable,checked) {
+    const state=target.matches('.player') ? target : target.closest('.person');
+    if(state) {
+      const tone=state.matches('.entry_blocked')?'blocked':state.matches('.now_playing')?'warning':state.matches('.no_status')?'neutral':state.matches('.checked_in')?'success':state.matches('.not_checked_in')?'error':'neutral';
+      btsUI.person(target,tone);
+    }
     const action=editable?ci18n(checked?'match:check_out':'match:check_in'):'';
     if(action) {
       setAttribute(target,'data-check-in-action',action);setAttribute(target,'role','button');setAttribute(target,'tabindex',0);setAttribute(target,'aria-pressed',String(checked));
@@ -906,15 +865,25 @@ var cleitstand = (function() {
         let controls=card.querySelector('.card-layout-controls');
         if(!controls) {controls=document.createElement('div');controls.className='card-layout-controls';card.prepend(controls);}
         controls.hidden=!state.layoutEditing;
-        const attrs=`data-card-id="${id}"`;
-        const reorder=zone==='hidden'?'':tiny(zone==='top'?'arrowLeft':'arrowUp','layout-card-earlier',definition.label+' vorher platzieren',`${attrs} ${index===0?'disabled':''}`)+tiny(zone==='top'?'arrow':'arrowDown','layout-card-later',definition.label+' danach platzieren',`${attrs} ${index===ids.length-1?'disabled':''}`);
-        const zoneButton=button(zone==='top'?'Sidebar':'Oben','layout-card-zone',zone==='top'?'layout':'arrowUp','sm',`${attrs} title="${definition.label} ${zone==='top'?'in die rechte Sidebar':'über die Spiele'} verschieben"`);
-        const visibility=zone==='hidden'?button('Sidebar','layout-card-sidebar','layout','sm',`${attrs} title="${definition.label} in die rechte Sidebar verschieben"`):tiny('eyeOff','layout-card-hide',definition.label+' ausblenden',attrs);
-        controls.innerHTML=`<span class="card-drag-handle" data-card-drag="${id}" draggable="${state.layoutEditing}" title="${definition.label} ziehen">${icon('grip')}<span>Verschieben</span></span><div class="row">${reorder}${zoneButton}${visibility}</div>`;
+        const attrs = {'data-card-id':id,'data-size':'inline'};
+        const iconAction = (symbol, action, label, disabled = false) => button(label,action,symbol,
+          disabled ? {...attrs, disabled:''} : attrs, {iconOnly:true});
+        const reorder = zone === 'hidden' ? '' :
+          iconAction(zone === 'top' ? 'arrowLeft' : 'arrowUp','layout-card-earlier',definition.label+' vorher platzieren',index === 0) +
+          iconAction(zone === 'top' ? 'arrow' : 'arrowDown','layout-card-later',definition.label+' danach platzieren',index === ids.length-1);
+        const zoneButton = button(zone === 'top' ? 'Sidebar' : 'Oben','layout-card-zone',zone === 'top' ? 'layout' : 'arrowUp',
+          {...attrs,title:definition.label+(zone === 'top' ? ' in die rechte Sidebar' : ' über die Spiele')+' verschieben'});
+        const visibility = zone === 'hidden' ? button('Sidebar','layout-card-sidebar','layout',
+          {...attrs,title:definition.label+' in die rechte Sidebar verschieben'}) : iconAction('eyeOff','layout-card-hide',definition.label+' ausblenden');
+        controls.innerHTML=`<div class="row">${reorder}${zoneButton}${visibility}</div>`;
+        const move = btsUI.handle(controls,{className:'card-drag-handle',label:'Verschieben',title:definition.label+' ziehen'});
+        move.dataset.cardDrag=id;move.draggable=state.layoutEditing;controls.prepend(move);
         let size=card.querySelector('.card-size-controls');
         if(zone==='sidebar'&&!size) {
           size=el(card,'div','card-size-controls');
-          size.innerHTML=`<button type="button" class="card-resize-handle" role="separator" aria-orientation="horizontal" aria-label="Höhe von ${definition.label}" aria-valuemin="${cardMinHeight}" aria-valuemax="${cardMaxHeight}" title="Höhe ziehen oder mit den Pfeiltasten ändern">${icon('grip')}<span>Höhe ziehen</span></button>`+button('Auto','layout-card-height-auto','refresh','sm',`${attrs} title="Automatische Höhe wiederherstellen"`);
+          size.innerHTML=button('Auto','layout-card-height-auto','refresh',{...attrs,title:'Automatische Höhe wiederherstellen'});
+          const grip=btsUI.handle(size,{className:'card-resize-handle',resize:true,label:'Höhe ziehen',title:'Höhe von '+definition.label,min:cardMinHeight,max:cardMaxHeight});
+          grip.title='Höhe ziehen oder mit den Pfeiltasten ändern';size.prepend(grip);
         }
         if(size)size.hidden=!state.layoutEditing||zone!=='sidebar';
         applyCardHeight(card,zone);
@@ -983,36 +952,44 @@ var cleitstand = (function() {
     }
     return {zone,before,container,card,after};
   }
-  let modalSequence=0;
   function modal(title,build,symbol='info') {
-    const opener=document.activeElement,dialog=el(document.body,'dialog','leitstand-dialog');
-    const heading=el(dialog,'div','dialog-heading'),caption=el(heading,'h2');caption.innerHTML=icon(symbol);el(caption,'span','',title);
-    caption.id='ls-modal-title-'+(++modalSequence);dialog.setAttribute('aria-labelledby',caption.id);
-    const close=el(heading,'button','ls-dialog-close');close.innerHTML=icon('close');close.type='button';close.setAttribute('aria-label','Schließen');
-    close.onclick=()=>dialog.close();
-    dialog.addEventListener('close',()=>{dialog.remove();if(opener?.isConnected)opener.focus({preventScroll:true});},{once:true});
-    const body=el(dialog,'div','dialog-content');build(body,dialog);dialog.showModal();return dialog;
+    const opener = document.activeElement;
+    const {dialog,close,content,footer} = btsUI.dialog.frame(document.body, {
+      title, icon:symbol, className:'leitstand-dialog', contentClass:'dialog-content', withForm:false,
+    });
+    close.classList.add('ls-dialog-close');
+    close.onclick = () => dialog.close();
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      if (opener?.isConnected) opener.focus({preventScroll:true});
+    }, {once:true});
+    build(content,dialog,footer);
+    footer.hidden = !footer.childElementCount;
+    dialog.showModal();
+    return dialog;
   }
   let callStatusView=null;
   const callStateLabels={ready:'Erfüllt',blocked:'Nicht erfüllt',unknown:'Keine Detaildaten',disabled:'Deaktiviert'};
   const callSummaryLabels={ready:'Möglich',blocked:'Derzeit blockiert',unknown:'Noch keine Daten',disabled:'Deaktiviert'};
   function callState(node,value,summary=false) {
     const state=value.state;
+    const tone=state==='ready' ? 'success' : state==='blocked' ? 'warning' : 'neutral';
+    setAttribute(node,'data-tone',tone);
     setAttribute(node,'data-state',state);
     if(value.note)setAttribute(node,'title',value.note);else if(node.hasAttribute('title'))node.removeAttribute('title');
     const text=(summary?callSummaryLabels:callStateLabels)[state];if(node.textContent!==text)node.textContent=text;
   }
   function createCallGroup(parent,value,onCourt) {
-    const node=el(parent,onCourt?'details':'section','ls-call-group');node.dataset.group=value.key;
+    const node=onCourt?btsUI.disclosure(parent,'ls-call-group'):el(parent,'section','ls-call-group');node.dataset.group=value.key;
     if(onCourt)node.open=value.preferred;
     const heading=el(node,onCourt?'summary':'h4','ls-call-group-heading');
-    const title=el(heading,'span'),status=el(heading,'span','ls-call-state');
+    const title=el(heading,'span'),status=btsUI.badge(heading,'',{className:'ls-call-state'});
     const body=el(node,'div','ls-call-group-body');
-    const missing=el(body,'p','ls-call-empty','Keine Detailregeln empfangen. Eine Freigabe lässt sich daraus nicht ableiten.');
+    const missing=btsUI.empty(body,'ls-call-empty','Keine Detailregeln empfangen. Eine Freigabe lässt sich daraus nicht ableiten.');
     const blocked=el(body,'div','ls-call-blockers');el(blocked,'p','ls-call-section-title','Diese Voraussetzungen fehlen:');
     const blockedList=el(blocked,'ul','ls-call-rules');
-    const passed=el(body,'details','ls-call-checks'),passedSummary=el(passed,'summary'),passedList=el(passed,'ul','ls-call-rules');
-    const disabled=el(body,'details','ls-call-checks'),disabledSummary=el(disabled,'summary'),disabledList=el(disabled,'ul','ls-call-rules');
+    const passed=btsUI.disclosure(body,'ls-call-checks'),passedSummary=el(passed,'summary'),passedList=el(passed,'ul','ls-call-rules');
+    const disabled=btsUI.disclosure(body,'ls-call-checks'),disabledSummary=el(disabled,'summary'),disabledList=el(disabled,'ul','ls-call-rules');
     return {node,title,status,missing,blocked,passed,passedSummary,disabled,disabledSummary,lists:{blocked:blockedList,ready:passedList,disabled:disabledList},rows:new Map()};
   }
   function updateCallGroup(view,value) {
@@ -1049,8 +1026,10 @@ var cleitstand = (function() {
   }
   function refreshCallStatus(matchIds) {
     const view=callStatusView;if(!view||!view.dialog.isConnected)return;
-    if(matchIds&&!matchIds.has(view.matchId))return;
+    // Court availability also changes when another match moves on or off a court.
+    if(matchIds && !matchIds.has(view.matchId) && !view.onCourt)return;
     const match=model.matches.find(item=>String(item._id)===view.matchId),data=cmatch.get_call_status(match);
+    view.onCourt = data.on_court;
     const signature=JSON.stringify(data);if(view.signature===signature)return;view.signature=signature;
     const scroll=view.body.scrollTop;
     const title='Aufrufstatus · Spiel '+(data.number??view.number);
@@ -1060,7 +1039,7 @@ var cleitstand = (function() {
     for(const [key,item]of view.summaries)if(!summaryKeys.has(key)){item.node.remove();view.summaries.delete(key);}
     data.summary.forEach((value,index)=>{
       let item=view.summaries.get(value.key);
-      if(!item){const node=el(view.summary,'div','ls-call-summary-row');item={node,label:el(node,'strong'),status:el(node,'span','ls-call-state')};view.summaries.set(value.key,item);}
+      if(!item){const node=el(view.summary,'div','ls-call-summary-row');item={node,label:el(node,'strong'),status:btsUI.badge(node,'',{className:'ls-call-state'})};view.summaries.set(value.key,item);}
       if(item.label.textContent!==value.title)item.label.textContent=value.title;
       callState(item.status,value,true);if(view.summary.children[index]!==item.node)view.summary.insertBefore(item.node,view.summary.children[index]||null);
     });
@@ -1086,11 +1065,11 @@ var cleitstand = (function() {
   function callStatus(matchId) {
     if(callStatusView)return;
     const match=model.matches.find(item=>String(item._id)===String(matchId));if(!match)return;
-    modal('Aufrufstatus · Spiel '+match.setup.match_num,(body,dialog)=>{
+    modal('Aufrufstatus · Spiel '+match.setup.match_num,(body,dialog,footer)=>{
       dialog.classList.add('ls-call-status-dialog');
       const summary=el(body,'div','ls-call-summary');summary.setAttribute('role','status');summary.setAttribute('aria-live','polite');
-      const message=el(body,'p','ls-call-empty'),content=el(body,'div','ls-call-locations');
-      const footer=el(dialog,'div','ls-dialog-footer'),close=el(footer,'button','btn','Schließen');close.type='button';close.onclick=()=>dialog.close();
+      const message=btsUI.empty(body,'ls-call-empty'),content=el(body,'div','ls-call-locations');
+      const close=btsUI.button.append(footer,{label:'Schließen'});close.onclick=()=>dialog.close();
       callStatusView={dialog,body,summary,message,content,matchId:String(matchId),number:match.setup.match_num,summaries:new Map(),locations:new Map()};
       dialog.addEventListener('close',()=>{if(callStatusView?.dialog===dialog)callStatusView=null;},{once:true});
       refreshCallStatus();
@@ -1145,7 +1124,7 @@ var cleitstand = (function() {
       const form=el(body,'form'),label=el(form,'label','','Spiel auswählen'),select=el(label,'select');select.required=true;
       const empty=el(form,'p');empty.setAttribute('role','status');
       const footer=el(form,'div','ls-court-assignment-actions');
-      const submit=el(footer,'button','btn primary','Zuweisen');submit.type='submit';
+      const submit=btsUI.button.append(footer,{label:'Zuweisen',type:'submit',variant:'primary'});
       const view=assignmentView={dialog,select,submit,empty,courtId:court._id,signature:null,initialized:false};
       dialog.addEventListener('close',()=>{if(assignmentView===view)assignmentView=null;},{once:true});
       select.onchange=refreshCourtAssignment;refreshCourtAssignment();
@@ -1175,9 +1154,11 @@ var cleitstand = (function() {
   }
   function setAttribute(node,name,value) {if(node.getAttribute(name)!==String(value))node.setAttribute(name,String(value));}
   function actionIcon(node,name,label) {
-    if(!node)return;if(node.dataset.lsActionIcon!==name) {node.innerHTML=icon(name);node.dataset.lsActionIcon=name;}setAttribute(node,'aria-label',label||node.title||name);
+    if(!node)return;
+    const size = node.matches('.match_manual_call_button,.match_begin_to_play_button') ? 'wide' :
+      node.closest('.unassigned_tableoperators_container') ? 'queue' : 'small';
+    btsUI.button.inline(node,{icon:name,label:label||node.title||name,size});
     if(!node.classList.contains('ls-icon-action'))node.classList.add('ls-icon-action');
-    if(node.tagName!=='BUTTON'&&node.tagName!=='A') {setAttribute(node,'role','button');setAttribute(node,'tabindex',0);}
   }
   function preparationIcon(node,location,tournamentKey) {
     const short=String(location.short_name||'').trim()||String(location.name||'').trim().split(/\s+/).filter(Boolean).map(word=>Array.from(word)[0]).join('').slice(0,3).toLocaleUpperCase();
@@ -1226,6 +1207,7 @@ var cleitstand = (function() {
   }
   function ensureHead(table,planned=false) {
     if(!table||table.dataset.leitstandHead)return;
+    btsUI.enhanceTable(table,{variant:'schedule',fixed:true});
     if(!table.parentElement.classList.contains('table-wrap')) {const wrap=el(null,'div','table-wrap');table.replaceWith(wrap);wrap.append(table);}
     const finished=!!table.closest('.finished_container');
     setClass(table,'ls-planned-table',planned);
@@ -1247,7 +1229,7 @@ var cleitstand = (function() {
     if(finished)for(const [index,key] of ['number','plan','start','end'].entries()) {
       const heading=head.rows[0].cells[index+2],label=heading.textContent;
       heading.textContent='';heading.scope='col';heading.setAttribute('aria-sort','none');
-      const control=el(heading,'button','ls-time-sort',label);control.type='button';control.dataset.action='finished-sort';control.dataset.sortKey=key;
+      const control=btsUI.button.append(heading,{label,variant:'sort'});control.classList.add('ls-time-sort');control.dataset.action='finished-sort';control.dataset.sortKey=key;
     }
   }
   const clockCells=new WeakMap();
@@ -1379,7 +1361,7 @@ var cleitstand = (function() {
         if(!header) {header=el(null,'tr','ls-date-row');setAttribute(header,'role','row');headers.set(id,header);}
         if(!header.firstChild||header.dataset.date!==key) {
           header.replaceChildren();header.dataset.date=key;
-          const cell=el(header,'th'),toggle=el(cell,'button','ls-date-toggle');setAttribute(cell,'role','rowheader');toggle.type='button';toggle.dataset.action='date-toggle';
+          const cell=el(header,'th'),toggle=btsUI.button.enhance(el(cell,'button','ls-date-toggle'),'group');setAttribute(cell,'role','rowheader');toggle.type='button';toggle.dataset.action='date-toggle';
           const label=el(toggle,'span','ls-date-label');label.innerHTML=icon('chevron')+icon('calendar');label.firstChild.classList.add('ls-date-chevron');
           const text=el(label,day?'time':'span','',day?.label||'Datum nicht erfasst');if(day)text.dateTime=key;
         }
@@ -1547,50 +1529,14 @@ var cleitstand = (function() {
   }
   function score(node,text=node.textContent) {
     if(!active(node)&&!node.closest('.ls-match-dialog'))return false;
-    text=String(text||'');
-    let view=scoreViews.get(node);
-    if(view?.text===text&&view.first===node.firstChild)return true;
-    const sets=text.trim().split(/\s+[·]?\s*|\s*·\s*/).filter(Boolean);
-    if(!sets.length||!sets.every(value=>/^\d+:\d+$/.test(value))) {
-      if(node.textContent!==text)node.textContent=text;
-      if(node.getAttribute('aria-label')!==text)node.setAttribute('aria-label',text);
-      scoreViews.set(node,{text,first:node.firstChild});return true;
-    }
-    if(!view?.sets||view.first!==node.firstChild) {node.replaceChildren();view={sets:[]};}
-    if(!node.classList.contains('ls-scoreline'))node.classList.add('ls-scoreline');
-    for(const [index,value] of sets.entries()) {
-      let set=view.sets[index];
-      if(!set) {
-        const frame=el(node,'span','ls-set-score'),home=el(frame,'span','score-home',''),colon=el(frame,'span','score-colon',':'),away=el(frame,'span','score-away','');
-        home.append(document.createTextNode(''));away.append(document.createTextNode(''));
-        set={frame,home:home.firstChild,away:away.firstChild,colon};view.sets.push(set);
-      }
-      const points=value.split(':');
-      if(set.home.nodeValue!==points[0])set.home.nodeValue=points[0];
-      if(set.away.nodeValue!==points[1])set.away.nodeValue=points[1];
-    }
-    while(view.sets.length>sets.length)view.sets.pop().frame.remove();
-    if(node.getAttribute('aria-label')!==text)node.setAttribute('aria-label',text);
-    view.text=text;view.first=node.firstChild;scoreViews.set(node,view);return true;
+    btsUI.score(node,text);
+    return true;
   }
   function timerDisplay(node,value) {
     if(!active(node))return false;
-    const previous=node.querySelector('.timer-value')?.textContent;
-    let text=String(value);if(/^\d+$/.test(text)){const seconds=Number(text);text=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');}
-    let sign=node.querySelector('.timer-sign'),digits=node.querySelector('.timer-digits');
-    if(sign&&digits&&previous===text)return true;
-    if(!sign||!digits) {node.innerHTML=icon('clock');const time=el(node,'span','timer-value');sign=el(time,'span','timer-sign');digits=el(time,'span','timer-digits');}
-    const negative=text.startsWith('-'),signText=negative?'-':'';if(sign.textContent!==signText)sign.textContent=signText;
-    const parts=(negative?text.slice(1):text).split(/(\d+)/).filter(Boolean);
-    const existing=[...digits.childNodes];
-    if(existing.length===parts.length&&parts.every((part,index)=>/^\d+$/.test(part)?existing[index].nodeType===1:existing[index].nodeType===3)) {
-      // Preserve text nodes too, avoiding child-list notifications and
-      // unnecessary style work for every running clock.
-      parts.forEach((part,index)=>{const text=existing[index].nodeType===3?existing[index]:existing[index].firstChild;if(text.nodeValue!==part)text.nodeValue=part;});
-    } else digits.replaceChildren(...parts.map(part=>/^\d+$/.test(part)?el(null,'span','timer-number',part):document.createTextNode(part)));
-    if(node.getAttribute('role')!=='timer')node.setAttribute('role','timer');node.setAttribute('aria-label',text);
-    const time=digits.parentElement;
-    const positiveLong=!negative&&text.length>4;if(time.classList.contains('timer-positive-long')!==positiveLong)setClass(time,'timer-positive-long',positiveLong);
+    const time=btsUI.timer(node,value);
+    const digits=time.querySelector('.timer-digits');
+    const negative=time.textContent.startsWith('-');
     if(!timerValues.has(time)) {timerValues.add(time);timerObserver?.observe(time);}
     // Segment digits have equal advance widths. Only the form changes the
     // fitting; retain the deliberately narrower gap before a leading one.
@@ -1790,7 +1736,7 @@ var cleitstand = (function() {
       if(!node.classList.contains('ls-icon-action'))node.classList.add('ls-icon-action');
       setAttribute(node,'role','button');setAttribute(node,'tabindex',0);
       if(place.name&&!node.title.includes(place.name))node.title+=' · '+place.name;
-      setAttribute(node,'aria-label',node.title);
+      btsUI.button.inline(node,{label:node.title,size:'location'});
     });
     if(!preparationOnly) {
       row.querySelectorAll('.umpire_and_tablet .umpire,.umpire_and_tablet .service_judge,.umpire_and_tablet .tablet,.no_umpire').forEach(node=>{
@@ -1798,9 +1744,8 @@ var cleitstand = (function() {
         if(!node.classList.contains('ls-role-icon')){node.innerHTML=icon(name);node.classList.add('ls-role-icon');}setAttribute(node,'aria-label',name==='umpire'?'Schiedsrichter':name==='serviceJudge'?'Aufschlagrichter':name==='tablet'?'Tabletbedienung':'Offizielle zuweisen');
       });
       row.querySelectorAll('[data-check-in-action]').forEach(node=>{setAttribute(node,'tabindex',0);setAttribute(node,'role','button');});
-      row.querySelectorAll('.match_confirm_button').forEach(node=>{for(const name of ['btn','success'])if(!node.classList.contains(name))node.classList.add(name);if(node.textContent!=='✓ Bestätigen')node.textContent='✓ Bestätigen';setAttribute(node,'role','button');setAttribute(node,'tabindex',0);});
+      row.querySelectorAll('.match_confirm_button').forEach(node=>btsUI.button.inline(node,{icon:'check',label:'Bestätigen',size:'confirm',showLabel:true}));
     }
-    row.querySelectorAll('.preparation_debug_icon').forEach(node=>{if(!node.dataset.lsInfo)node.innerHTML=icon('info');setAttribute(node,'role','button');setAttribute(node,'tabindex',0);setAttribute(node,'aria-label','Aufrufstatus anzeigen');if(!node.dataset.lsInfo){node.dataset.lsInfo='true';node.onclick=()=>callStatus(row.dataset.match_id);}});
     if(row.closest('.ls-planned-table')) {
       const calls=row.querySelector('td.call_td'),buttons=[...calls.querySelectorAll('.match_preparation_call_button')];
       let group=calls.querySelector('.ls-preparation-calls');
@@ -1883,9 +1828,9 @@ var cleitstand = (function() {
     let view=finishedPages.get(container);
     if(!view){
       const controls=el(container,'div','ls-history-pages'),caption=el(controls,'span');
-      const more=el(controls,'button','btn','Weitere 50 anzeigen');more.type='button';
-      const all=el(controls,'button','btn','Alle anzeigen');all.type='button';
-      const fewer=el(controls,'button','btn','Nur 50 anzeigen');fewer.type='button';
+      const more=btsUI.button.append(controls,{label:'Weitere 50 anzeigen',compact:true});
+      const all=btsUI.button.append(controls,{label:'Alle anzeigen',compact:true});
+      const fewer=btsUI.button.append(controls,{label:'Nur 50 anzeigen',compact:true});
       const update=value=>{finishedLimit=value;writeStorage(finishedLimitKey,value===Infinity?'all':'50');pageFinished(container);};
       more.onclick=()=>update(finishedLimit+50);all.onclick=()=>update(Infinity);fewer.onclick=()=>update(50);
       view={controls,caption,more,all,fewer};finishedPages.set(container,view);
@@ -1904,7 +1849,7 @@ var cleitstand = (function() {
     if(finished&&heading.firstChild?.nodeType===3&&heading.firstChild.data!=='Beendete Spiele')heading.firstChild.data='Beendete Spiele';
     const rows=[...container.querySelectorAll('.match_table>tbody>tr[data-match_id]')],visible=rows.filter(row=>(!row.hidden||row.hasAttribute('data-ls-startup-deferred'))&&!row.classList.contains('do_not_show')).length;
     const attribute=finished?'data-finished-count':'data-unassigned-count';
-    const count=heading.querySelector('['+attribute+']')||el(heading,'span','title-count');setAttribute(count,attribute,'');
+    const count=heading.querySelector('['+attribute+']')||btsUI.badge(heading,'',{className:'title-count'});setAttribute(count,attribute,'');
     const text=' '+(visible===rows.length?rows.length:visible+' von '+rows.length);
     if(count.textContent!==text)count.textContent=text;
   }
@@ -1976,7 +1921,7 @@ var cleitstand = (function() {
       const debug=container.querySelector('.preparation_frontier_debug');
       if(debug) {
         let details=debug.closest('details');
-        if(!details) {details=el(null,'details','board-hints');el(details,'summary','','Vorbereitungsdetails');debug.replaceWith(details);details.append(debug);changed=true;}
+        if(!details) {details=btsUI.disclosure(debug.parentNode,'board-hints');el(details,'summary','','Vorbereitungsdetails');debug.replaceWith(details);details.append(debug);changed=true;}
         if(heading&&details.parentElement!==heading){heading.append(details);changed=true;}
       }
     }
@@ -1993,8 +1938,8 @@ var cleitstand = (function() {
     for(const hint of node.querySelectorAll('.court,.tablet_inline,.tabletoperator_waiting_inline')) {
       if(hint.classList.contains('ls-resource-hint'))continue;
       layoutChanged=true;const waiting=hint.classList.contains('tabletoperator_waiting_inline'),playing=hint.classList.contains('court'),court=hint.textContent.trim();
-      hint.innerHTML=playing?'':icon('tablet')+(waiting?icon('clock'):'');
-      if(!waiting)el(hint,'span','ls-resource-court',court);
+      hint.innerHTML=waiting?icon('tabletWaiting'):playing?'':icon('tablet');
+      if(!waiting)btsUI.icons.court(hint,court);
       hint.classList.add('ls-resource-hint');hint.setAttribute('role','img');
       hint.title=waiting?'Wartet auf Tabletbedienung':(playing?'Spielt auf Feld ':'Tabletbedienung auf Feld ')+court;
       hint.setAttribute('aria-label',hint.title);
@@ -2089,7 +2034,8 @@ var cleitstand = (function() {
     if(tools&&!tools.querySelector('.ls-match-open')) {
       const legacyEdit=tools.querySelector('.match_edit_button');
       if(tools.hasChildNodes()) {const old=el(null,'span','ls-native-tools');old.hidden=true;old.append(...tools.childNodes);tools.append(old);}
-      const open=el(tools,'button','btn icon-only ls-match-open');open.type='button';open.innerHTML=icon('more');open.title='Spiel '+match.setup.match_num+' öffnen';open.setAttribute('aria-label',open.title);
+      const open=el(tools,'button','ls-match-open');open.type='button';open.title='Spiel '+match.setup.match_num+' öffnen';
+      btsUI.button.inline(open,{icon:'more',label:open.title,size:'menu'});
       open.onclick=()=>{dialogOpener=open;if(legacyEdit)legacyEdit.click();else cmatch.edit(match._id);};
     }
     const property=tr.querySelector('.match_properties');
@@ -2186,7 +2132,7 @@ var cleitstand = (function() {
     ensureHead(tr.closest('table'));const target=tr.querySelector('td.empty_element');
     const marker=tr.querySelector('td.actions');if(marker)marker.innerHTML=court.is_active?icon('plus'):'';
     if(target) {target.colSpan=7;target.textContent='';el(target,'strong','',court.is_active?'Feld frei · Spiel zuweisen':'Feld gesperrt');el(target,'span','drop-instruction',court.is_active?'Spiel hierher ziehen oder „Zuweisen“ wählen.':'Für den Spielbetrieb deaktiviert.');}
-    const calls=el(tr,'td','call_td'),assign=el(calls,'button','btn attention','＋ Zuweisen');assign.type='button';assign.disabled=!court.is_active;assign.onclick=()=>assignCourt(court);
+    const calls=el(tr,'td','call_td'),assign=btsUI.button.append(calls,{label:'Zuweisen',icon:'plus',variant:'warning',size:'table'});assign.disabled=!court.is_active;assign.onclick=()=>assignCourt(court);
     filterRow(tr);scheduleCounts();
   }
   const dirtyCountContainers=new Set();
@@ -2228,7 +2174,7 @@ var cleitstand = (function() {
       if(!heading) {
         heading=el(null,'tr','ls-location-row');heading.dataset.courtGroup=id;
         const cell=el(heading,'th');cell.colSpan=10;
-        const toggle=el(cell,'button','ls-location-toggle');toggle.type='button';
+        const toggle=btsUI.button.enhance(el(cell,'button','ls-location-toggle'),'group');toggle.dataset.size='compact';toggle.type='button';
         const label=el(toggle,'span','ls-location-label');label.innerHTML=icon('chevron');el(label,'span','ls-location-name');
         toggle.onclick=()=>{
           const input=document.getElementById('show_location_courts_'+id);
@@ -2273,7 +2219,7 @@ var cleitstand = (function() {
     const signature=[courts.length,busy,free].join('|');
     if(fieldCountViews.get(counts)!==signature||counts.children.length!==3) {
       const values=[[courts.length+' Felder',''],[busy+' belegt',''],[free+' freie Felder','attention']];
-      if(counts.children.length!==3){counts.replaceChildren();for(const [text,kind]of values)el(counts,'span','badge '+kind,text);}
+      if(counts.children.length!==3){counts.replaceChildren();for(const [text,kind]of values)btsUI.badge(counts,text,{className:('badge '+kind).trim(),tone:kind ? 'warning' : 'neutral'});}
       else for(const [index,[text]]of values.entries())setCellText(counts.children[index],text);
       fieldCountViews.set(counts,signature);
     }
@@ -2305,7 +2251,7 @@ var cleitstand = (function() {
     if(view.clear.disabled!==(view.total===0))view.clear.disabled=view.total===0;
     const ascending=state.logSort===1;
     if(view.sort.dataset.direction!==String(state.logSort)) {
-      view.sort.dataset.direction=state.logSort;view.sort.innerHTML=icon(ascending?'arrowUp':'arrowDown')+'Uhrzeit';
+      view.sort.dataset.direction=state.logSort;view.sort.querySelector('svg').replaceWith(btsUI.icons.create(ascending?'arrowUp':'arrowDown',view.sort.ownerDocument));
       view.sort.title=ascending?'Älteste zuerst · zu neuesten zuerst wechseln':'Neueste zuerst · zu ältesten zuerst wechseln';
       view.sort.setAttribute('aria-label','Nach Uhrzeit '+(ascending?'absteigend':'aufsteigend')+' sortieren');
     }
@@ -2332,12 +2278,12 @@ var cleitstand = (function() {
   }
   function mountLogs(card,errors) {
     if(errors)card.append(errors);
-    const toolbar=el(null,'div','ls-log-controls');card.insertBefore(toolbar,errors||null);
+    const toolbar=btsUI.toolbar(card,'ls-log-controls','compact');card.insertBefore(toolbar,errors||null);
     const filter=el(toolbar,'input','ls-log-filter');filter.type='search';filter.placeholder='Meldungen filtern …';filter.setAttribute('aria-label','Logdaten filtern');filter.value=state.logFilter;
-    const controls=el(toolbar,'div','ls-log-actions');controls.innerHTML=button('Uhrzeit','logs-sort','arrowDown','sm')+button('Leeren','logs-clear','close','sm','title="Alle Meldungen in dieser Browseransicht leeren"');
+    const controls=el(toolbar,'div','ls-log-actions');controls.innerHTML=button('Uhrzeit','logs-sort','arrowDown')+button('Leeren','logs-clear','close',{title:'Alle Meldungen in dieser Browseransicht leeren'});
     const list=errors?.querySelector('.errors')||el(el(card,'div','errors_scroll_left'),'div','errors');list.replaceChildren();
-    const count=el(card.querySelector('h2'),'span','operator-count');count.dataset.logCount='';
-    logView={list,count,filter,sort:controls.querySelector('[data-action="logs-sort"]'),clear:controls.querySelector('[data-action="logs-clear"]'),empty:el(card,'p','card-empty-message','Noch keine Meldungen.'),rows:new Map(),visible:[],total:0};
+    const count=btsUI.badge(card.querySelector('h2'),'',{className:'operator-count'});count.dataset.logCount='';
+    logView={list,count,filter,sort:controls.querySelector('[data-action="logs-sort"]'),clear:controls.querySelector('[data-action="logs-clear"]'),empty:btsUI.empty(card,'card-empty-message','Noch keine Meldungen.'),rows:new Map(),visible:[],total:0};
     filter.oninput=()=>{state.logFilter=filter.value;refreshLogs();};
     unsubscribeLogs=cerror.subscribe(refreshLogs);refreshLogs();
   }
@@ -2345,21 +2291,7 @@ var cleitstand = (function() {
   const tabletBatteryViews=new WeakMap();
   let tabletDeviceView=null;
   function updateTabletBattery(row,device) {
-    const view=tabletBatteryViews.get(row),{battery,fill,captions}=view;
-    const classes='ls-tablet-battery is-'+device.status+(device.charging&&device.percent!=null&&device.percent<100?' is-charging':'');
-    if(battery.className!==classes)battery.className=classes;
-    const label=(device.percent==null?'Akkustand nicht verfügbar':'Akku: '+device.percent+' Prozent')+(device.charging?' · wird geladen':'');
-    setAttribute(battery,'aria-label',label);if(battery.title!==label)battery.title=label;
-    const width=(device.percent??0)/2+'px';if(fill.style.width!==width)fill.style.width=width;
-    const hidden=device.percent==null;if(fill.hidden!==hidden)fill.hidden=hidden;
-    for(const caption of captions) {
-      setCellText(caption.percent,device.percent==null?'—':device.percent+'%');
-      if(device.charging&&!caption.bolt)caption.bolt=el(caption.node,'span','ls-tablet-charging');
-      if(caption.bolt) {
-        if(!caption.bolt.firstChild)caption.bolt.innerHTML=icon('bolt');
-        if(caption.bolt.hidden===device.charging)caption.bolt.hidden=!device.charging;
-      }
-    }
+    tabletBatteryViews.get(row).update(device.percent,device.charging);
   }
   function tabletDevices(tournament,sort={key:'court',direction:1}) {
     const profiles=new Map((tournament.displaysettings||[]).map(profile=>[String(profile.id),profile]));
@@ -2420,10 +2352,19 @@ var cleitstand = (function() {
     let list=card.querySelector('.ls-tablet-list');
     if(!list) {
       list=el(cardContent(card),'div','ls-tablet-list');
-      list.innerHTML='<table class="ls-tablet-table"><colgroup><col class="ls-tablet-field-column"><col><col class="ls-tablet-battery-column"></colgroup><thead><tr><th scope="col" aria-sort="none"><button type="button" class="ls-tablet-sort" data-action="tablets-sort" data-sort-key="court">Feld</button></th><th scope="col">Gerät</th><th scope="col" aria-sort="none"><button type="button" class="ls-tablet-sort" data-action="tablets-sort" data-sort-key="battery">Akku</button></th></tr></thead><tbody></tbody></table>';
+      const table = btsUI.table(list,'ls-tablet-table',{variant:'compact',fixed:true,label:'Tablets'});
+      table.innerHTML='<colgroup><col class="ls-tablet-field-column"><col><col class="ls-tablet-battery-column"></colgroup><thead><tr><th scope="col" aria-sort="none">Feld</th><th scope="col">Gerät</th><th scope="col" aria-sort="none">Akku</th></tr></thead><tbody></tbody>';
+      for (const [index,key] of [[0,'court'],[2,'battery']]) {
+        const heading = table.tHead.rows[0].cells[index], label = heading.textContent;
+        heading.replaceChildren();
+        const control = btsUI.button.append(heading,{label,variant:'sort'});
+        control.classList.add('ls-tablet-sort');
+        control.dataset.action = 'tablets-sort';
+        control.dataset.sortKey = key;
+      }
     }
     const devices=tabletDevices(model,state.tabletSort),heading=card.querySelector('h2');
-    const count=heading.querySelector('[data-tablet-count]')||el(heading,'span','operator-count');setAttribute(count,'data-tablet-count','');if(count.textContent!==String(devices.length))count.textContent=devices.length;
+    const count=heading.querySelector('[data-tablet-count]')||btsUI.badge(heading,'',{className:'operator-count'});setAttribute(count,'data-tablet-count','');if(count.textContent!==String(devices.length))count.textContent=devices.length;
     const countTitle=devices.length+' verbundene Tablets';if(count.title!==countTitle)count.title=countTitle;
     for(const control of list.querySelectorAll('.ls-tablet-sort')) {
       const selected=control.dataset.sortKey===state.tabletSort.key,direction=selected&&state.tabletSort.direction===1?'absteigend':'aufsteigend';
@@ -2442,23 +2383,13 @@ var cleitstand = (function() {
         const field=el(row,'td','ls-tablet-court');field.title=device.courtNumber==null?'Keinem Feld zugeordnet':['Feld '+device.courtNumber,device.location].filter(Boolean).join(' · ');
         if(device.courtNumber==null)el(field,'span','','—');
         else {
-          const graphic=el(field,'span','ls-tablet-field',device.courtNumber);graphic.setAttribute('role','img');graphic.setAttribute('aria-label',field.title);
+          btsUI.icons.court(field,device.courtNumber,{className:'ls-tablet-field',large:true,label:field.title});
           if(multipleLocations&&device.locationShort)el(field,'small','ls-tablet-location',device.locationShort);
         }
         const name=el(row,'td','ls-tablet-device');el(name,'span','ls-tablet-host',device.hostname).title=device.hostname;
         if(device.ip)el(name,'small','ls-tablet-ip',device.ip).title=device.ip;
-        const cell=el(row,'td','ls-tablet-charge'),battery=el(cell,'span','ls-tablet-battery');
-        battery.setAttribute('role','img');
-        const gauge=el(battery,'span','ls-tablet-battery-gauge');gauge.setAttribute('aria-hidden','true');
-        el(gauge,'span','ls-tablet-battery-charge');
-        const captions=[],caption=parent=>{
-          const node=el(parent,'span','ls-tablet-battery-caption');
-          const percent=el(node,'span','ls-tablet-percent','');captions.push({node,percent,bolt:null});
-        };
-        caption(gauge);
-        const fill=el(gauge,'span','ls-tablet-battery-fill');
-        caption(fill);
-        tabletBatteryViews.set(row,{battery,fill,captions});
+        const cell=el(row,'td','ls-tablet-charge');
+        tabletBatteryViews.set(row,btsUI.battery.create(cell,{compact:true}));
         tabletSignatures.set(row,signature);
       }
       updateTabletBattery(row,device);
@@ -2472,7 +2403,7 @@ var cleitstand = (function() {
   }
   function officialPicker(select,serviceJudge,beforeOpen) {
     if(!document.body.classList.contains('leitstand-view'))return null;
-    return btsOfficialPicker.create(select,{icon,beforeOpen:()=>{btsChoicePicker.closeAll();cmatch.hide_tabletoperator_pickers();beforeOpen?.();},getTournament:()=>model,role:serviceJudge?'serviceJudge':'umpire',
+    return btsOfficialPicker.create(select,{selectedText:option=>option.value,beforeOpen:()=>{btsChoicePicker.closeAll();cmatch.hide_tabletoperator_pickers();beforeOpen?.();},getTournament:()=>model,role:serviceJudge?'serviceJudge':'umpire',
       courtTitle:num=>ci18n('match:edit:official_search_court',{num}),
       pauseTitle:time=>ci18n('match:edit:official_search_pause',{time}),
       emptyText:ci18n('match:edit:official_search_empty'),
@@ -2481,19 +2412,10 @@ var cleitstand = (function() {
   }
   function choicePicker(select) {
     if(!document.body.classList.contains('leitstand-view'))return null;
-    return btsChoicePicker.create(select,{icon,beforeOpen:()=>{btsOfficialPicker.closeAll();cmatch.hide_tabletoperator_pickers();}});
+    return btsChoicePicker.create(select,{beforeOpen:()=>{btsOfficialPicker.closeAll();cmatch.hide_tabletoperator_pickers();}});
   }
   function clearDialogPickers() {btsOfficialPicker.destroyAll();btsChoicePicker.destroyAll();}
   function closeDialogPickers() {btsOfficialPicker.closeAll();btsChoicePicker.closeAll();}
-  function tabletAssignmentIcon(container,kind,text) {
-    if(!document.body.classList.contains('leitstand-view'))return false;
-    container.classList.add('ls-tablet-assignment-icon');
-    container.innerHTML=kind==='playing'?'':icon(kind==='clear'?'tabletOff':kind==='preparation'?'mic':kind==='search'?'search':'tablet');
-    if(text)el(container,'span',kind==='current'||kind==='playing'?'ls-resource-court':'ls-tablet-queue-position',text);
-    const label=kind==='clear'?'Tablet nicht besetzen':kind==='search'?ci18n('tabletoperator:replacement_placeholder'):kind==='preparation'?'In Vorbereitung':kind==='waitlist'?'Tabletwarteliste · Platz '+text:kind==='playing'?'Spielt auf Feld '+text:'Tabletbedienung'+(text?' auf Feld '+text:'');
-    container.setAttribute('role','img');container.setAttribute('aria-label',label);container.title=label;
-    return true;
-  }
   function operatorQueue(container) {
     if(!active(container))return;
     const rows=[...container.querySelectorAll('.tabletoperators_table tbody>tr')];
@@ -2502,11 +2424,8 @@ var cleitstand = (function() {
       const names=row.querySelector('.operators');if(names){const title=names.textContent.replace(/\u200B/g,'').replace(/\s*\/\s*/g,' / ').trim();if(names.title!==title)names.title=title;}
     }
     const heading=container.closest('[data-board-card="operators"]')?.querySelector('h2');
-    if(heading) {const count=heading.querySelector('.operator-count')||el(heading,'span','operator-count'),title=rows.length+' Einträge in der Warteliste';if(count.textContent!==String(rows.length))count.textContent=rows.length;if(count.title!==title)count.title=title;}
-    const input=container.querySelector('.tabletoperator_add_custom_input');if(input?.style.width)input.style.removeProperty('width');
-    const searchIcon=container.querySelector('.tabletoperator_player_selected_icon>.tabletoperator_assignment_icon');
-    if(searchIcon&&!searchIcon.classList.contains('ls-tablet-assignment-icon'))tabletAssignmentIcon(searchIcon,'search');
-    for(const [selector,name,label]of [['.tabletoperator_move_up_button','arrowUp'],['.tabletoperator_move_down_button','arrowDown'],['.tabletoperator_remove_button','close'],['.tabletoperator_add_custom_button','plus','Tabletbediener hinzufügen']])container.querySelectorAll(selector).forEach(node=>{actionIcon(node,name,label);if(label&&!node.title)node.title=label;setClass(node,'btn',true);setClass(node,'icon-only',true);});
+    if(heading) {const count=heading.querySelector('.operator-count')||btsUI.badge(heading,'',{className:'operator-count'}),title=rows.length+' Einträge in der Warteliste';if(count.textContent!==String(rows.length))count.textContent=rows.length;if(count.title!==title)count.title=title;}
+    for(const [selector,name,label]of [['.tabletoperator_move_up_button','arrowUp'],['.tabletoperator_move_down_button','arrowDown'],['.tabletoperator_remove_button','close'],['.tabletoperator_add_custom_button','plus','Tabletbediener hinzufügen']])container.querySelectorAll(selector).forEach(node=>{actionIcon(node,name,label);if(label&&!node.title)node.title=label;});
     container.querySelectorAll('.tablet').forEach(node=>{if(node.style.backgroundImage!=='none')node.style.backgroundImage='none';if(node.dataset.lsIcon!=='tablet'){node.innerHTML=icon('tablet');node.dataset.lsIcon='tablet';}});
   }
   function rotationIcons(container) {
@@ -2524,8 +2443,8 @@ var cleitstand = (function() {
       if(badge.parentElement.classList.contains('board-service-status'))continue;
       const label=badge.previousElementSibling;if(!label?.matches('.status_label,.btp_status_label,.ticker_status_label,.speech_output_status_label'))continue;
       const control=badge.nextElementSibling?.matches('.toprow_btp_sync_button')?badge.nextElementSibling:null;
-      const group=el(null,'span','board-service-status');group.dataset.service=badge.classList.contains('btp_status_badge')?'btp':badge.classList.contains('ticker_status_badge')?'ticker':badge.classList.contains('speech_output_status_badge')?'speech':'bts';
-      label.before(group);group.append(label,badge);if(control)group.append(control);
+      const group=btsUI.badge(label.parentNode,'',{className:'board-service-status',variant:'service'});group.dataset.service=badge.classList.contains('btp_status_badge')?'btp':badge.classList.contains('ticker_status_badge')?'ticker':badge.classList.contains('speech_output_status_badge')?'speech':'bts';
+      label.before(group);group.append(label,badge);ctournament.sync_service_badge(badge);if(control)group.append(control);
     }
   }
   function sizeBtpStatus(badge,tournament=model) {
@@ -2558,11 +2477,11 @@ var cleitstand = (function() {
     }
     sizeBtpStatus(badge,tournament);
     if(!control){
-      control=el(null,'button','toprow_btp_sync_button');control.type='button';control.innerHTML=icon('refresh');badge.before(control);
-      control.setAttribute('aria-label','BTP jetzt synchronisieren');control.onclick=()=>syncBtp();
+      control=btsUI.button.create({label:'BTP jetzt synchronisieren',icon:'refresh',iconOnly:true,variant:'header',size:'inline'});
+      control.classList.add('toprow_btp_sync_button');badge.before(control);control.onclick=()=>syncBtp();
     }
     if(control.nextElementSibling!==badge)badge.before(control);
-    control.disabled=!!tournament.btp_status?.fetch_in_progress;
+    control.disabled=!!tournament.btp_status?.fetch_in_progress;setAttribute(control,'aria-busy',String(control.disabled));
     control.title=control.disabled?'BTP-Synchronisierung läuft':'BTP jetzt synchronisieren';
   }
   function deviceLocations() {
@@ -2570,7 +2489,7 @@ var cleitstand = (function() {
     if(!announcements||!courts)return;
     announcements.querySelector('h3')?.remove();courts.querySelector('h3')?.remove();
     const old=announcements.querySelector('.device-location-table');if(old)return;
-    const table=el(null,'table','device-location-table');table.setAttribute('aria-label','Spielorte und Ansagen auf diesem Gerät');
+    const table=btsUI.table(announcements,'device-location-table',{variant:'options',label:'Spielorte und Ansagen auf diesem Gerät'});
     table.innerHTML='<thead><tr><th>Spielort</th><th>Spielaufrufe</th><th>Vorbereitung</th></tr></thead>';const body=el(table,'tbody');
     for(const location of model.locations) {
       const line=el(body,'tr'),name=el(line,'th','',location.name||location.short_name||location._id);name.scope='row';name.dataset.locationNeedLabel=location._id;
@@ -2584,15 +2503,6 @@ var cleitstand = (function() {
     const free=announcements.querySelector('form:not(.announcement_speech_check_form)'),output=announcements.querySelector('.local_speech_playback_status'),check=announcements.querySelector('.announcement_speech_check_form');
     if(free)summary.append(free);if(output)summary.append(output);if(check)footer.append(check);
     announcements.querySelector('.local_speech_playback_status')?.setAttribute('title',announcements.querySelector('.local_speech_playback_status').textContent);
-  }
-  function automation(container) {
-    if(!active(container))return;
-    const orbit=container.querySelector('.automation_orbit'),center=orbit?.querySelector('.automation_center_toggle');if(!orbit||!center)return;
-    center.classList.add('btn');center.innerHTML=icon(model.automation_enabled!==false?'play':'pause')+'<span>'+(model.automation_enabled!==false?'Automatik aktiv':'Automatik pausiert')+'</span>'+icon(model.automation_enabled!==false?'pause':'play');
-    orbit.prepend(center);const parts=el(orbit,'div','automation-parts');
-    for(const [selector,name,label]of [['.automation_outer_top','people','Rotation'],['.automation_outer_right','mic','Vorbereitung'],['.automation_outer_bottom','court','Feldaufruf'],['.automation_outer_left','tablet','Tablet']]) {
-      const control=orbit.querySelector(selector);if(!control)continue;parts.append(control);control.innerHTML=icon(name)+'<span>'+label+'</span>';control.setAttribute('aria-pressed',String(control.classList.contains('is-active')));
-    }
   }
   function restoreDialogFocus() {btsRemarksDialog.dispose();matchDialogView=null;if(dialogOpener?.isConnected)dialogOpener.focus({preventScroll:true});}
   function updateMatchDialogScore(match) {
@@ -2723,13 +2633,12 @@ var cleitstand = (function() {
   function matchDialogFooter(dialog,form,footer,match) {
     const save=footer.querySelector('.match_save_button'),remove=footer.querySelector('.match_edit_delete_button'),finish=footer.querySelector('.match_edit_finish_button'),reopen=footer.querySelector('.match_edit_reopen_button'),cancel=footer.querySelector('.match_edit_cancel_button');
     footer.classList.add('dialog-actions');
-    const context=el(footer,'div','dialog-actions-context'),main=el(footer,'div','dialog-actions-main');
+    const {context,main,hint}=btsUI.dialog.actions(footer,{hintId:'ls-dialog-action-hint'});
     context.append(remove);main.append(reopen,finish,cancel,save);
     const reports=el(context,'div','match_scoresheet_buttons');
-    const remarkButton=el(context,'button','ls-remarks-toggle','Bemerkungen');remarkButton.type='button';
+    const remarkButton=btsUI.button.append(context,{label:'Bemerkungen'});remarkButton.classList.add('ls-remarks-toggle');
     remarkButton.setAttribute('aria-haspopup','dialog');
     remarkButton.onclick=()=>btsRemarksDialog.open({owner:form,match:current,tournamentKey:model.key,opener:remarkButton});
-    const hint=el(footer,'p','dialog-actions-hint');hint.id='ls-dialog-action-hint';hint.setAttribute('role','status');
     save.setAttribute('aria-describedby',hint.id);finish.setAttribute('aria-describedby',hint.id);reports.setAttribute('aria-describedby',hint.id);
     const close=dialog.querySelector('.ls-dialog-close'),expand=dialog.querySelector('.ls-dialog-expand'),edit=form.querySelector('.ls-edit-panel');
     let tab=0,current=match,report='idle',reportButtons=[];
@@ -2780,8 +2689,8 @@ var cleitstand = (function() {
       headingIcon=el(title,'span','ls-dialog-title-icon');headingIcon.innerHTML=icon('info');title.append(caption);
       const heading=el(null,'div','ls-dialog-heading');title.replaceWith(heading);heading.append(title);
       const controls=el(heading,'div','ls-dialog-window-actions');
-      expand=el(controls,'button','ls-dialog-expand');expand.type='button';expand.hidden=true;
-      const close=el(controls,'button','ls-dialog-close');close.innerHTML=icon('close');close.type='button';close.setAttribute('aria-label','Spiel schließen');
+      expand=btsUI.button.append(controls,{label:'Spielbericht vergrößern',icon:'maximize',iconOnly:true,variant:'header'});expand.classList.add('ls-dialog-expand');expand.hidden=true;
+      const close=btsUI.button.append(controls,{label:'Spiel schließen',icon:'close',iconOnly:true,variant:'header'});close.classList.add('ls-dialog-close');
       close.onclick=()=>form.querySelector('.match_edit_cancel_button')?.click();
     }
     matchDialogContext(dialog,form,match);
@@ -2794,14 +2703,14 @@ var cleitstand = (function() {
     const protocol=el(content,'section','ls-protocol-panel'),sheet=el(content,'section','ls-sheet-panel'),raw=el(content,'section','ls-raw-panel');
     content.prepend(protocol);
     const notice=el(protocol,'p','ls-protocol-notice');notice.hidden=true;
-    const empty=el(protocol,'p','ls-protocol-empty','Noch keine Ereignisse protokolliert.'),list=el(protocol,'ol','ls-protocol-list');list.hidden=true;
+    const empty=btsUI.empty(protocol,'ls-protocol-empty','Noch keine Ereignisse protokolliert.'),list=el(protocol,'ol','ls-protocol-list');list.hidden=true;
     matchDialogView.protocol={panel:protocol,notice,empty,list,events:new Map(),rows:new Map(),loading:false,loaded:false};
     const panels=[protocol,edit,sheet,raw],labels=['Spielprotokoll','Bearbeiten','Schiedsrichterzettel','Rohdaten'];
     matchDialogView.sheetPanel=sheet;
     const footer=matchDialogFooter(dialog,form,actions,match);matchDialogView.actions=footer;updateMatchRemarks(match);
     const setExpanded=expanded=>{
       setClass(dialog,'ls-sheet-expanded',expanded);
-      if(expand){expand.innerHTML=icon(expanded?'minimize':'maximize');expand.setAttribute('aria-pressed',String(expanded));expand.title=expanded?'Spielbericht verkleinern':'Spielbericht vergrößern';expand.setAttribute('aria-label',expand.title);}
+      if(expand){btsUI.button.setIcon(expand,expanded?'minimize':'maximize');expand.setAttribute('aria-pressed',String(expanded));expand.title=expanded?'Spielbericht verkleinern':'Spielbericht vergrößern';expand.setAttribute('aria-label',expand.title);}
     };
     if(expand){expand.onclick=()=>setExpanded(!dialog.classList.contains('ls-sheet-expanded'));setExpanded(false);}
     const select=index=>{
@@ -2821,15 +2730,15 @@ var cleitstand = (function() {
     form.addEventListener('invalid',event=>{if(edit.contains(event.target))select(1);},true);
     form.addEventListener('bts-dialog-invalid',()=>select(1));
     labels.forEach((label,index)=>{
-      const tab=el(tabs,'button','',label);tab.type='button';tab.setAttribute('role','tab');tab.id='ls-match-tab-'+index;tab.setAttribute('aria-controls','ls-match-panel-'+index);
-      tab.textContent='';tab.innerHTML=icon(['history','edit','sheet','code'][index]);const caption=el(tab,'span');
-      if(index===2){caption.append(document.createTextNode('Schiedsrichter'));el(caption,'wbr');caption.append(document.createTextNode('zettel'));}
+      const tab=btsUI.button.append(tabs,{label,variant:'tab',icon:['history','edit','sheet','code'][index]});tab.setAttribute('role','tab');tab.id='ls-match-tab-'+index;tab.setAttribute('aria-controls','ls-match-panel-'+index);
+      const caption=tab.querySelector('.bts-ui-button-label');
+      if(index===2){caption.replaceChildren(document.createTextNode('Schiedsrichter'));el(caption,'wbr');caption.append(document.createTextNode('zettel'));}
       else caption.textContent=label;
       panels[index].id='ls-match-panel-'+index;panels[index].setAttribute('role','tabpanel');panels[index].setAttribute('aria-labelledby',tab.id);
       if(index===2&&!complete(match)){tab.disabled=true;tab.title='Beide Teams müssen feststehen.';}
       tab.onclick=()=>select(index);
     });
-    tabs.onkeydown=event=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const enabled=[...tabs.children].filter(tab=>!tab.disabled),current=enabled.indexOf(document.activeElement);const next=event.key==='Home'?0:event.key==='End'?enabled.length-1:(current+(event.key==='ArrowRight'?1:-1)+enabled.length)%enabled.length;enabled[next].click();enabled[next].focus();};
+    btsUI.tabs(tabs);tabs.dataset.variant='compact';
     dialog.addEventListener('keydown',event=>{
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();dialog.querySelector('.ls-dialog-close')?.click();return;}
       if(event.key!=='Tab')return;
@@ -2893,7 +2802,10 @@ var cleitstand = (function() {
   }
   function bindLayout() {
     const signal=listeners.signal;
-    root.addEventListener('click',event=>{const node=event.target.closest('[data-action]');if(!node)return;event.preventDefault();layoutAction(node.dataset.action,node);},{signal});
+    root.addEventListener('click',event=>{
+      const info=event.target.closest('.preparation_debug_icon');
+      if(info) {callStatus(info.closest('tr').dataset.match_id);return;}
+      const node=event.target.closest('[data-action]');if(!node)return;event.preventDefault();layoutAction(node.dataset.action,node);},{signal});
     root.addEventListener('keydown',event=>{
       const handle=event.target.closest('.card-resize-handle');
       if(handle&&state.layoutEditing&&handle.closest('[data-card-zone="sidebar"]')&&['ArrowUp','ArrowDown','Home','End'].includes(event.key)) {
@@ -2966,19 +2878,20 @@ var cleitstand = (function() {
     clearMatchDrag();const match=model.matches.find(item=>String(item._id)===String(matchId));
     if(!complete(match)||btp_entry_status.blocked_players(match).length)return;
     draggedMatch=match._id;
-    const dock=el(document.body,'aside','drag-field-dock');dock.id='drag-field-dock';dock.setAttribute('aria-label','Freie Felder für Spiel '+match.setup.match_num);
+    const dock=btsUI.toolbar(document.body,'drag-field-dock','drop-dock');dock.setAttribute('role','region');dock.id='drag-field-dock';dock.setAttribute('aria-label','Freie Felder für Spiel '+match.setup.match_num);
     el(dock,'strong','','Spiel '+match.setup.match_num+' zuweisen');
     for(const row of root.querySelectorAll('.court_row:not(.do_not_show)')) {
       if(row.dataset.match_id||!row.querySelector('.droppable'))continue;
       const court=model.courts.find(item=>String(item._id)===String(row.dataset.court_id));if(!court?.is_active)continue;
-      const target=el(dock,'button','btn attention','Feld '+court.num);target.type='button';target.dataset.court_id=court._id;target.title=model.locations.find(place=>place._id===court.location_id)?.name||'';
-      target.ondragover=event=>{event.preventDefault();target.classList.add('droppable_hover');};target.ondragleave=()=>target.classList.remove('droppable_hover');
+      const target=btsUI.button.append(dock,{label:'Feld '+court.num,variant:'warning',size:'inline'});target.dataset.court_id=court._id;target.title=model.locations.find(place=>place._id===court.location_id)?.name||'';
+      target.ondragover=event=>{event.preventDefault();target.classList.add('bts-drop-hover');};target.ondragleave=()=>target.classList.remove('bts-drop-hover');
       target.ondrop=event=>{event.preventDefault();event.stopPropagation();const id=draggedMatch||event.dataTransfer.getData('text');clearMatchDrag();callCourt(court._id,id);};
     }
     if(!dock.querySelector('button'))el(dock,'span','','Keine freien Felder in dieser Ansicht.');positionDock();
   }
   function card(grid,id,label,symbol) {
-    const node=el(grid,'section','control-card');node.dataset.boardCard=id;const title=el(node,'h2');title.innerHTML=icon(symbol);el(title,'span','',label);return node;
+    const {node,heading}=btsUI.card(grid,{title:label,className:'control-card',compact:true});
+    node.dataset.boardCard=id;heading.insertAdjacentHTML('afterbegin',icon(symbol));return node;
   }
   function navLink(parent,label,href,symbol) {
     const link=el(parent,'a','',null);link.href=href;link.setAttribute('aria-label',label);link.innerHTML=icon(symbol);el(link,'span','',label);return link;
@@ -3040,7 +2953,7 @@ var cleitstand = (function() {
       if(page){title.id='leitstand-page-title';title.setAttribute('role','heading');title.setAttribute('aria-level','1');title.tabIndex=-1;}
     }
     top.querySelector('.leitstand-nav')?.remove();
-    const nav=el(top,'nav','leitstand-nav');nav.setAttribute('aria-label','Hauptnavigation');
+    const nav=btsUI.navigation(top,{label:'Hauptnavigation',className:'leitstand-nav'});
     for(const [label,path,symbol]of [['Turnierleitung','/','court'],['Anmeldung','/registration_control','people'],['Buchhaltung','/accounting','sheet'],['Urkunden','/certificates','certificate'],['Sprachsystem','/speech-planning/','mic'],['Geräte & Logs','/devices','monitor'],['Einstellungen','/edit','settings']]){
       const link=navLink(nav,label,path?base+path:'/admin/diagnostics/',symbol);
       if(path===activePath)link.setAttribute('aria-current','page');
@@ -3052,7 +2965,8 @@ var cleitstand = (function() {
     return nav;
   }
   function menu(parent,label,symbol) {
-    const details=el(parent,'details','board-menu'),summary=el(details,'summary','btn sm');summary.innerHTML=icon(symbol);el(summary,'span','',label);return el(details,'div','board-menu-content');
+    return btsUI.menu(parent,{label,icon:btsUI.icons.create(symbol,parent.ownerDocument),group:'board-tools',
+      className:'board-menu',contentClass:'board-menu-content'}).content;
   }
   let initialLayout=null;
   function layoutBusy() {
@@ -3120,7 +3034,7 @@ var cleitstand = (function() {
     root.dataset.density=state.density;
     document.body.classList.add('leitstand-view');
     const editor=el(root,'div','board-layout-editor');editor.dataset.layoutEditor='';editor.hidden=true;
-    editor.innerHTML='<div><strong>'+icon('layout')+' Layout anpassen</strong><span>Kacheln ziehen: auf die Mitte zum Tauschen, an den Rand zum Einsortieren. Rechts: Höhe am unteren Griff ändern.</span></div><div class="row">'+button('Standard','layout-reset','refresh','sm')+button('Abbrechen','layout-cancel','','sm')+button('Fertig','layout-edit','check','primary sm')+'</div>';
+    editor.innerHTML='<div><strong>'+icon('layout')+' Layout anpassen</strong><span>Kacheln ziehen: auf die Mitte zum Tauschen, an den Rand zum Einsortieren. Rechts: Höhe am unteren Griff ändern.</span></div><div class="row">'+button('Standard','layout-reset','refresh')+button('Abbrechen','layout-cancel','')+button('Fertig','layout-edit','check',{},{primary:true})+'</div>';
     root.append(metadata);metadata.classList.add('board-workspace');
     const hiddenCards=el(metadata,'section','board-hidden-cards');hiddenCards.hidden=true;
     const hiddenTitle=el(hiddenCards,'h2','card-zone-heading','Ausgeblendete Kacheln');hiddenTitle.id='ls-hidden-cards-title';
@@ -3128,7 +3042,7 @@ var cleitstand = (function() {
     const controls=el(metadata,'div','board-controls'),grid=el(controls,'div','control-grid');grid.dataset.cardZone='top';grid.setAttribute('aria-label','Kacheln über den Spielen');
     const operators=card(grid,'operators','Nächste Tabletbediener','tablet');
     const nativeOperators=metadata.querySelector('.unassigned_tableoperators_container');if(nativeOperators)operators.append(nativeOperators);
-    el(operators,'p','card-empty-message','Tabletbedienung deaktiviert.').hidden=!!nativeOperators;
+    btsUI.empty(operators,'card-empty-message','Tabletbedienung deaktiviert.').hidden=!!nativeOperators;
     const rotation=card(grid,'rotation','Rotation','refresh'),officials=metadata.querySelector('.umpire_container');if(officials)rotation.append(officials);
     const announcement=card(grid,'announcement','Freie Durchsage','mic'),nativeAnnouncement=metadata.querySelector('.announcements_container');if(nativeAnnouncement)announcement.append(nativeAnnouncement);
     const device=card(grid,'device','Auf diesem Gerät','speaker');
@@ -3137,18 +3051,18 @@ var cleitstand = (function() {
     card(grid,'tablets','Tablets','tablet');
     const logs=card(grid,'logs','Logdaten','logs');mountLogs(logs,metadata.querySelector('.errors_scroll_left'));
     const games=el(metadata,'div','board-games');
-    const toolbar=el(games,'div','toolbar'),searchGroup=el(toolbar,'div','row');
+    const toolbar=btsUI.toolbar(games,'toolbar','split'),searchGroup=el(toolbar,'div','row');
     const search=el(searchGroup,'input');search.type='search';search.placeholder='Spiel, Name oder Disziplin suchen …';search.setAttribute('aria-label','Spiele durchsuchen');search.dataset.boardSearch='';
     searchControl=search;
     const counts=el(searchGroup,'div','row');counts.dataset.fieldCounts='';search.oninput=()=>{const byId=new Map(model.matches.map(match=>[String(match._id),match]));root.querySelectorAll('.match_table tbody > tr').forEach(row=>filterRow(row,row.closest('.finished_container')?byId.get(row.dataset.match_id):null));root.querySelectorAll('.unassigned_container,.finished_container').forEach(matchListCount);scheduleNames();};
     const buttons=el(toolbar,'div','row board-toolbar-actions'),base='/admin/t/'+encodeURIComponent(model.key);
     const views=menu(buttons,'Ansichten','monitor');
     for(const [label,path]of [['Spielübersicht','upcoming'],['Aktuelle Spiele','current_matches'],['Nächste Spiele','next_matches'],['Selbstanmeldung','self_check_in'],['Anmeldung','registration_check'],['Meldungskontrolle','registration_control']]) {
-      const link=el(views,'a','',label);link.href=base+'/'+path;
-      if(model.locations.length>1)for(const location of model.locations){const sub=el(views,'a','location-view',label+' · '+location.name);sub.href=link.href+'?'+new URLSearchParams({location:location.name});}
+      const link=btsUI.menuItem(views,{label,href:base+'/'+path});
+      if(model.locations.length>1)for(const location of model.locations)btsUI.menuItem(views,{className:'location-view',label:label+' · '+location.name,level:1,href:link.href+'?'+new URLSearchParams({location:location.name})});
     }
     const tools=menu(buttons,'Werkzeuge','more'),oldMenu=document.querySelector('.toprow .toprow_menu_dropdown');if(oldMenu){tools.append(...oldMenu.childNodes);oldMenu.parentElement.remove();}
-    buttons.insertAdjacentHTML('beforeend',button(densityLabels[state.density],'density','logs','sm')+button('Layout anpassen','layout-edit','layout','sm','aria-expanded="false"'));
+    buttons.insertAdjacentHTML('beforeend',button(densityLabels[state.density],'density','logs')+button('Layout anpassen','layout-edit','layout',{'aria-expanded':'false'}));
     densityControl(buttons.querySelector('[data-action="density"]'));
     for(const node of original)if(node!==metadata)games.append(node);
     const side=el(metadata,'aside','board-sidebar');side.setAttribute('aria-label','Kacheln rechts neben den Spielen');side.hidden=true;
@@ -3169,7 +3083,7 @@ var cleitstand = (function() {
     });headerObserver.observe(top,{box:'border-box'});headerObserver.observe(side,{box:'border-box'});
     navigation(top,model,'/',actions);
     listeners=new AbortController();
-    bindLayout();deviceLocations();automation(nativeAutomation);operatorQueue(nativeOperators);btpSync();applyBoardLayout();
+    bindLayout();deviceLocations();operatorQueue(nativeOperators);btpSync();applyBoardLayout();
     queueIdleSubscription=typeof btsAdminUpdates!=='undefined'?btsAdminUpdates.onQueueIdle?.(queueIdleFlush):null;
     if(typeof IntersectionObserver==='function')nameVisibilityObserver=new IntersectionObserver(entries=>{
       let entered=false;
@@ -3239,7 +3153,7 @@ var cleitstand = (function() {
     timerObserver?.disconnect();timerObserver=null;timerValues.clear();dirtyTimers.clear();timerJobs.clear();timerFittings.clear();tabletDeviceView=null;preparationWidths.clear();preparationParts.clear();preparationGroups.clear();if(timerFrame!==null)cancelAnimationFrame(timerFrame);timerFrame=null;measuredBoardScale=null;
     document.querySelector('.leitstand-header')?.classList.remove('leitstand-header','has-stacked-navigation');root=null;searchControl=null;actions={};
   }
-  return {icon,preparationIcon,mount,unmount,releaseRowContent,navigation,waitForInitialLists,active,reorderChildren,row,refreshRow,refreshPlayerNames,emptyRow,updateScore,updateMatchMetadata,score,timerDisplay,timerVisibilityChanged,deviceLocations,automation,refreshOperators,refreshCounts,refreshFinished,refreshTablets,tabletDevices,refreshScoreLayout,maxSetCount,matchTimes,matchDay,sortFinishedMatches,nameStages,matchDrag,clearMatchDrag,decorateControls,matchDialog,matchProtocolEvent,updateMatchRemarks,refreshCourtAssignment,refreshCallStatus,restoreDialogFocus,officialPicker,choicePicker,clearDialogPickers,closeDialogPickers,tabletAssignmentIcon,operatorQueue,rotationIcons,player,participant,refreshUnassigned,refreshDates,refreshPlanned,deferUpdate,btpSync,
+  return {icon,actionButton,preparationIcon,mount,unmount,releaseRowContent,navigation,waitForInitialLists,active,reorderChildren,row,refreshRow,refreshPlayerNames,emptyRow,updateScore,updateMatchMetadata,score,timerDisplay,timerVisibilityChanged,deviceLocations,refreshOperators,refreshCounts,refreshFinished,refreshTablets,tabletDevices,refreshScoreLayout,maxSetCount,matchTimes,matchDay,sortFinishedMatches,nameStages,matchDrag,clearMatchDrag,decorateControls,matchDialog,matchProtocolEvent,updateMatchRemarks,refreshCourtAssignment,refreshCallStatus,restoreDialogFocus,officialPicker,choicePicker,clearDialogPickers,closeDialogPickers,operatorQueue,rotationIcons,player,participant,refreshUnassigned,refreshDates,refreshPlanned,deferUpdate,btpSync,
     pendingUpdates:()=>[...pendingUpdates.keys()],
     isUpdating:()=>!!initialLayout||layoutBusy()};
 })();

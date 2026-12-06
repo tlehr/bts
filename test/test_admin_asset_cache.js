@@ -17,6 +17,14 @@ describe('versioned admin assets',()=>{
   const diagnosed=assets(require('../bts/diagnostics/pages').html(output,'example')).find(url=>url.includes('app.js'));assert(diagnosed.includes('&v=example'));assert.equal((await request(diagnosed)).status,200);
   for(const url of urls.slice(0,3)){const res=await request(url);assert.equal(res.status,200);assert.match(res.headers['cache-control'],/immutable/);assert(res.body.equals(fs.readFileSync(path.join(root,url.startsWith('/bupdev/')?'static/bup/dev/'+url.split('?')[0].slice(8):url.split('?')[0]))));}
  });
+ it('versions and serves the independent UI library including nested component files',async()=>{
+  const paths=['static/ui-library/ui-library.css','static/ui-library/ui-library.js','static/ui-library/components/switch.js'];
+  for(const file of paths){fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});fs.writeFileSync(path.join(root,file),'/* standalone UI library */');}
+  const page=paths.map(file=>file.endsWith('.css')?'<link href="/'+file+'">':'<script src="/'+file+'"></script>').join('');
+  const urls=assets(await cache.decorate(page));assert.equal(urls.length,3);
+  for(const url of urls){assert.match(url,/bts_asset=[a-f0-9]{24}$/);const response=await request(url);assert.equal(response.status,200);assert.match(response.headers['cache-control'],/immutable/);assert.equal(response.body.toString(),'/* standalone UI library */');}
+  fs.appendFileSync(path.join(root,paths[2]),'/* updated component */');assert.notEqual(assets(await cache.decorate(page))[2],urls[2]);
+ });
  it('compresses bytes once without changing contents and supports explicit identity/quality',async()=>{
   const url=assets(await cache.decorate(html))[2],source=fs.readFileSync(path.join(root,'static/js/app.js'));
   for(const encoding of ['gzip','gzip;q=0.5']){const res=await request(url,{'accept-encoding':encoding});assert.equal(res.headers['content-encoding'],'gzip');assert(zlib.gunzipSync(res.body).equals(source));}

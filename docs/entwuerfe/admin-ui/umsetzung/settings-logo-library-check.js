@@ -51,7 +51,7 @@ module.exports = async function({c,open,metrics,capture,check}) {
  await wait(()=>[...__logoDialog().querySelectorAll('img')].every(image=>image.complete&&image.naturalWidth>0));
  await verify('The gallery previews existing files, marks the current logo and labels older unnamed files',()=>
   __logoDialog().querySelectorAll('.settings-logo-choice').length===3&&__logoDialog().querySelector('input').value==='logo-current.svg'&&
-  __logoDialog().querySelector('input:checked').value==='logo-current.svg'&&__logoDialog().querySelector('.settings-logo-choice-current').textContent==='Aktuelles Logo'&&
+  __logoDialog().querySelector('input:checked').value==='logo-current.svg'&&__logoDialog().querySelector('[data-bts-ui=badge]').textContent==='Aktuelles Logo'&&
   __logoDialog().textContent.includes('Vereinslogo.svg')&&__logoDialog().textContent.includes('Logo vom')&&__logoDialog().querySelector('[type=submit]').disabled);
  await capture('einstellungen-logo-galerie');
  await run(()=>{__logoChoose('logo-other.svg');[...__logoDialog().querySelectorAll('button')].find(button=>button.textContent==='Abbrechen').click();});
@@ -60,7 +60,7 @@ module.exports = async function({c,open,metrics,capture,check}) {
  await run(()=>{__logoOpen();__logoList();__logoChoose('logo-other.svg');__logoAccept();__logoAccept();});
  await verify('Applying a logo sends one existing-file selection and blocks duplicate submissions',()=>
   __logoSelections.length===1&&__logoSelections[0].message.logo_id==='logo-other.svg'&&__logoSelections[0].message.tournament_key==='preview'&&
-  __logoDialog().querySelector('[type=submit]').disabled&&__logoDialog().querySelector('.ls-dialog-close').disabled);
+  __logoDialog().querySelector('[type=submit]').disabled&&__logoDialog().querySelector('button[aria-label="Schließen"]').disabled);
  await run(()=>__logoSelections.shift().callback({message:'Das Logo ist nicht mehr vorhanden.'}));
  await verify('A failed selection remains open with the chosen logo and an enabled retry',()=>
   __logoDialog().textContent.includes('nicht mehr vorhanden')&&__logoDialog().querySelector('input:checked').value==='logo-other.svg'&&!__logoDialog().querySelector('[type=submit]').disabled);
@@ -71,7 +71,7 @@ module.exports = async function({c,open,metrics,capture,check}) {
  await run(()=>{__logoOpen();__logoList(null,[]);});
  await verify('An empty library explains how to upload and prevents applying an empty choice',()=>
   __logoDialog().textContent.includes('Noch keine gespeicherten Logos')&&__logoDialog().querySelector('[type=submit]').disabled);
- await run(()=>{__logoDialog().querySelector('.ls-dialog-close').click();const transfer=new DataTransfer();transfer.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'],'Neues Logo.svg',{type:'image/svg+xml'}));const input=document.querySelector('.logo_form input[type=file]');input.files=transfer.files;input.dispatchEvent(new Event('change'));});
+ await run(()=>{__logoDialog().querySelector('button[aria-label="Schließen"]').click();const transfer=new DataTransfer();transfer.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'],'Neues Logo.svg',{type:'image/svg+xml'}));const input=document.querySelector('.logo_form input[type=file]');input.files=transfer.files;input.dispatchEvent(new Event('change'));});
  await wait(()=>__logoUploads.length===1);
  await verify('Uploading a new file keeps the existing upload command available',()=>
   __logoUploads[0].message.name==='Neues Logo.svg'&&__logoUploads[0].message.data_url.startsWith('data:image/svg+xml;base64,')&&__logoUploads[0].message.tournament_key==='preview');
@@ -91,7 +91,7 @@ module.exports = async function({c,open,metrics,capture,check}) {
   });
   if(width===390)await capture('einstellungen-logo-galerie-mobil');
  }
- await run(()=>{__logoDialog().querySelector('.ls-dialog-close').click();__logoOpen();crouting.navigate_to('t/preview/devices');});
+ await run(()=>{__logoDialog().querySelector('button[aria-label="Schließen"]').click();__logoOpen();crouting.navigate_to('t/preview/devices');});
  await wait(()=>!__logoDialog());
  await run(()=>__logoList());
  await verify('Leaving the settings disposes the picker and ignores a late listing response',()=>

@@ -6,7 +6,7 @@ const fs=require('fs').promises,path=require('path'),crypto=require('crypto'),zl
 const gzip=promisify(zlib.gzip);
 module.exports=function createAdminAssetCache(root) {
  const files=new Map(),versions=new Map(),pending=new Map();let retained=0;
- const assetPattern=/(?:src|href)="((?:\/static\/(?:js|css)\/|\/bupdev\/(?:js|libs)\/)[^"?#]+\.(?:js|css))"/g;
+ const assetPattern=/(?:src|href)="((?:\/static\/(?:js|css|ui-library)\/|\/bupdev\/(?:js|libs)\/)[^"?#]+\.(?:js|css))"/g;
  const filename=url=>path.join(root,url.startsWith('/bupdev/')?'static/bup/dev/'+url.slice(8):url);
  const remember=(url,entry)=>{
   const key=url+'?bts_asset='+entry.hash;if(versions.has(key))return;
@@ -44,7 +44,7 @@ module.exports=function createAdminAssetCache(root) {
   try {
    if(!['GET','HEAD'].includes(req.method)||!req.url.includes('bts_asset='))return next();
    const url=new URL(req.url,'http://localhost'),hash=url.searchParams.get('bts_asset');
-   if(!/^[a-f0-9]{24}$/.test(hash||'')||url.pathname.split('/').some(part=>part.startsWith('.'))||!/^\/(?:static\/(?:js|css)|bupdev\/(?:js|libs))\/[\w./-]+\.(?:js|css)$/.test(url.pathname))return next();
+   if(!/^[a-f0-9]{24}$/.test(hash||'')||url.pathname.split('/').some(part=>part.startsWith('.'))||!/^\/(?:static\/(?:js|css|ui-library)|bupdev\/(?:js|libs))\/[\w./-]+\.(?:js|css)$/.test(url.pathname))return next();
    let entry=versions.get(url.pathname+'?bts_asset='+hash);
    if(!entry){entry=await read(url.pathname);if(entry.hash!==hash){res.writeHead(302,{'Location':url.pathname+'?bts_asset='+entry.hash,'Cache-Control':'no-store'});res.end();return;}}
    res.setHeader('Content-Type',entry.type);res.setHeader('Cache-Control','public, max-age=31536000, immutable');res.setHeader('ETag','W/"'+entry.hash+'"');res.setHeader('Vary','Accept-Encoding');

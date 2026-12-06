@@ -306,6 +306,34 @@ _describe('bupws v2 score fanout', () => {
 		});
 	}
 
+	_it('preserves the retired winner and reached points on tablets and publishes result-only corrections', async () => {
+		const { app, panel, cleanup } = await fixture();
+		await require('../bts/displaysettings_defaults').ensure_default_displaysettings(app,
+			await app.db.tournaments.findOne_async({key: 'fanout-test'}));
+		const tablet = panel('retired-result-tablet');
+		tablet.panel_devicemode = 'umpire';
+		await new Promise((resolve, reject) => app.db.display_court_displaysettings.insert({
+			client_id: tablet.client_id, hostname: tablet.hostname, court_id: 'court-1',
+			panel_devicemode: 'umpire', displaysetting_id: 'fanout-test_default_umpire',
+		}, error => error ? reject(error) : resolve()));
+		await app.db.matches.update_async({_id: 'match-1'}, {$set: {
+			network_score: [[3, 21], [0, 21]], score_status: 'retired', score_status_network_score: [[3, 6]],
+			team1_won: false, end_ts: Date.now(), 'setup.state': 'finished', 'setup.now_on_court': false,
+		}}, {});
+		try {
+			await bupws_v2.handle_init(app, tablet, {tournament_key: 'fanout-test'});
+			const score = tablet.messages.find(message => message.ctype === 'score-update').val.event.matches[0];
+			assert.strictEqual(score.team1_won, false);
+			assert.strictEqual(score.score_status, 'retired');
+			assert.deepStrictEqual(score.score_status_network_score, [[3, 6]]);
+			tablet.messages.length = 0;
+			await app.db.matches.update_async({_id: 'match-1'}, {$set: {score_status_network_score: [[4, 6]]}}, {});
+			await bupws_v2.send_current_state(app, tablet, 'fanout-test');
+			const corrected = tablet.messages.find(message => message.ctype === 'score-update').val.event.matches[0];
+			assert.deepStrictEqual(corrected.score_status_network_score, [[4, 6]]);
+		} finally { cleanup(); }
+	});
+
 	_it('reads a panel profile catalog once per state and applies edits without redundant profile or assignment queries', async () => {
 		const { app, panel, cleanup } = await fixture();
 		const defaults = require('../bts/displaysettings_defaults');

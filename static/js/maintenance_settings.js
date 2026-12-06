@@ -1,4 +1,5 @@
-/* global btsSettingsWorkspace, btsDialogActions, btsResetSelection, cleitstand, ci18n */
+/* global btsUI */
+/* global btsSettingsWorkspace, btsDialogActions, btsResetSelection, ci18n */
 'use strict';
 
 // Use the existing maintenance commands and retain their live update paths.
@@ -14,15 +15,15 @@ var btsMaintenanceSettings = (() => {
   const text = (node,value) => {if (node.textContent !== value) node.textContent = value;};
   const show = (node,visible) => {if (node.hidden === visible) node.hidden = !visible;};
   const t = (key,parameters) => ci18n('tournament:edit:' + key,parameters);
-  const maintenance = btsSettingsWorkspace.card(parent, {title:'Wartungsaktionen',description:'Feldzuweisungen und Spielerpausen dieses Turniers zurücksetzen.',badge:'Mit Bestätigung'});
+  const maintenance = btsSettingsWorkspace.card(parent, {title:'Wartungsaktionen',description:'Feldzuweisungen und Spielerpausen dieses Turniers zurücksetzen.',badge:'Mit Bestätigung',badgeTone:'warning'});
   maintenance.parentElement.querySelector('.settings-card-badge').classList.add('settings-maintenance-confirmation-badge');
   const actions = el(maintenance,'div','settings-maintenance-actions');
   const connection = el(maintenance,'p','settings-maintenance-connection');
   const connectionText = el(connection,'span');
-  const connectionLink = el(connection,'a','','BTP-Verbindung einstellen →');
-  connectionLink.href = '/admin/t/' + encodeURIComponent(tournament().key) + '/edit/btp';connectionLink.dataset.settingsTarget = 'btp';
-  const reset = btsSettingsWorkspace.card(parent, {title:'Turnier zurücksetzen',description:'Auswählen, welche Bereiche in BTS oder in BTS und BTP zurückgesetzt werden.',badge:'BTS / BTP'});
-  reset.parentElement.classList.add('settings-maintenance-reset');
+  const connectionLink = btsUI.link(connection,{label:'BTP-Verbindung einstellen →',href:'/admin/t/' + encodeURIComponent(tournament().key) + '/edit/btp'});
+  connectionLink.dataset.settingsTarget = 'btp';
+  const reset = btsSettingsWorkspace.card(parent, {title:'Turnier zurücksetzen',description:'Auswählen, welche Bereiche in BTS oder in BTS und BTP zurückgesetzt werden.',badge:'BTS / BTP',badgeTone:'error'});
+  reset.parentElement.classList.add('settings-maintenance-reset');reset.parentElement.dataset.tone = 'danger';
   function reason() {
    const current = tournament();
    return !current.btp_enabled ? 'Die BTP-Anbindung ist ausgeschaltet.' : current.btp_readonly ? 'BTP ist im Nur-Lesen-Modus.' :
@@ -32,9 +33,9 @@ var btsMaintenanceSettings = (() => {
    text(entry.result,message);if (entry.result.dataset.state !== state) entry.result.dataset.state = state;show(entry.result,!!message);
   }
   function add(owner, {name,label,description,buttonLabel,icon,success}) {
-   const button = btsSettingsWorkspace.field(owner,{label,description,tag:'button',attributes:{type:'button',name,class:'btn settings-maintenance-action ' + name + '_button'}});
-   button.innerHTML = cleitstand.icon(icon);el(button,'span','',buttonLabel);
-   const row = button.closest('.settings-row'), result = el(row.querySelector('.settings-row-info'),'p','settings-maintenance-result');
+   const button = btsSettingsWorkspace.field(owner,{label,description,tag:'button',buttonOptions:{name,label:buttonLabel,icon,variant:'danger'}});
+   button.classList.add('settings-maintenance-action');
+   const row = button.closest('.settings-row'), result = btsUI.notice(row.querySelector('.settings-row-info'),{className:'settings-maintenance-result',tone:'success',role:'status',inline:true});
    result.hidden = true;result.setAttribute('role','status');result.id = button.id + '-result';
    button.setAttribute('aria-describedby',button.getAttribute('aria-describedby') + ' ' + result.id);
    const entry = {name,button,result,success};entries.set(name,entry);

@@ -54,7 +54,7 @@ def generate(directory, width, height, name):
 
 
 if __name__ == '__main__':
-    output = Path(__file__).resolve().parents[1] / 'static' / 'images'
+    output = Path(__file__).resolve().parents[1] / 'static' / 'ui-library' / 'assets'
     output.mkdir(exist_ok=True)
     generate(output, 100, 30, 'battery-charge.gif')
     generate(output, 50, 15, 'battery-charge-small.gif')

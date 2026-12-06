@@ -1,3 +1,4 @@
+/* global btsUI */
 /* global btsSettingsWorkspace, btsAdvertisementPicker, cleitstand */
 'use strict';
 
@@ -29,17 +30,20 @@ var btsAdvertisementSettings = (() => {
   }
   function pause() {for (const entry of rows.values()) entry.preview.querySelector('video')?.pause();}
   const addBody = btsSettingsWorkspace.card(parent, {title:'Werbung hinzufügen', description:'Bilder und Videos für die Hallenanzeigen.', badge:'Serverweit'});
-  const uploadFields = el(addBody, 'fieldset', 'settings-advertisement-form');
+  const uploadFields = btsUI.fieldset(addBody,{className:'settings-advertisement-form',variant:'plain'});
   const file = btsSettingsWorkspace.field(uploadFields, {label:'Datei auswählen', description:'PNG, JPG, GIF, WebP, MP4 oder WebM, bis 250 MB. Der Medientyp wird automatisch erkannt.',
    attributes:{type:'file', name:'advertisement_file', accept:'.png,.jpg,.jpeg,.gif,.webp,.mp4,.webm'}});
   const uploadFooter = el(addBody, 'div', 'settings-advertisement-upload-footer');
-  const progress = el(uploadFooter, 'progress', 'settings-advertisement-progress');progress.max = 1;progress.value = 0;progress.hidden = true;progress.setAttribute('aria-label','Datei hochladen');
+  const progress = btsUI.progress(uploadFooter,{label:'Datei hochladen',className:'settings-advertisement-progress',value:0});progress.hidden = true;
   const uploadStatus = el(uploadFooter, 'span', 'settings-advertisement-hint');uploadStatus.setAttribute('role','status');
   const uploadActions = el(uploadFooter, 'div', 'settings-advertisement-upload-actions');
-  const cancelUpload = el(uploadActions, 'button', 'btn', 'Abbrechen');cancelUpload.type = 'button';cancelUpload.hidden = true;
-  const uploadButton = el(uploadActions, 'button', 'btn settings-advertisement-upload');uploadButton.type = 'button';
-  uploadButton.innerHTML = cleitstand.icon('upload');const uploadLabel = el(uploadButton, 'span', '', 'Datei hochladen');
-  const libraryButton = el(uploadActions, 'button', 'btn settings-advertisement-library-button', 'Vorhandene Datei auswählen');libraryButton.type = 'button';
+  const cancelUpload = cleitstand.actionButton(uploadActions, 'Abbrechen');
+  cancelUpload.hidden = true;
+  const uploadButton = cleitstand.actionButton(uploadActions, 'Datei hochladen', 'upload');
+  uploadButton.classList.add('settings-advertisement-upload');
+  const uploadLabel = uploadButton.querySelector('.bts-ui-button-label');
+  const libraryButton = cleitstand.actionButton(uploadActions, 'Vorhandene Datei auswählen');
+  libraryButton.classList.add('settings-advertisement-library-button');
   libraryButton.addEventListener('click', () => btsAdvertisementPicker.open({owner:parent,tournament,load:loadLibrary,
    select:(key,id,callback) => {
     adding = true;refreshAdd();
@@ -50,7 +54,7 @@ var btsAdvertisementSettings = (() => {
    },
   }));
   const uploadError = el(addBody, 'p', 'settings-advertisement-error');uploadError.setAttribute('role','status');uploadError.hidden = true;
-  const uploadErrorDetails = el(addBody, 'details', 'settings-advertisement-error-details');uploadErrorDetails.hidden = true;
+  const uploadErrorDetails = btsUI.disclosure(addBody,'settings-advertisement-error-details');uploadErrorDetails.hidden = true;
   el(uploadErrorDetails, 'summary', '', 'Fehlerdetails');
   const uploadErrorCause = el(uploadErrorDetails, 'pre');
   function setUploadError(failure) {
@@ -59,10 +63,10 @@ var btsAdvertisementSettings = (() => {
     failure.stage && 'Schritt: ' + failure.stage,failure.details].filter(Boolean).join('\n') : '';
    text(uploadErrorCause,details);show(uploadErrorDetails,!!details);uploadErrorDetails.open = false;
   }
-  const addressDetails = el(addBody, 'details', 'settings-advertisement-url-options');
+  const addressDetails = btsUI.disclosure(addBody,'settings-advertisement-url-options');
   el(addressDetails, 'summary', '', 'Stattdessen eine Medienadresse verwenden');
   // The settings workspace already owns a form. Use a fieldset to avoid nesting forms.
-  const form = el(addressDetails, 'fieldset', 'settings-advertisement-form');
+  const form = btsUI.fieldset(addressDetails,{className:'settings-advertisement-form',variant:'plain'});
   const source = btsSettingsWorkspace.field(form, {label:'Medienadresse', description:'Die Adresse muss von den Anzeigegeräten erreichbar sein.',
    attributes:{type:'text', name:'advertisement_url', placeholder:'https://beispiel.de/sponsor.png', spellcheck:'false', inputmode:'url'}});
   const type = btsSettingsWorkspace.field(form, {label:'Medientyp', tag:'select', attributes:{name:'advertisement_type'}});
@@ -70,12 +74,13 @@ var btsAdvertisementSettings = (() => {
   const addFooter = el(addressDetails, 'div', 'settings-advertisement-add-footer');
   const hint = el(addBody, 'p', 'settings-advertisement-hint', 'Die Mediensammlung steht für alle Turniere auf diesem BTS-Server zur Verfügung.');
   hint.id = source.id + '-scope';
-  const add = el(addFooter, 'button', 'btn settings-advertisement-add');add.type = 'button';
-  add.innerHTML = cleitstand.icon('plus');const addLabel = el(add, 'span', '', 'Werbung hinzufügen');
+  const add = cleitstand.actionButton(addFooter, 'Werbung hinzufügen', 'plus');
+  add.classList.add('settings-advertisement-add');
+  const addLabel = add.querySelector('.bts-ui-button-label');
   const error = el(addressDetails, 'p', 'settings-advertisement-error');error.setAttribute('role', 'status');error.hidden = true;
   const body = btsSettingsWorkspace.card(parent, {title:'Vorhandene Werbung', description:'Vorschau und gespeicherte Medien für die Anzeigen.', badge:'0 Medien'});
   const count = body.parentElement.querySelector('.settings-card-badge');
-  const empty = el(body, 'p', 'settings-advertisement-empty', 'Noch keine Werbung vorhanden. Füge oben ein Bild oder ein Video hinzu.');
+  const empty = btsUI.empty(body,'settings-advertisement-empty', 'Noch keine Werbung vorhanden. Füge oben ein Bild oder ein Video hinzu.');
   const list = el(body, 'div', 'settings-advertisement-list');
   el(body, 'p', 'settings-advertisement-hint', 'Die Vorschauen zeigen die gespeicherten Dateien. Videos starten hier nur über die Wiedergabesteuerung.');
   function refreshAdd() {
@@ -125,12 +130,13 @@ var btsAdvertisementSettings = (() => {
   add.addEventListener('click', addMedia);
   function createRow(id) {
    const root = el(list, 'article', 'settings-advertisement');root.dataset.advertisementId = id;
-   const preview = el(root, 'div', 'settings-advertisement-preview');
-   const info = el(root, 'div', 'settings-advertisement-info'), heading = el(info, 'h3'), kind = el(info, 'p', 'settings-advertisement-kind'), state = el(info, 'span', 'settings-advertisement-state');
+   const preview = btsUI.preview(root,{className:'settings-advertisement-preview'});
+   const info = el(root, 'div', 'settings-advertisement-info'), heading = el(info, 'h3'), kind = el(info, 'p', 'settings-advertisement-kind'), state = btsUI.badge(info,'',{className:'settings-advertisement-state'});
    const address = el(info, 'p', 'settings-advertisement-address');
-   const actions = el(root, 'div', 'settings-advertisement-actions'), remove = el(actions, 'button', 'btn');remove.type = 'button';
-   remove.innerHTML = cleitstand.icon('trash');const removeLabel = el(remove, 'span', '', 'Löschen');
-   const status = el(info, 'p', 'settings-advertisement-error');status.setAttribute('role', 'status');status.hidden = true;
+   const actions = el(root, 'div', 'settings-advertisement-actions');
+   const remove = cleitstand.actionButton(actions, 'Löschen', 'trash');
+   const removeLabel = remove.querySelector('.bts-ui-button-label');
+   const status = btsUI.notice(info,{className:'settings-advertisement-error',tone:'error',role:'status',inline:true});status.hidden = true;
    const entry = {root, preview, heading, kind, state, address, remove, removeLabel, status};
    remove.addEventListener('click', () => {
     if (disposed || deleting.has(id)) return;
@@ -153,7 +159,7 @@ var btsAdvertisementSettings = (() => {
     const id = String(ad._id || ad.id);alive.add(id);
     const entry = rows.get(id) || createRow(id);rows.set(id, entry);
     text(entry.heading, ad.name || typeLabel(ad.type));text(entry.kind,typeLabel(ad.type));show(entry.kind,!!ad.name);
-    text(entry.state, ad.disabled ? 'Inaktiv' : 'Aktiv');entry.state.dataset.state = ad.disabled ? 'inactive' : 'active';
+    text(entry.state, ad.disabled ? 'Inaktiv' : 'Aktiv');entry.state.dataset.tone = ad.disabled ? 'neutral' : 'success';entry.state.dataset.state = ad.disabled ? 'inactive' : 'active';
     const url = String(ad.url || ''), mediaKey = JSON.stringify([ad.type,url,ad.bgcolor,ad.asset_id]);
     if (entry.mediaKey !== mediaKey) {
      entry.mediaKey = mediaKey;stop(entry);entry.preview.replaceChildren();
@@ -168,7 +174,7 @@ var btsAdvertisementSettings = (() => {
      } else entry.placeholder = el(entry.preview, 'span', 'settings-advertisement-placeholder', 'Keine Vorschau verfügbar');
      entry.address.replaceChildren();
      if (supportedSource(url, ad.type) && !embedded(url)) {
-      const link = el(entry.address, 'a', '', ad.asset_id ? 'Datei öffnen ↗' : url);link.href = mediaURL(url);link.target = '_blank';link.rel = 'noopener';
+      const link = btsUI.link(entry.address,{label:ad.asset_id ? 'Datei öffnen ↗' : url,href:mediaURL(url)});link.target = '_blank';link.rel = 'noopener';
      } else text(entry.address, sourceLabel(url, ad.type) || 'Keine Adresse gespeichert');
     }
     entry.remove.disabled = deleting.has(id) || !ad._id;text(entry.removeLabel, deleting.has(id) ? 'Wird gelöscht …' : 'Löschen');

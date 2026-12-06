@@ -1,4 +1,5 @@
-/* global btsSettingsWorkspace, cleitstand */
+/* global btsUI */
+/* global btsSettingsWorkspace */
 'use strict';
 
 // Keep connection updates separate from editable fields and their drafts.
@@ -26,7 +27,7 @@ var btsTickerSettings = (() => {
   const connection = btsSettingsWorkspace.card(parent, {title:'Ticker-Verbindung',
    description:'Aktuelle Spielstände an einen Ticker übertragen.',badge:'Deaktiviert'});
   const badge = connection.parentElement.querySelector('.settings-card-badge');
-  badge.classList.add('settings-ticker-status');badge.setAttribute('role','status');
+  badge.dataset.variant = 'connection';badge.classList.add('settings-ticker-status');badge.setAttribute('role','status');
   const enabled = btsSettingsWorkspace.field(connection, {label:'Ticker aktivieren',
    description:'Verbindet dieses Turnier mit dem eingestellten Ticker.',attributes:{type:'checkbox',role:'switch',name:'ticker_enabled'}});
   enabled.checked = !!tournament().ticker_enabled;bindSetting(enabled,'ticker_enabled');
@@ -38,15 +39,14 @@ var btsTickerSettings = (() => {
    description:'Das am Ticker eingerichtete Passwort für die Übertragung.',
    attributes:{type:'password',name:'ticker_password',value:tournament().ticker_password || '',autocomplete:'off'}});
   bindSetting(password,'ticker_password',{event_name:'blur'});
-  const connectionError = el(connection.parentElement, 'p', 'settings-ticker-message');
+  const connectionError = btsUI.notice(connection.parentElement,{className:'settings-ticker-message',tone:'error',role:'alert'});
   connectionError.setAttribute('role','alert');connectionError.hidden = true;
   const transmission = btsSettingsWorkspace.card(parent, {title:'Übertragung',
    description:'Bei bestehender Verbindung werden Spielstände automatisch aktualisiert.'});
   const paused = el(transmission, 'p', 'settings-ticker-note', 'Der Ticker ist ausgeschaltet. Adresse und Passwort bleiben bearbeitbar.');
   const actions = el(transmission, 'div', 'settings-ticker-actions');
   function action(name, label, description, buttonLabel) {
-   const button = btsSettingsWorkspace.field(actions, {label,description,tag:'button',attributes:{type:'button',class:'btn settings-ticker-action',name}});
-   button.innerHTML = cleitstand.icon('refresh');el(button, 'span', '', buttonLabel);
+   const button = btsSettingsWorkspace.field(actions, {label,description,tag:'button',buttonOptions:{name,label:buttonLabel,icon:'refresh'}});
    button.addEventListener('click', () => {
     if (disposed || button.disabled || pending) return;
     pending = name;text(result,'');show(result,false);update();
@@ -64,17 +64,20 @@ var btsTickerSettings = (() => {
   }
   const push = action('ticker_pushall','Aktuelle Spielstände senden','Überträgt die aktuellen Spiele erneut an den verbundenen Ticker.','Jetzt übertragen');
   const reconnect = action('ticker_reset','Verbindung neu aufbauen','Verbindet sich erneut mit der gespeicherten Adresse. Nach dem Verbinden werden die aktuellen Spiele übertragen.','Neu verbinden');
-  const result = el(transmission, 'p', 'settings-ticker-result');result.setAttribute('role','status');result.hidden = true;
+  const result = btsUI.notice(transmission,{className:'settings-ticker-result',tone:'success',role:'status',inline:true});result.hidden = true;
   function update() {
    if (disposed) return;
    const current = tournament(), active = !!current.ticker_enabled, status = current.ticker_status || {};
    const state = !active ? 'deactivated' : ['connected','connecting','error'].includes(status.status) ? status.status : 'disconnected';
    const labels = {deactivated:'Deaktiviert',connected:'Verbunden',connecting:'Verbindet …',error:'Verbindungsfehler',disconnected:'Nicht verbunden'};
    text(badge,labels[state]);if (badge.dataset.state !== state) badge.dataset.state = state;
+   const tone = {connected:'success',connecting:'warning',syncing:'warning',error:'error'}[state] || 'neutral';
+   if (badge.dataset.tone !== tone) badge.dataset.tone = tone;
    const detail = state === 'error' ? status.message || 'Die Verbindung zum Ticker konnte nicht hergestellt werden.' : '';
    text(connectionError,detail);show(connectionError,!!detail);show(paused,!active);
    for (const control of [address,password]) {
     const row = control.closest('.settings-row'), value = active ? 'active' : 'inactive';
+    row.toggleAttribute('data-bts-ui-paused', !active);
     if (row.dataset.settingState !== value) row.dataset.settingState = value;
    }
    for (const button of [push,reconnect]) {

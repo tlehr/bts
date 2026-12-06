@@ -1,4 +1,4 @@
-/* global btsSpeechService, cleitstand, current_view */
+/* global btsSettingsWorkspace, btsSpeechService, cleitstand, current_view */
 var change = (function() {
 
 	function default_handler(rerender, special_funcs) {
@@ -107,6 +107,7 @@ var change = (function() {
 		});
 		uiu.qsEach('select[name="' + field + '"]', function(el) {
 			el.value = value ?? (field === 'btp_timezone' ? 'system' : '');
+			if (typeof btsSettingsWorkspace !== 'undefined') btsSettingsWorkspace.refreshDropdown(el);
 		});
 	}
 

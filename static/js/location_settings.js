@@ -1,4 +1,4 @@
-/* global btsSettingsWorkspace, ci18n, cleitstand, btsChoicePicker */
+/* global btsSettingsWorkspace, ci18n, cleitstand, btsChoicePicker, btsUI */
 'use strict';
 
 // Keep each hall, field and draft mounted across live snapshots and navigation.
@@ -19,12 +19,12 @@ var btsLocationSettings = (() => {
    nodes.forEach((node, index) => {if (owner.children[index] !== node) owner.insertBefore(node, owner.children[index] || null);});
   }
   function link(owner, target, label) {
-   const node = el(owner, 'a', 'settings-location-link', label);node.dataset.settingsTarget = target;
-   node.href = '/admin/t/' + encodeURIComponent(tournament().key) + '/edit/' + target;return node;
+   const node = btsUI.link(owner,{className:'settings-location-link',label,href:'/admin/t/' + encodeURIComponent(tournament().key) + '/edit/' + target});
+   node.dataset.settingsTarget = target;return node;
   }
   function status(owner, retryLabel, onRetry) {
    const root = el(owner, 'div', 'settings-location-status');root.setAttribute('role', 'status');
-   const message = el(root, 'span'), retry = el(root, 'button', 'btn', retryLabel);retry.type = 'button';
+   const message = el(root, 'span'), retry = btsUI.button.append(root, {label:retryLabel});
    retry.addEventListener('click', onRetry);show(root, false);
    return (error) => {text(message, error || '');show(root, !!error);};
   }
@@ -38,7 +38,7 @@ var btsLocationSettings = (() => {
   const hint = el(courtBody, 'p', 'settings-location-hint');
   link(courtBody, 'officials', 'Tabletbedienung & Offizielle einstellen →');
   const noCourts = el(courtBody, 'p', 'settings-location-empty', 'Noch keine Felder vorhanden.');
-  const table = el(courtBody, 'table', 'courts_table settings-courts-table');
+  const table = btsUI.table(courtBody,'courts_table settings-courts-table',{fixed:true});
   const header = el(el(table, 'thead'), 'tr');
   for (const label of ['Feld', 'Aktiv', 'Schiedsrichter', 'Aufschlagrichter']) el(header, 'th', '', label).scope = 'col';
 
@@ -88,10 +88,11 @@ var btsLocationSettings = (() => {
    const color = btsSettingsWorkspace.field(body, {label:'Kennfarbe', description:'Kennzeichnet den Spielort in den Spielübersichten.', tag:'select', attributes:{name:'highlight'}});
    for (const [index, name] of ['Nicht festgelegt', 'Gelb', 'Rosa', 'Orange', 'Blau', 'Grün', 'Violett'].entries()) el(color, 'option', '', name).value = index;
    entry.inputs.highlight = color;color.dataset.locationId = id;
-   entry.colorPicker = btsChoicePicker.create(color, {icon:cleitstand.icon, renderSymbol:(node, option) => {
+   entry.colorPicker = btsChoicePicker.create(color, {libraryButton:true, renderSymbol:(node, option) => {
     const value = String(Number(option?.value) || 0);if (node.dataset.color === value) return;
     node.dataset.color = value;node.replaceChildren();
-    el(node, 'span', 'settings-color-swatch highlight_' + value).setAttribute('aria-hidden', 'true');
+    const swatch = el(node, 'span', 'bts-ui-color-swatch highlight_' + value);
+    swatch.toggleAttribute('data-empty', value === '0');swatch.setAttribute('aria-hidden', 'true');
    }});
    color.parentElement.classList.add('settings-location-color');
    doc.getElementById(color.parentElement.querySelector('.ls-choice-trigger').getAttribute('aria-controls')).classList.add('settings-color-options');
@@ -115,7 +116,7 @@ var btsLocationSettings = (() => {
    link(entry.meetingHint, 'calls', 'Meetingpoint unter Aufrufe aktivieren →');
    el(body, 'p', 'settings-location-hint', 'Mit {Einzahl/Mehrzahl} passt sich die Ansage an einzelne Personen und Doppelpaare an.');
    entry.error = status(body, 'Erneut speichern', () => saveLocation(entry));
-   const details = el(body, 'details', 'settings-location-preview');
+   const details = btsUI.disclosure(body,'settings-location-preview', 'panel');
    el(details, 'summary', '', 'Durchsagenvorschau');
    entry.preview = el(details, 'div', 'settings-location-preview-messages');
    locations.set(id, entry);return entry;
@@ -170,7 +171,8 @@ var btsLocationSettings = (() => {
    const entry = {id, row, name, controls:{}, error:message => text(error, message)};
    for (const [field, inputName, label] of [['is_active', 'active_cb', 'Aktiv'], ['has_umpire', 'umpire_cb', 'Schiedsrichter'], ['has_service_judge', 'service_judge_cb', 'Aufschlagrichter']]) {
     const cell = el(row, 'td');el(cell, 'span', 'settings-court-mobile-label', label).setAttribute('aria-hidden', 'true');
-    const input = el(el(cell, 'div', 'settings-row-control'), 'input');input.type = 'checkbox';input.name = inputName;input.dataset.courtId = id;input.setAttribute('role', 'switch');
+    const controls = el(cell, 'div', 'settings-row-control');
+    const input = btsUI.switch.create({document:doc,name:inputName});controls.append(input);input.dataset.courtId = id;
     input.addEventListener('change', () => saveCourt(entry, field, input.checked));entry.controls[field] = input;
    }
    courts.set(id, entry);return entry;
@@ -225,6 +227,7 @@ var btsLocationSettings = (() => {
       const checked = court[field] !== false;if (input.checked !== checked) input.checked = checked;
       if (input.disabled !== !!entry.pending) input.disabled = !!entry.pending;
       const inactive = field !== 'is_active' && (court.is_active === false || mode === 'disabled' || (field === 'has_service_judge' && (mode === 'umpire_only' || court.has_umpire === false)));
+      btsUI.switch.setPaused(input, inactive);
       attr(input.parentElement, 'data-setting-state', inactive ? 'inactive' : 'active');
       attr(input, 'aria-label', input.parentElement.parentElement.querySelector('.settings-court-mobile-label').textContent + ' · Feld ' + court.num + ' · ' + (location?.name || 'Spielort nicht verfügbar'));
      }

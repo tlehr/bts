@@ -7,6 +7,7 @@ const express=require('express');
 const http=require('http');
 const database=require('../bts/database');
 const service=require('../bts/accounting_expenses');
+const cashRegister=require('../bts/accounting_cash');
 describe('Accounting expenses and receipts',function(){
  let app,server,base,directory;
  const entry={id:'0123456789abcdef',date:'2026-11-28',description:'Getränke',amount:'12,50',category:'Verpflegung',person:'Mia',funding:'private',note:''};
@@ -51,6 +52,28 @@ describe('Accounting expenses and receipts',function(){
  it('does not reimburse direct club payments',async()=>{
   assert.equal((await post({...entry,funding:'club',person:''})).status,200);
   assert.equal((await post({action:'reimburse',date:'2026-11-29'},'/'+entry.id+'/status')).status,400);
+ });
+ it('books a direct cash payout once, without a private payer or a separate cash classification',async()=>{
+  await app.db.tournaments.update_async({key:'cup'},{$set:{accounting_cash:{movements:[{
+   id:'opening',kind:'opening',amount_cents:5000,date:entry.date,
+  }]}}});
+  const payout={...entry,funding:'cash',person:'',description:'Referee Tagegeld',amount:'30,00'};
+  const results=await Promise.all([post(payout),post(payout)]);
+  results.forEach(result=>assert.equal(result.status,200));
+  let tournament=await app.db.tournaments.findOne_async({key:'cup'}), view=cashRegister.snapshot(tournament);
+  assert.equal(tournament.accounting_expenses.length,1);
+  assert.equal(tournament.accounting_expenses[0].reimbursed_date,undefined);
+  assert.equal(view.balance_cents,2000);assert.equal(view.outgoing_cents,3000);
+  assert.equal(view.complete,true);assert.equal(view.unresolved.length,0);
+  const movement=view.movements.find(row=>row.kind==='Ausgabe');
+  assert.equal(movement.amount_cents,-3000);assert.equal(movement.date,entry.date);
+  assert.equal(tournament.accounting_cash.movements.length,1);
+  assert.equal((await post({action:'reimburse',date:entry.date},'/'+entry.id+'/status')).status,400);
+  assert.equal((await post({...payout,amount:'31,00'})).status,400);
+  assert.equal((await post({action:'cancel',reason:'Falscher Betrag'},'/'+entry.id+'/status')).status,200);
+  tournament=await app.db.tournaments.findOne_async({key:'cup'});view=cashRegister.snapshot(tournament);
+  assert.equal(view.balance_cents,5000);assert.equal(view.outgoing_cents,0);assert.equal(view.unresolved.length,0);
+  assert.equal(tournament.accounting_expenses[0].original.funding,'cash');
  });
  it('stores receipts separately, deduplicates retries and scopes downloads to the expense and tournament',async()=>{
   await post(entry);

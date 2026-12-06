@@ -155,12 +155,13 @@ function render_link(container, path, text) {
 	const link = uiu.el(container, 'a', {
 		href: _resolve_vpath(path),
 		'data-path': path,
+		'data-bts-ui': 'link',
 	}, text);
 	link.addEventListener('click', e => {
 		if (e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
 		if (e.button != 0) return;
 		e.preventDefault();
-		navigate_to(e.target.getAttribute('data-path'));
+		navigate_to(path);
 	});
 }
 

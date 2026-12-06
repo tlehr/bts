@@ -1,4 +1,4 @@
-/* global btsSpeechReadiness, cleitstand, btsAdminUpdates, btsTimerUpdates, btsDialogActions, btsMatchEditRules, btsScoresheetRemarks */
+/* global btsAdminButton, btsUI, btsSpeechReadiness, cleitstand, btsAdminUpdates, btsTimerUpdates, btsDialogActions, btsMatchEditRules, btsScoresheetRemarks */
 'use strict';
 
 var cmatch = (function() {
@@ -3392,11 +3392,9 @@ function ui_edit(match_id) {
 	cbts_utils.esc_stack_push(_cancel_ui_edit);
 
 	const body = uiu.qs('body');
-	const dialog_bg = uiu.el(body, 'div', {
-		class: 'dialog_bg match_edit_dialog',
-		'data-edit-match_id': match_id,
-	});
-	const dialog = uiu.el(dialog_bg, 'div', 'dialog');
+	const dialog_bg = btsUI.dialog.overlay(body, {className:'match_edit_dialog'});
+	dialog_bg.setAttribute('data-edit-match_id', match_id);
+	const dialog = btsUI.dialog.panel(dialog_bg, {label:ci18n('Edit match')});
 
 	uiu.el(dialog, 'h3', {}, ci18n('Edit match'));
 
@@ -3408,7 +3406,7 @@ function ui_edit(match_id) {
 	});
 	render_edit(form, match);
 	if (source_match.btp_correction_history?.length) {
-		const history = uiu.el(form,'details','match_btp_correction_history');
+		const history = btsUI.disclosure(form,'match_btp_correction_history');
 		uiu.el(history,'summary',{},'Spielstände vor BTP-Korrekturen');
 		for (const previous of source_match.btp_correction_history) {
 			const names = (previous.setup?.teams || []).map(team => (team.players || []).map(player => player.name || [player.firstname,player.lastname].filter(Boolean).join(' ')).join(' / ')).join(' gegen ');
@@ -3419,7 +3417,7 @@ function ui_edit(match_id) {
 		const notice = uiu.el(form,'section','match_btp_conflict');
 		if (source_match.btp_correction_notice) uiu.el(notice,'p',{},source_match.btp_correction_notice);
 		uiu.el(notice,'p',{},'BTP meldet andere Teilnehmer. Die Übernahme ist gesperrt, damit ein laufender Spielstand nicht auf andere Spieler übertragen wird.');
-		const accept = uiu.el(notice,'button',{type:'button'},'BTP-Korrektur übernehmen');
+		const accept = btsAdminButton(notice, {type:'button'},'BTP-Korrektur übernehmen');
 		accept.addEventListener('click', () => {
 			const tournament_key = curt.key;
 			const actions = btsDialogActions.get(form);
@@ -3449,7 +3447,7 @@ function ui_edit(match_id) {
 
 	const buttons = uiu.el(form, 'div', 'match_edit_actions');
 
-	const btn = uiu.el(buttons, 'button', {
+	const btn = btsAdminButton(buttons, {
 		'class': 'match_save_button match_edit_action_button match_edit_action_primary',
 		type: 'submit',
 	}, ci18n('Change'));
@@ -3516,26 +3514,27 @@ function ui_edit(match_id) {
 		});
 	});
 
-	const delete_btn = uiu.el(buttons, 'button', {
+	const delete_btn = btsAdminButton(buttons, {
 		type: 'button',
+		'data-variant':'danger',
 		class: 'match_edit_delete_button match_edit_action_button match_edit_action_danger',
 		'data-match_id': match_id,
 	}, ci18n('match:edit:delete'));
 	delete_btn.addEventListener('click', _delete_match_btn_click);
 
-	const finish_btn = uiu.el(buttons, 'button', {
+	const finish_btn = btsAdminButton(buttons, {
 		type: 'button',
 		'class': 'match_edit_finish_button match_edit_action_button match_edit_action_secondary',
 		'data-match_id': match._id
 	}, ci18n('Confirm_Finish'));
 	finish_btn.addEventListener('click', _finish_ui_edit);
-	const reopen_btn = uiu.el(buttons, 'button', {
+	const reopen_btn = btsAdminButton(buttons, {
 		type: 'button', class: 'match_edit_reopen_button match_edit_action_button match_edit_action_secondary',
 		'data-match_id': match_id,
 	}, ci18n('match:reopen:confirm'));
 	reopen_btn.addEventListener('click', _reopen_match_btn_click);
 
-	const cancel_btn = uiu.el(buttons, 'button', {
+	const cancel_btn = btsAdminButton(buttons, {
 		type: 'button',
 		class: 'match_edit_cancel_button match_edit_action_button match_edit_action_secondary',
 	}, ci18n('Cancel'));
@@ -3616,17 +3615,17 @@ function ui_scoresheet(match_id, embedded_target, embedded_options = {}) {
 	const scoresheet_buttons = embedded_options.controls || uiu.el(dialog, 'div', 'match_scoresheet_buttons');
 
 	if (!embedded_target) {
-		const cancel_btn = uiu.el(scoresheet_buttons, 'div', 'vlink', ci18n('Back'));
+		const cancel_btn = btsAdminButton(scoresheet_buttons, {type:'button'}, ci18n('Back'));
 		cancel_btn.addEventListener('click', _cancel_ui_scoresheet);
 	}
 
-	const pdf_btn = uiu.el(scoresheet_buttons, 'button', {type: 'button'}, ci18n('PDF'));
+	const pdf_btn = btsAdminButton(scoresheet_buttons, {type: 'button'}, ci18n('PDF'));
 	pdf_btn.addEventListener('click', function() {
 		const svg_nodes = dialog.querySelectorAll('.single_scoresheet');
 		scoresheet.save_pdf(s, svg_nodes);
 	});
 
-	const print_btn = uiu.el(scoresheet_buttons, 'button', {type: 'button'}, ci18n('Print'));
+	const print_btn = btsAdminButton(scoresheet_buttons, {type: 'button'}, ci18n('Print'));
 	print_btn.addEventListener('click', function() {
 		window.print();
 	});
@@ -3669,6 +3668,12 @@ crouting.register(/t\/([a-z0-9]+)\/m\/([-a-zA-Z0-9_ ]+)\/scoresheet$/, function(
 	ui_scoresheet(match_id);
 }));
 
+function create_match_table(container, style) {
+	const table = uiu.el(container, 'table', 'match_table');
+	if (style !== 'public' && typeof btsUI !== 'undefined') btsUI.enhanceTable(table,{variant:'schedule',fixed:true});
+	return table;
+}
+
 function render_match_table(container, matches, style, show_player_status, show_add_tabletoperator, defer_finished = false) {
 	invalidate_tabletoperator_status_index();
 	invalidate_player_status_match_index();
@@ -3681,7 +3686,7 @@ function render_match_table(container, matches, style, show_player_status, show_
 		style = 'default';
 	}
 
-	const table = uiu.el(container, 'table', 'match_table');
+	const table = create_match_table(container, style);
 	render_match_table_header(table, true);
 	const tbody = uiu.el(table, 'tbody');
 
@@ -4422,6 +4427,11 @@ function render_debug_icon(td, css_class, title) {
 	} else {
 		node = uiu.el(td, 'span', { class: 'preparation_debug_icon ' + css_class }, 'i');
 	}
+	if (typeof btsUI !== 'undefined') {
+		btsUI.button.inline(node,{icon:'info',label:'Aufrufstatus anzeigen',size:'info'});
+		const tone = css_class.endsWith('_fail') ? 'error' : css_class.endsWith('_ok') ? 'success' : 'neutral';
+		if (node.dataset.tone !== tone) node.dataset.tone = tone;
+	}
 	if (!debug_icon_bound.has(node)) {
 		debug_icon_bound.add(node);
 		node.addEventListener('mouseenter', refresh_debug_icon_title);
@@ -4676,7 +4686,7 @@ function render_unassigned(container, {initialRows = Infinity} = {}) {
 	const cutoff_match_ids = show_preparation_status ? get_preparation_cutoff_match_ids() : new Set();
 	const frontier_match_ids = show_preparation_status ? get_preparation_frontier_match_ids() : new Set();
 
-	const table = uiu.el(container, 'table', 'match_table');
+	const table = create_match_table(container, 'unasigned');
 	render_match_table_header(table, true);
 	const tbody = uiu.el(table, 'tbody');
 
@@ -4860,7 +4870,7 @@ function render_courts(container, style) {
 	if(style === 'public') {
 		uiu.el(container, 'h2', {}, 'Aktuelle Spiele');
 	}
-	const table = uiu.el(container, 'table', 'match_table');
+	const table = create_match_table(container, style);
 	const tbody = uiu.el(table, 'tbody');
 	var resizable_rows = [];
 
@@ -5184,8 +5194,7 @@ function render_edit(form, match) {
 	const player_names = _extract_players(setup);
 
 	const edit_match_container = uiu.el(form, 'div', 'edit_match_container');
-	const details_card = uiu.el(edit_match_container, 'section', 'match_edit_card match_edit_overview_card');
-	uiu.el(details_card, 'h4', 'match_edit_card_title', ci18n('match:edit:section:match'));
+	const details_card = btsUI.card(edit_match_container, {variant:'group', className:'match_edit_card match_edit_overview_card', titleClass:'match_edit_card_title', title:ci18n('match:edit:section:match')}).body;
 	const details_grid = uiu.el(details_card, 'div', 'match_edit_details_grid');
 
 	const render_detail = (label, input_options) => {
@@ -5256,8 +5265,7 @@ function render_edit(form, match) {
 		});
 	};
 	const render_team_card = (team_index, title, p0, p1, first_tabindex) => {
-		const card = uiu.el(teams_grid, 'section', 'match_edit_card match_edit_team_card');
-		uiu.el(card, 'h4', {}, title);
+		const card = btsUI.card(teams_grid, {variant:'group', className:'match_edit_card match_edit_team_card', titleClass:'match_edit_card_title', title:title}).body;
 		render_player_line(card, p0, team_index, 0, true, first_tabindex);
 		render_player_line(card, p1, team_index, 1, false, first_tabindex + 1);
 		if (curt.is_team) {
@@ -5275,8 +5283,7 @@ function render_edit(form, match) {
 	render_team_card(0, ci18n('match:edit:team1'), player_names.team0player0, player_names.team0player1, 20);
 	render_team_card(1, ci18n('match:edit:team2'), player_names.team1player0, player_names.team1player1, 30);
 
-	const assigned = uiu.el(edit_match_container, 'section', 'match_edit_card match_edit_form_grid');
-	uiu.el(assigned, 'h4', 'match_edit_card_title', ci18n('match:edit:section:status'));
+	const assigned = btsUI.card(edit_match_container, {variant:'group', className:'match_edit_card match_edit_form_grid', titleClass:'match_edit_card_title', title:ci18n('match:edit:section:status')}).body;
 	const locations = Array.isArray(curt && curt.locations) ? curt.locations : [];
 	const finished = btsMatchEditRules.finished(match);
 	const current_match_status = finished ? 'finished' : setup.preparation_call_deferred
@@ -5388,8 +5395,7 @@ function render_edit(form, match) {
 	}
 	assigned.append(manual_btp_status_hint);
 	// TO stuff
-	const tos_container = uiu.el(edit_match_container, 'section', 'match_edit_card match_edit_form_grid');
-	uiu.el(tos_container, 'h4', 'match_edit_card_title', ci18n('match:edit:section:officials'));
+	const tos_container = btsUI.card(edit_match_container, {variant:'group', className:'match_edit_card match_edit_form_grid', titleClass:'match_edit_card_title', title:ci18n('match:edit:section:officials')}).body;
 
 	// Umpire
 	const umpire_field = uiu.el(tos_container, 'label', 'match_edit_field');
@@ -5470,8 +5476,7 @@ function render_edit(form, match) {
 	rerender_official_selects();
 
 	if (curt && curt.tabletoperator_enabled) {
-		const tabletoperator_container = uiu.el(edit_match_container, 'section', 'match_edit_card match_edit_form_grid match_edit_tabletoperator_card');
-		uiu.el(tabletoperator_container, 'h4', 'match_edit_card_title', ci18n('match:edit:section:tabletoperator'));
+		const tabletoperator_container = btsUI.card(edit_match_container, {variant:'group', className:'match_edit_card match_edit_form_grid match_edit_tabletoperator_card', titleClass:'match_edit_card_title', title:ci18n('match:edit:section:tabletoperator')}).body;
 		const tabletoperator_field = uiu.el(tabletoperator_container, 'label', 'match_edit_field');
 		uiu.el(tabletoperator_field, 'span', 'match_edit_field_label', ci18n('match:edit:tabletoperator_assignment'));
 		const current_tabletoperators = Array.isArray(setup.tabletoperators)
@@ -5490,8 +5495,7 @@ function render_edit(form, match) {
 		}, ci18n('tabletoperator:assignment_hint'));
 	}
 
-	const appearance_container = uiu.el(edit_match_container, 'section', 'match_edit_card');
-	uiu.el(appearance_container, 'h4', 'match_edit_card_title', ci18n('match:edit:section:appearance'));
+	const appearance_container = btsUI.card(edit_match_container, {variant:'group', className:'match_edit_card', titleClass:'match_edit_card_title', title:ci18n('match:edit:section:appearance')}).body;
 	render_override_colors(appearance_container, setup);
 	form.lockFinishedMatch = current => {
 		if (form.dataset.finishedLocked) return;
@@ -5571,19 +5575,19 @@ function _tabletoperator_participant_key(participant) {
 }
 
 function _tabletoperator_icon(parent, kind, text) {
-	const icon = uiu.el(parent, 'span', 'tabletoperator_assignment_icon');
-	if (typeof cleitstand !== 'undefined' && cleitstand.tabletAssignmentIcon?.(icon, kind, text)) return icon;
-	if (kind === 'current') {
-		uiu.el(icon, 'span', 'tablet_inline', text || '');
-	} else if (kind === 'waitlist') {
-		uiu.el(icon, 'span', 'tabletoperator_waitlist_badge', text || '');
-	} else if (kind === 'clear') {
-		uiu.el(icon, 'span', 'tabletoperator_clear_icon');
-	} else if (kind === 'playing') {
-		uiu.el(icon, 'span', 'court', text || '');
-	} else if (kind === 'preparation') {
-		uiu.el(icon, 'span', 'tabletoperator_preparation_icon');
+	const icon = uiu.el(parent, 'span', 'tabletoperator_assignment_icon ls-tablet-assignment-icon');
+	const symbols = {current:'tablet', waitlist:'tabletWaiting', preparation:'mic', search:'search', clear:'tabletOff'};
+	if (symbols[kind]) icon.append(btsUI.icons.create(symbols[kind], parent.ownerDocument));
+	let label;
+	if (kind === 'waitlist') {
+		uiu.el(icon, 'span', 'ls-tablet-queue-position', text);
+		label = ci18n('tabletoperator:queue_position_label', {rank:ci18n('tabletoperator:queue_position', {position:text})});
+	} else {
+		if (text && (kind === 'current' || kind === 'playing')) uiu.el(icon, 'span', 'ls-resource-court', text);
+		label = kind === 'clear' ? 'Tablet nicht besetzen' : kind === 'search' ? ci18n('tabletoperator:replacement_placeholder')
+			: kind === 'preparation' ? 'In Vorbereitung' : kind === 'playing' ? 'Spielt auf Feld ' + text : 'Tabletbedienung' + (text ? ' auf Feld ' + text : '');
 	}
+	icon.setAttribute('role','img');icon.setAttribute('aria-label',label);icon.title = label;
 	return icon;
 }
 
@@ -5632,7 +5636,6 @@ function _tabletoperator_search_option_label(participant) {
 }
 
 const tabletoperator_pickers = new Set();
-let tabletoperator_picker_sequence = 0;
 
 function destroy_tabletoperator_pickers(container) {
 	if (!container) return;
@@ -5649,7 +5652,7 @@ function _render_tabletoperator_assignment_picker(container, options) {
 	const current_tabletoperators = options.current_tabletoperators || [];
 	const current_assignment = _tabletoperator_participants_label(current_tabletoperators);
 	const input_wrap = uiu.el(container, 'span', 'tabletoperator_picker ' + (participant_only ? 'tabletoperator_player_picker' : 'tabletoperator_assignment_picker'));
-	const selected_icon = uiu.el(input_wrap, 'span', 'tabletoperator_selected_icon ' + (participant_only ? 'tabletoperator_player_selected_icon' : 'tabletoperator_assignment_selected_icon'));
+
 	const visible_input = uiu.el(input_wrap, 'input', {
 		type: 'text',
 		class: (options.input_class || 'match_edit_search_input') + ' tabletoperator_search_input' + (participant_only ? '' : ' tabletoperator_assignment_input'),
@@ -5657,7 +5660,6 @@ function _render_tabletoperator_assignment_picker(container, options) {
 		placeholder: options.placeholder || ci18n(participant_only ? 'tabletoperator:replacement_placeholder' : 'match:edit:tabletoperator_assignment_clear_option'),
 		autocomplete: 'off',
 		value: current_assignment || '',
-		...(options.input_style ? {style: options.input_style} : {}),
 	});
 	const initial_visible_value = visible_input.value;
 	const assignment_input = participant_only ? null : uiu.el(input_wrap, 'input', {
@@ -5675,30 +5677,6 @@ function _render_tabletoperator_assignment_picker(container, options) {
 		name: participant_only ? options.btp_id_name || 'tabletoperator_player_btp_id' : 'tabletoperator_replacement_btp_id',
 		value: '',
 	});
-	const suggestion_list = uiu.el(uiu.qs('body'), 'div', {
-		class: 'tabletoperator_suggestions ' + (participant_only ? 'tabletoperator_replacement_suggestions' : 'tabletoperator_assignment_suggestions'),
-		id: 'tabletoperator-suggestions-' + (++tabletoperator_picker_sequence),
-		role: 'listbox',
-		style: 'display: none; position: fixed; width: 420px; max-height: 18em; overflow: auto; background: white; border: 1px solid #999; box-shadow: 0 2px 6px rgba(0,0,0,0.25); z-index: 20000; text-align: left;',
-	});
-	visible_input.setAttribute('role', 'combobox');
-	visible_input.setAttribute('aria-autocomplete', 'list');
-	visible_input.setAttribute('aria-controls', suggestion_list.id);
-	visible_input.setAttribute('aria-expanded', 'false');
-	const lifetime = new AbortController();
-	const {signal} = lifetime;
-	let rows = [], active = -1, blur_timer, select_timer;
-	const activate = (index, scroll = false) => {
-		if (active !== index) {
-			if (rows[active]) {rows[active].node.classList.remove('is-active');rows[active].node.setAttribute('aria-selected', 'false');}
-			active = index;
-			if (rows[active]) {rows[active].node.classList.add('is-active');rows[active].node.setAttribute('aria-selected', 'true');}
-		}
-		if (rows[active]) {
-			visible_input.setAttribute('aria-activedescendant', rows[active].node.id);
-			if (scroll) rows[active].node.scrollIntoView({block: 'nearest'});
-		} else visible_input.removeAttribute('aria-activedescendant');
-	};
 	const current_participant_keys = new Set();
 	const unavailable_participant_keys = new Set();
 	current_tabletoperators.forEach((participant) => {
@@ -5726,7 +5704,6 @@ function _render_tabletoperator_assignment_picker(container, options) {
 		replacement_input.value = option.replacement_name || '';
 		replacement_btp_id_input.value = option.btp_id || '';
 		set_selected_icon(option.icon_kind || 'search', option.icon_text);
-		hide_suggestions();
 		(assignment_input || visible_input).dispatchEvent(new Event('change', {bubbles: true}));
 	};
 	const action_options = () => {
@@ -5753,14 +5730,14 @@ function _render_tabletoperator_assignment_picker(container, options) {
 				});
 			});
 		}
-	(options.unassigned_tabletoperators || []).forEach((entry, index) => {
-		if ((entry.tabletoperator || []).some((participant) => current_participant_keys.has(_tabletoperator_participant_key(participant)))) {
-			return;
-		}
-		const names = _tabletoperator_participants_label(entry.tabletoperator);
-		if (!names) {
-			return;
-		}
+		(options.unassigned_tabletoperators || []).forEach((entry, index) => {
+			if ((entry.tabletoperator || []).some((participant) => current_participant_keys.has(_tabletoperator_participant_key(participant)))) {
+				return;
+			}
+			const names = _tabletoperator_participants_label(entry.tabletoperator);
+			if (!names) {
+				return;
+			}
 			result.push({
 				type: 'waitlist',
 				label: names,
@@ -5769,131 +5746,58 @@ function _render_tabletoperator_assignment_picker(container, options) {
 				assignment_id: entry._id,
 			});
 		});
-		result.push({
-			type: 'clear',
-			label: ci18n('match:edit:tabletoperator_assignment_clear_option'),
-			icon_kind: 'clear',
-			assignment_id: '__release_tabletoperators__',
-		});
 		return result;
 	};
-	const hide_suggestions = () => {
-		clearTimeout(blur_timer);
-		suggestion_list.style.display = 'none';
-		visible_input.setAttribute('aria-expanded', 'false');
-		activate(-1);
+	const getMatches = needle => {
+		const available = options.available_participants?.() || (() => true);
+		return _tabletoperator_player_suggestions()
+			.filter(person => _normalize_tabletoperator_suggestion_text(person.name).includes(needle))
+			.filter(person => !unavailable_participant_keys.has(_tabletoperator_participant_key(person)) && available(person))
+			.map(participant => {
+				const id = Number(participant.btp_id);
+				return {label:_tabletoperator_search_option_label(participant), replacement_name:participant.name,
+					btp_id:Number.isFinite(id) && id !== -1 ? String(id) : '', participant};
+			});
 	};
-	const view = {input: visible_input, btp_id_input: replacement_btp_id_input, close: hide_suggestions, destroy: () => {
-		lifetime.abort();clearTimeout(blur_timer);clearTimeout(select_timer);suggestion_list.remove();tabletoperator_pickers.delete(view);
+	const restoreIcon = () => set_selected_icon(current_assignment ? 'current' : participant_only ? 'search' : 'clear',
+		current_assignment ? _tabletoperator_status_court_number(current_tabletoperators[0]?.now_tablet_on_court || options.court_id) : '');
+	const dropdown = new btsUI.Dropdown(visible_input, {
+		label:container.querySelector('.match_edit_field_label')?.textContent || visible_input.placeholder,
+		minQueryLength:2, getMatches, getLeadingOptions:action_options,
+		getTrailingOptions:() => participant_only ? [] : [{
+			type:'clear', label:ci18n('match:edit:tabletoperator_assignment_clear_option'),
+			icon_kind:'clear', assignment_id:'__release_tabletoperators__',
+		}],
+		viewport:container.closest('.edit_match_container,.card-content'),
+		optionClass:'tabletoperator_option ' + (participant_only ? 'tabletoperator_player_option' : 'tabletoperator_assignment_option'),
+		labelClass:'tabletoperator_assignment_label',
+		renderSymbols(symbols, option) {
+			if (option.icon_kind) _tabletoperator_icon(symbols, option.icon_kind, option.icon_text);
+			else _tabletoperator_suggestion_icons(symbols, option.participant);
+		},
+		onSelect:select_option,
+		onInput(value) {
+			if (assignment_input) assignment_input.value = '';
+			replacement_btp_id_input.value = '';
+			replacement_input.value = value;
+			selected_icon.replaceChildren();
+		},
+		onBlur() {
+			if (!assignment_input?.value && !replacement_input.value && !replacement_btp_id_input.value) {
+				visible_input.value = initial_visible_value;
+				restoreIcon();
+			}
+		},
+	});
+	const selected_icon = dropdown.prefix;
+	selected_icon.classList.add('tabletoperator_selected_icon', participant_only ? 'tabletoperator_player_selected_icon' : 'tabletoperator_assignment_selected_icon');
+	dropdown.popup.classList.add('tabletoperator_suggestions', participant_only ? 'tabletoperator_replacement_suggestions' : 'tabletoperator_assignment_suggestions');
+	restoreIcon();
+	const view = {input:visible_input, btp_id_input:replacement_btp_id_input, close:dropdown.close, destroy() {
+		dropdown.destroy();tabletoperator_pickers.delete(view);
 	}};
 	for (const picker of tabletoperator_pickers) if (!picker.input.isConnected) picker.destroy();
 	tabletoperator_pickers.add(view);
-	const position_suggestions = () => {
-		if (!visible_input.isConnected) {view.destroy();return;}
-		if (suggestion_list.style.display === 'none') return;
-		const input_rect = visible_input.getBoundingClientRect();
-		const panel = visible_input.closest('.edit_match_container,.card-content')?.getBoundingClientRect();
-		if (!visible_input.getClientRects().length || input_rect.bottom < Math.max(0, panel?.top || 0) || input_rect.top > Math.min(innerHeight, panel?.bottom ?? innerHeight)) {hide_suggestions();return;}
-		const below_space = window.innerHeight - input_rect.bottom;
-		const above_space = input_rect.top;
-		const open_up = below_space < 290 && above_space > below_space;
-		const max_height = Math.max(130, Math.min(290, (open_up ? above_space : below_space) - 20));
-		if (document.body.classList.contains('leitstand-view')) suggestion_list.style.width = input_rect.width + 'px';
-		suggestion_list.style.left = input_rect.left + 'px';
-		suggestion_list.style.top = (open_up ? input_rect.top - max_height : input_rect.bottom) + 'px';
-		suggestion_list.style.maxHeight = max_height + 'px';
-	};
-	const render_option_row = (option) => {
-		const row = uiu.el(suggestion_list, 'div', 'tabletoperator_option ' + (participant_only ? 'tabletoperator_player_option' : 'tabletoperator_assignment_option'));
-		row.id = suggestion_list.id + '-option-' + rows.length;
-		row.setAttribute('role', 'option');row.setAttribute('aria-selected', 'false');
-		const index = rows.length;rows.push({node: row, option});
-		row.addEventListener('mouseenter', () => activate(index));
-		row.addEventListener('mousedown', (ev) => {
-			ev.preventDefault();
-			select_option(option);
-		});
-		if (option.icon_kind) {
-			_tabletoperator_icon(row, option.icon_kind, option.icon_text);
-		} else {
-			_tabletoperator_suggestion_icons(row, option.participant);
-			if (!option.participant.now_playing_on_court && !option.participant.now_tablet_on_court && !option.participant.now_preparing) uiu.el(row, 'span', 'tabletoperator_assignment_icon');
-		}
-		uiu.el(row, 'span', 'tabletoperator_assignment_label', option.label);
-	};
-	const render_suggestions = () => {
-		if (typeof cleitstand !== 'undefined') cleitstand.closeDialogPickers?.();
-		if (!visible_input.isConnected) {view.destroy();return;}
-		clearTimeout(blur_timer);
-		for (const picker of tabletoperator_pickers) if (picker !== view) picker.close();
-		activate(-1);rows = [];
-		uiu.empty(suggestion_list);
-		const actions = action_options();
-		const clear_actions = actions.filter((option) => option.type === 'clear' && option.assignment_id === '__release_tabletoperators__');
-		actions
-			.filter((option) => !(option.type === 'clear' && option.assignment_id === '__release_tabletoperators__'))
-			.forEach(render_option_row);
-		const needle = _normalize_tabletoperator_suggestion_text(visible_input.value);
-		if (needle.length >= 2) {
-			const available = options.available_participants?.() || (() => true);
-			_tabletoperator_player_suggestions()
-				.filter((participant) => _normalize_tabletoperator_suggestion_text(participant.name).includes(needle))
-				.filter((participant) => !unavailable_participant_keys.has(_tabletoperator_participant_key(participant)))
-				.filter(available)
-				.forEach((participant) => {
-					const btp_id = Number(participant.btp_id);
-					render_option_row({
-						type: 'player',
-						label: _tabletoperator_search_option_label(participant),
-						selected_label: participant.name,
-						icon_kind: '',
-						replacement_name: participant.name,
-						btp_id: Number.isFinite(btp_id) && btp_id !== -1 ? String(btp_id) : '',
-						participant,
-					});
-				});
-		}
-		clear_actions.forEach(render_option_row);
-		suggestion_list.style.display = suggestion_list.children.length ? '' : 'none';
-		visible_input.setAttribute('aria-expanded', String(!!rows.length));
-		const first_player = rows.findIndex(row => row.option.type === 'player');
-		activate(first_player >= 0 ? first_player : rows.length ? 0 : -1);
-		position_suggestions();
-	};
-
-	set_selected_icon(current_assignment ? 'current' : participant_only ? 'search' : 'clear', current_assignment ? _tabletoperator_status_court_number((current_tabletoperators[0] && current_tabletoperators[0].now_tablet_on_court) || options.court_id) : '');
-	visible_input.addEventListener('input', () => {
-		if (assignment_input) assignment_input.value = '';
-		replacement_btp_id_input.value = '';
-		replacement_input.value = visible_input.value;
-		uiu.empty(selected_icon);
-		render_suggestions();
-	}, {signal});
-	visible_input.addEventListener('focus', () => {
-		render_suggestions();
-		const value = visible_input.value;
-		select_timer = window.setTimeout(() => {if (document.activeElement === visible_input && visible_input.value === value) visible_input.select();}, 0);
-	}, {signal});
-	visible_input.addEventListener('click', () => {if (suggestion_list.style.display === 'none') render_suggestions();}, {signal});
-	visible_input.addEventListener('blur', () => {
-		if (!assignment_input?.value && !replacement_input.value && !replacement_btp_id_input.value) {
-			visible_input.value = initial_visible_value;
-			set_selected_icon(current_assignment ? 'current' : participant_only ? 'search' : 'clear', current_assignment ? _tabletoperator_status_court_number((current_tabletoperators[0] && current_tabletoperators[0].now_tablet_on_court) || options.court_id) : '');
-		}
-		blur_timer = setTimeout(hide_suggestions, 150);
-	}, {signal});
-	visible_input.addEventListener('keydown', event => {
-		const open = suggestion_list.style.display !== 'none';
-		if (event.key === 'Escape' && open) {event.preventDefault();event.stopPropagation();hide_suggestions();return;}
-		if (event.key === 'Enter' && open && rows[active]) {event.preventDefault();event.stopPropagation();select_option(rows[active].option);return;}
-		if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) || !open && !event.key.startsWith('Arrow')) return;
-		event.preventDefault();event.stopPropagation();
-		if (!open) render_suggestions();
-		if (!rows.length) return;
-		activate(event.key === 'Home' ? 0 : event.key === 'End' ? rows.length - 1 : !open ? event.key === 'ArrowUp' ? rows.length - 1 : 0 : (active + (event.key === 'ArrowUp' ? -1 : 1) + rows.length) % rows.length, true);
-	}, {signal});
-	window.addEventListener('resize', position_suggestions, {signal});
-	document.addEventListener('scroll', position_suggestions, {capture: true, signal});
 	return view;
 }
 
@@ -6272,7 +6176,7 @@ function render_create(container) {
 	render_edit(form, {});
 
 	const btn_container = uiu.el(form, 'div', {rowspan: 2});
-	const btn = uiu.el(btn_container, 'button', {
+	const btn = btsAdminButton(btn_container, {
 		'class': 'match_save_button',
 		role: 'submit',
 	}, ci18n('Add Match'));

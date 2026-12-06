@@ -21,6 +21,7 @@ module.exports=async function({c,verify,click,eventually,pause,metrics}) {
  await set('Remote im Hintergrund, während ein anderer Dialog offen ist.');await c.evaluate(String.raw`__announcementBefore()`);
  await click('#remote_announce_btn');await click('.announcement-background-button');
  await click('tr[data-match_id="match-45"] .preparation_debug_icon');
+ await verify('Opening the game status while a remote announcement waits shows its dialog',String.raw`!!document.querySelector('.ls-call-status-dialog[open]')`);
  await c.evaluate(String.raw`document.querySelector('.ls-call-status-dialog .ls-dialog-footer button').focus();window.__backgroundOtherFocus=document.activeElement;__speechFixture.status='completed';btsSpeechReadiness.refresh(true)`);
  await eventually('__writes.filter(message=>message.type===\'free_announce\').length===__announcementWriteCount+1');
  await verify('Other tournament dialogs remain usable while a background announcement completes',String.raw`document.querySelector('.ls-call-status-dialog').open&&document.activeElement===__backgroundOtherFocus&&!__announcementMenu().open&&__announcementPending().hidden`);

@@ -1,3 +1,4 @@
+/* global btsUI */
 'use strict';
 
 var toprow = (function() {
@@ -11,46 +12,38 @@ function update_container(container, elems, with_sep) {
 		}
 
 		if (el.class === 'toprow_menu_separator') {
-			uiu.el(container, 'div', 'toprow_menu_separator');
+			btsUI.menuSeparator(container,'toprow_menu_separator');
 			return;
 		}
 
 		if (el.items && Array.isArray(el.items)) {
-			const menu = uiu.el(container, 'div', 'toprow_menu');
-			uiu.el(menu, 'span', 'toprow_link vlink toprow_menu_label', el.label);
-			const dropdown = uiu.el(menu, 'div', 'toprow_menu_dropdown');
+			const {content:dropdown} = btsUI.menu(container,{label:el.label,group:'header-actions',
+				className:'toprow_menu',contentClass:'toprow_menu_dropdown'});
 			el.items.forEach(function(item) {
 				if (item.class === 'toprow_menu_separator') {
-					uiu.el(dropdown, 'div', 'toprow_menu_separator');
+					btsUI.menuSeparator(dropdown,'toprow_menu_separator');
 					return;
 				}
-				const item_attrs = {
-					'class': 'toprow_menu_item' + ((item.func || item.href) ? ' vlink' : '') + (item.class ? (' ' + item.class) : ''),
-					'data-label': item.label,
-				};
-				if (item.href) {
-					item_attrs.href = item.href;
-					if (item.target) { item_attrs.target = item.target; item_attrs.rel = 'noopener'; }
-				}
-				if (item.button) item_attrs.type = 'button';
-				const item_el = uiu.el(dropdown, (item.href ? 'a' : item.button ? 'button' : 'span'), item_attrs, item.label);
-				if (item.func) {
-					item_el.addEventListener('click', item.func);
-				}
+				const item_el = btsUI.menuItem(dropdown,{
+					label:item.label,href:item.href,target:item.target,action:item.func,
+					passive:!item.button && !item.func,className:'toprow_menu_item' + (item.class ? ' ' + item.class : ''),
+				});
+				item_el.dataset.label = item.label;
 			});
 			return;
 		}
 
 		const css_class = 'toprow_link' + ((el.func || el.href) ? ' vlink' : '') + (el.class ? (' ' + el.class) : '');
-		const attrs = {
-			'class': css_class,
-		};
-
+		let link;
 		if (el.href) {
-			attrs.href = el.href;
+			link = btsUI.link(container, {href:el.href, label:el.label, className:css_class});
+			link.dataset.variant = 'breadcrumb';
+		} else if (el.func) {
+			link = btsUI.button.append(container, {label:el.label, variant:'breadcrumb'});
+			link.classList.add(...css_class.split(/\s+/));
+		} else {
+			link = uiu.el(container, 'span', css_class, el.label);
 		}
-
-		const link = uiu.el(container, (el.href ? 'a' : 'span'), attrs, el.label);
 		if (el.func) {
 			link.addEventListener('click', el.func);
 		}

@@ -1,7 +1,8 @@
 /* exported createSpeechInventory */
+/* global btsUI */
 'use strict';
 
-function createSpeechInventory({ root, service, progress, paintBar, describeFailures, getStates }) {
+function createSpeechInventory({ root, service, progress, paintBar, describeFailures, getStates, filterLabels }) {
     const document = root.ownerDocument;
     const groups = new Map(), sections = new Map();
     let stopped = false, version, planRevision;
@@ -11,9 +12,6 @@ function createSpeechInventory({ root, service, progress, paintBar, describeFail
     const callStatuses = { ...statuses, stock: 'Aus Bausteinen bereit · übriger Vorrat',
         tournament_stock: 'Aus Bausteinen bereit · für dieses Turnier verwendbar', prepared: 'Vorsorglich aus Bausteinen bereit',
         cached: 'Benötigt · alle Teile aus Cache', generated: 'Benötigt · aus Bausteinen bereit' };
-    const filterLabels = { stock: 'Übriger Vorrat im Cache', tournament_stock: 'Vorrat im Cache · dieses Turnier',
-        prepared: 'Vorsorglich erzeugt · diese Sitzung', cached: 'Benötigt · aus Cache',
-        generated: 'Benötigt · neu erzeugt', ordered: 'Beauftragt', potential: 'Noch ohne Auftrag' };
     function el(parent, tag, cls, text) {
         const node = document.createElement(tag);
         if (cls) node.className = cls;
@@ -26,13 +24,13 @@ function createSpeechInventory({ root, service, progress, paintBar, describeFail
         const node = el(parent, 'div', 'speech_inventory_entries');
         node.dataset.inventoryKind = kind;
         const title = el(node, 'h4', 'speech_inventory_selection');
-        const reset = el(node, 'button', 'speech_inventory_reset', kind === 'components' ? 'Alle Bausteine anzeigen' : 'Alle Durchsagen anzeigen');
-        reset.type = 'button'; reset.hidden = true;
+        const reset = btsUI.button.append(node, {label:kind === 'components' ? 'Alle Bausteine anzeigen' : 'Alle Durchsagen anzeigen'});
+        reset.classList.add('speech_inventory_reset'); reset.hidden = true;
         const note = el(node, 'p', 'speech_inventory_note');
         note.setAttribute('aria-live', 'polite');
         const list = el(node, 'ul', 'speech_inventory_list');
-        const more = el(node, 'button', 'speech_inventory_more', 'Weitere 30 anzeigen');
-        more.type = 'button'; more.hidden = true;
+        const more = btsUI.button.append(node, {label:'Weitere 30 anzeigen'});
+        more.classList.add('speech_inventory_more'); more.hidden = true;
         const state = { node, title, reset, list, note, more, kind, group: 'all', filter: 'all', selection: 0,
             items: [], refs: new Set(), loading: false, dirty: true, revision: 0, wanted: 30, nodes: new Map() };
         reset.addEventListener('click', () => select(kind, 'all'));
@@ -45,13 +43,13 @@ function createSpeechInventory({ root, service, progress, paintBar, describeFail
         row.bar.dataset.inventoryKind = kind;
         row.bar.dataset.coverageGroup = id;
         row.bar.setAttribute('role', 'group');
-        row.heading.setAttribute('role', 'button');
-        row.heading.tabIndex = 0;
-        row.heading.classList.add('speech_inventory_filter');
-        row.heading.addEventListener('click', () => select(kind, id));
-        row.heading.addEventListener('keydown', event => {
-            if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); select(kind, id); }
-        });
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'speech_inventory_filter speech_coverage_title';
+        button.textContent = row.heading.textContent;
+        row.heading.replaceWith(button);
+        row.heading = btsUI.button.enhance(button);
+        button.addEventListener('click', () => select(kind, id));
         const activate = event => {
             const segment = event.target.closest('.speech_coverage_segment');
             if (segment && !segment.hidden) select(kind, id, segment.dataset.coverageState);
@@ -97,7 +95,7 @@ function createSpeechInventory({ root, service, progress, paintBar, describeFail
         }
         total.label = kind === 'components' ? 'Alle Bausteine' : 'Alle Durchsagen';
         bindBar(total, kind, 'all');
-        const breakdown = el(node, 'details', 'speech_inventory_breakdown');
+        const breakdown = btsUI.disclosure(node,'speech_inventory_breakdown');
         el(breakdown, 'summary', '', kind === 'components' ? 'Alle Baustein-Balken anzeigen' : 'Alle Durchsagen-Balken anzeigen');
         const children = el(breakdown, 'div', 'speech_inventory_groups');
         const list = listing(node, kind);
@@ -113,7 +111,9 @@ function createSpeechInventory({ root, service, progress, paintBar, describeFail
         state.node.dataset.coverageGroup = state.group;
         state.node.dataset.coverageState = state.filter;
         for (const row of [section.total, ...[...groups.values()].filter(row => row.kind === state.kind)]) {
-            row.heading.setAttribute('aria-pressed', String(state.group === row.id && state.filter === 'all'));
+            const selected = state.group === row.id && state.filter === 'all';
+            row.heading.setAttribute('aria-pressed', String(selected));
+            row.heading.dataset.variant = selected ? 'primary' : 'default';
             for (const segment of row.bar.children) {
                 segment.removeAttribute('aria-hidden');
                 segment.setAttribute('role', 'button');
@@ -148,7 +148,7 @@ function createSpeechInventory({ root, service, progress, paintBar, describeFail
                 const text = el(node, 'div', 'speech_inventory_text');
                 const status = el(node, 'div', 'speech_inventory_status');
                 const error = el(node, 'div', 'speech_inventory_error');
-                const details = el(node, 'details', 'speech_inventory_dependencies');
+                const details = btsUI.disclosure(node,'speech_inventory_dependencies');
                 el(details, 'summary', '', 'Verwendete Bausteine');
                 const parts = el(details, 'ul');
                 row = { node, title, text, status, error, details, parts }; state.nodes.set(item.id, row);

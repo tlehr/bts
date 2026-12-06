@@ -1,4 +1,4 @@
-/* global btsDialogActions, btsScoresheetRemarks, crouting, utils */
+/* global btsUI, btsDialogActions, btsScoresheetRemarks, crouting, utils */
 'use strict';
 
 // eslint-disable-next-line no-unused-vars -- Used by the classic browser scripts.
@@ -43,9 +43,9 @@ var btsRemarksDialog = (() => {
     if(!row) {
      row=el(view.list,'li','ls-remark-entry');row.dataset.noteKey=note.key;
      el(row,'p','ls-remark-meta');el(row,'p','ls-remark-text');el(row,'p','ls-remark-meta ls-remark-edited');
-     const select=el(row,'button','ls-remark-select','Auswählen');select.type='button';
+     const select=btsUI.button.append(row,{label:'Auswählen'});select.classList.add('ls-remark-select');
      select.onclick=()=>view.select(note.key);
-     const history=el(row,'details','ls-remark-history');el(history,'summary');el(history,'div','ls-remark-versions');
+     const history=btsUI.disclosure(row,'ls-remark-history');el(history,'summary');el(history,'div','ls-remark-versions');
      view.rows.set(note.key,row);
     }
     if(view.list.children[index]!==row)view.list.insertBefore(row,view.list.children[index]||null);
@@ -72,13 +72,15 @@ var btsRemarksDialog = (() => {
  }
  function open({owner,match,tournamentKey,opener}) {
   if(active||!owner.isConnected)return;
-  const dialog=el(document.body,'dialog','bts-confirm-dialog ls-remarks-dialog');dialog.setAttribute('aria-modal','true');
-  const heading=el(dialog,'h2','bts-confirm-heading');heading.id='ls-remarks-title';dialog.setAttribute('aria-labelledby',heading.id);
-  const icon=el(heading,'span','ls-remarks-icon','✎');icon.setAttribute('aria-hidden','true');
-  el(heading,'span','bts-confirm-title','Bemerkungen · Spiel '+match.setup.match_num);
-  const close=el(heading,'button','ls-remarks-close','×');close.type='button';close.setAttribute('aria-label','Bemerkungen schließen');
-  const form=el(dialog,'form','ls-remarks-form'),body=el(form,'div','bts-confirm-content ls-remarks-body');
-  const current=el(body,'p','ls-remarks-current'),empty=el(body,'p','ls-remarks-empty','Noch keine Bemerkungen eingetragen.');
+  const {dialog,close,form,content:body,footer} = btsUI.dialog.frame(owner,{
+   title:'Bemerkungen · Spiel '+match.setup.match_num, id:'ls-remarks-title', closeLabel:'Bemerkungen schließen',
+   className:'ls-remarks-dialog', contentClass:'ls-remarks-body', icon:'edit',
+  });
+  dialog.setAttribute('aria-modal','true');
+  form.classList.add('ls-remarks-form');
+  footer.classList.add('bts-confirm-actions');
+  close.classList.add('ls-remarks-close');
+  const current=el(body,'p','ls-remarks-current'),empty=btsUI.empty(body,'ls-remarks-empty','Noch keine Bemerkungen eingetragen.');
   const audit=el(body,'label','ls-remarks-audit'),showDeleted=el(audit,'input');showDeleted.type='checkbox';
   const auditText=el(audit,'span');
   const list=el(body,'ol','ls-remarks-list');
@@ -89,12 +91,11 @@ var btsRemarksDialog = (() => {
   const input=el(body,'textarea','ls-remarks-input');input.id='ls-remarks-input';input.name='remark';input.rows=5;input.maxLength=btsScoresheetRemarks.MAX_LENGTH;input.required=true;
   const help=el(body,'p','ls-remarks-help','Beim Speichern werden Uhrzeit und aktueller Spielstand festgehalten. Korrekturen erhalten alle früheren Versionen. Maximal 4000 Zeichen.');help.id='ls-remarks-help';input.setAttribute('aria-describedby',help.id);
   const error=el(body,'p','ls-remarks-error');error.setAttribute('role','alert');error.hidden=true;
-  const footer=el(form,'div','bts-confirm-actions');
-  const fresh=el(footer,'button','ls-remarks-new','Neue Bemerkung');fresh.type='button';
-  const edit=el(footer,'button','ls-remarks-edit','Bearbeiten');edit.type='button';
-  const remove=el(footer,'button','ls-remarks-delete is-danger','Löschen');remove.type='button';
-  const cancel=el(footer,'button','ls-remarks-cancel','Schließen');cancel.type='button';
-  const save=el(footer,'button','bts-confirm-accept ls-remarks-save','Übernehmen');save.type='submit';
+  const fresh=btsUI.button.append(footer,{label:'Neue Bemerkung'});fresh.classList.add('ls-remarks-new');
+  const edit=btsUI.button.append(footer,{label:'Bearbeiten',icon:'edit'});edit.classList.add('ls-remarks-edit');
+  const remove=btsUI.button.append(footer,{label:'Löschen',icon:'trash',variant:'danger'});remove.classList.add('ls-remarks-delete');
+  const cancel=btsUI.button.append(footer,{label:'Schließen'});cancel.classList.add('ls-remarks-cancel');
+  const save=btsUI.button.append(footer,{label:'Übernehmen',variant:'primary',type:'submit'});save.classList.add('ls-remarks-save');
   const hint=el(form,'p','ls-remarks-hint');hint.setAttribute('role','status');hint.id='ls-remarks-hint';save.setAttribute('aria-describedby',hint.id);
   const view={dialog,owner,opener,match,current,empty,list,audit,auditText,showDeleted,notes:[],rows:new Map(),target:null,selected:null,signature:null,controller:null};active=view;
   let requestId,submittedText,submittedRole,deleteRequest;

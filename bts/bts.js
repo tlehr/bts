@@ -84,8 +84,8 @@ function cadmin_router(assetCache) {
 			if (err) return next(err);
 			res.set('Cache-Control', 'no-store');
 			html = html.replace('</style>', '</style><link rel="stylesheet" href="/static/css/speech_planning.css">')
-				.replace('</head>', '<link rel="stylesheet" href="/static/css/speech_health.css"></head>')
-				.replace('</html>', '<script src="/static/js/speech_health.js"></script><script src="/static/js/speech_planning_games.js"></script><script src="/static/js/speech_planning.js"></script></html>');
+				.replace('</head>', '<link rel="stylesheet" href="/static/css/speech_health.css"><link rel="stylesheet" href="/static/ui-library/ui-library.css"><script defer src="/static/ui-library/components/native.js"></script><script defer src="/static/ui-library/components/text.js"></script><script defer src="/static/ui-library/components/switch.js"></script><script defer src="/static/ui-library/components/icons.js"></script><script defer src="/static/ui-library/components/button.js"></script><script defer src="/static/ui-library/components/layout.js"></script><script defer src="/static/js/admin_ui.js"></script></head>')
+				.replace('</html>', '<script src="/static/js/speech_health.js"></script><script src="/static/js/speech_planning_games.js"></script><script defer src="/static/js/speech_planning.js"></script></html>');
 			res.type('html').send(req.app.diagnostics ? require('./diagnostics/pages').html(html, req.app.diagnostics.version) : html);
 		});
 	});

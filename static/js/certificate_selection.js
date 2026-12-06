@@ -1,3 +1,4 @@
+/* global btsUI */
 /* global ccsvexport, btsCertificatePlacements */
 'use strict';
 
@@ -13,23 +14,15 @@ var btsCertificateSelection = (() => {
    if (value != null) node.textContent = value;parent.append(node);return node;
   }
   function text(node, value) {if (node.textContent !== value) node.textContent = value;}
-  function button(parent, label, className = '') {const node = el(parent, 'button', className, label);node.type = 'button';return node;}
-  function icon(parent, path) {
-   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');svg.setAttribute('class', 'ico');svg.setAttribute('viewBox', '0 0 24 24');svg.setAttribute('aria-hidden', 'true');
-   const shape = doc.createElementNS('http://www.w3.org/2000/svg', 'path');shape.setAttribute('d', path);svg.append(shape);parent.append(svg);
-  }
-  function menu(parent, label) {
-   const node = el(parent, 'details', 'certificate-actions-menu'), trigger = el(node, 'summary');trigger.setAttribute('aria-label', label);trigger.title = label;
-   icon(trigger, 'M5 12h.01M12 12h.01M19 12h.01');
-   const content = el(node, 'div', 'certificate-menu-content');
-   node.addEventListener('keydown', event => {if (event.key === 'Escape' && node.open) {event.preventDefault();event.stopPropagation();node.open = false;trigger.focus({preventScroll: true});}});
-   node.addEventListener('toggle', () => {if (node.open) for (const other of owner.querySelectorAll('.certificate-actions-menu[open]')) if (other !== node) other.open = false;});
-   return {node, trigger, content};
+  function button(parent, label, className = '') {const node = btsUI.button.append(parent,{label});if (className) node.classList.add(className);return node;}
+  function menu(parent, label, above = false) {
+   return btsUI.menu(parent,{label,icon:btsUI.icons.create('more',doc),iconOnly:true,above,
+    group:prefix+'-actions',className:'certificate-actions-menu',contentClass:'certificate-menu-content'});
   }
   function resetButton(actions, key, label) {
-   const control = button(actions.content, key ? 'Exportstatus zurücksetzen' : 'Exportstatus aller Disziplinen zurücksetzen', 'certificate-export-reset');
+   const control = btsUI.menuItem(actions.content,{label:key ? 'Exportstatus zurücksetzen' : 'Exportstatus aller Disziplinen zurücksetzen',className:'certificate-export-reset'});
    control.setAttribute('aria-label', key ? 'Exportstatus für ' + label + ' zurücksetzen' : 'Exportstatus aller Disziplinen zurücksetzen');
-   icon(control, 'M20 9a8 8 0 0 0-14-5L3 7M3 2v5h5M4 15a8 8 0 0 0 14 5l3-3M21 22v-5h-5');
+   control.append(btsUI.icons.create('refresh',doc));
    control.addEventListener('click', () => {actions.node.open = false;actions.trigger.focus({preventScroll: true});onReset(key, entries.get(key)?.option.label || label);});
    return control;
   }
@@ -49,7 +42,7 @@ var btsCertificateSelection = (() => {
   const allMenu = menu(heading, 'Weitere Aktionen für alle Disziplinen'), resetAll = resetButton(allMenu);
   const note = el(owner, 'p', 'certificate-selection-note', '„Bereit“ bezieht sich auf die gewünschten Urkundenplätze, nicht auf den Abschluss aller Spiele.');
   note.id = prefix + '-note';
-  const filters = el(owner, 'div', 'certificate-filters');filters.setAttribute('role', 'group');filters.setAttribute('aria-label', 'Disziplinen filtern');
+  const filters = btsUI.toolbar(owner,'certificate-filters','panel');filters.setAttribute('role', 'group');filters.setAttribute('aria-label', 'Disziplinen filtern');
   function select(label, name, choices, initial) {
    const wrapper = el(filters, 'label');el(wrapper, 'span', '', label);const control = el(wrapper, 'select');control.name = name;
    for (const [value, caption] of choices) {const option = el(control, 'option', '', caption);option.value = value;}
@@ -66,15 +59,15 @@ var btsCertificateSelection = (() => {
   date.setAttribute('aria-label', 'Letztes geplantes Spiel am');date.addEventListener('change', applyFilters);
   const clearFilters = button(filters, 'Filter zurücksetzen', 'certificate-clear-filters');
   clearFilters.addEventListener('click', () => {kind.value = ready.value = exported.value = 'all';dateEnabled.checked = false;date.value = defaultDate;applyFilters();});
-  const toolbar = el(owner, 'div', 'certificate-selection-toolbar');
+  const toolbar = btsUI.toolbar(owner,'certificate-selection-toolbar','split');
   const counts = el(toolbar, 'p', 'certificate-selection-summary');
   const selectionActions = el(toolbar, 'div', 'certificate-selection-actions');
   const selectVisible = button(selectionActions, 'Sichtbare auswählen'), clearSelection = button(selectionActions, 'Auswahl aufheben');
   selectVisible.addEventListener('click', () => {for (const entry of entries.values()) if (!entry.row.hidden) entry.checkbox.checked = true;changed();});
   clearSelection.addEventListener('click', () => {for (const entry of entries.values()) entry.checkbox.checked = false;changed();});
   clearSelection.title = 'Die Auswahl aller Disziplinen aufheben, einschließlich ausgeblendeter Disziplinen.';
-  const empty = el(owner, 'p', 'certificate-empty');
-  const table = el(owner, 'table', 'certificate-event-table');table.setAttribute('aria-label', 'Disziplinen für Urkunden auswählen');table.setAttribute('aria-describedby', note.id);
+  const empty = btsUI.empty(owner,'certificate-empty');
+  const table = btsUI.table(owner, 'certificate-event-table');table.setAttribute('aria-label', 'Disziplinen für Urkunden auswählen');table.setAttribute('aria-describedby', note.id);
   // Explicit roles preserve table semantics when mobile rows use a grid layout.
   table.setAttribute('role', 'table');
   const head = el(table, 'thead'), headRow = el(head, 'tr');headRow.setAttribute('role', 'row');
@@ -117,15 +110,16 @@ var btsCertificateSelection = (() => {
    function cell(label, className) {const node = el(row, 'td', className);node.dataset.label = label;node.setAttribute('role', 'cell');return node;}
    const choice = cell('Auswahl', 'certificate-choice'), checkbox = el(choice, 'input');checkbox.type = 'checkbox';checkbox.dataset.certificateKey = key;
    checkbox.setAttribute('aria-label', option.label + ' für den Export auswählen');checkbox.addEventListener('change', changed);
-   const discipline = cell('Disziplin', 'certificate-discipline'), toggle = button(discipline, '', 'certificate-event-name');
+   const discipline = cell('Disziplin', 'certificate-discipline'), toggle = button(discipline, option.label, 'certificate-event-name');
    const arrow = el(toggle, 'span', 'certificate-disclosure', '›');arrow.setAttribute('aria-hidden', 'true');
-   const name = el(toggle, 'span', '', option.label);toggle.setAttribute('aria-expanded', 'false');toggle.title = 'Platzierungen und weitere Details anzeigen';
+   toggle.prepend(arrow);
+   const name = toggle.querySelector('.bts-ui-button-label');toggle.setAttribute('aria-expanded', 'false');toggle.title = 'Platzierungen und weitere Details anzeigen';
    const source = el(discipline, 'small', 'certificate-event-source');
    const status = el(cell('Platzierungen', 'certificate-places'), 'span');
    const starters = cell('Starter', 'certificate-starters'), scheduled = cell('Letztes geplantes Spiel', 'certificate-scheduled');
    const scheduledDate = el(scheduled, 'span'), scheduledTime = el(scheduled, 'small');
    const exportCell = cell('Export', 'certificate-export-state'), actions = cell('Aktionen', 'certificate-event-actions');
-   const rowMenu = menu(actions, 'Aktionen für ' + option.label), reset = resetButton(rowMenu, key, option.label);
+   const rowMenu = menu(actions, 'Aktionen für ' + option.label,true), reset = resetButton(rowMenu, key, option.label);
    const detailRow = doc.createElement('tr');detailRow.className = 'certificate-detail-row';detailRow.hidden = true;detailRow.setAttribute('role', 'row');
    const detailCell = el(detailRow, 'td');detailCell.colSpan = 7;detailCell.setAttribute('role', 'cell');
    const panel = el(detailCell, 'div', 'certificate-event-details');panel.id = prefix + '-details-' + entries.size + '-' + (++sequence);

@@ -1,4 +1,4 @@
-/* global btsSettingsWorkspace, btsDialogActions, btsProfilePreview, cleitstand */
+/* global btsUI, btsSettingsWorkspace, btsDialogActions, btsProfilePreview, cleitstand */
 'use strict';
 
 // Profiles are shared configuration. Device assignments live in the device workspace.
@@ -14,12 +14,8 @@ var btsDisplaySettings = (() => {
   const text = (node, value) => {if (node.textContent !== value) node.textContent = value;};
   const show = (node, visible) => {if (node.hidden === visible) node.hidden = !visible;};
   const disabled = (node, value) => {if (node.disabled !== value) node.disabled = value;};
-  function button(owner, label, symbol, action) {
-   const node = el(owner, 'button', 'btn');node.type = 'button';
-   node.innerHTML = cleitstand.icon(symbol);el(node, 'span', '', label);node.addEventListener('click', action);return node;
-  }
   function link(owner, path, label) {
-   const node = el(owner, 'a', '', label);node.href = path;
+   const node = btsUI.link(owner,{label,href:path});
    node.addEventListener('click', event => {
     if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();navigate(path);
@@ -28,7 +24,8 @@ var btsDisplaySettings = (() => {
   const tabs = el(parent, 'div', 'settings-display-tabs');tabs.setAttribute('role', 'tablist');tabs.setAttribute('aria-label', 'Anzeigen und Bedienoberflächen');
   let selected = 'display';
   for (const [mode, label, field] of [['display', 'Anzeigen', 'displaysettings_general'], ['umpire', 'Bedienoberflächen', 'displaysettings_general_tablet']]) {
-   const tab = button(tabs, label, mode === 'display' ? 'monitor' : 'edit', () => select(mode));
+   const tab = btsUI.button.append(tabs, {label,variant:'tab',icon:mode === 'display' ? 'monitor' : 'edit'});
+   tab.addEventListener('click', () => select(mode));
    tab.id = 'settings-display-tab-' + mode;tab.setAttribute('role', 'tab');tab.setAttribute('aria-controls', 'settings-display-panel-' + mode);
    const panel = el(parent, 'div', 'settings-display-panel');panel.id = 'settings-display-panel-' + mode;
    panel.setAttribute('role', 'tabpanel');panel.setAttribute('aria-labelledby', tab.id);
@@ -46,10 +43,10 @@ var btsDisplaySettings = (() => {
    });
    const heading = available.parentElement.querySelector('.settings-card-heading');
    const actions = el(available, 'div', 'settings-display-toolbar');
-   button(actions, 'Profil anlegen', 'plus', () => onCreate(mode));
-   const empty = el(available, 'p', 'settings-display-empty', 'Noch keine Profile vorhanden.');
+   cleitstand.actionButton(actions, 'Profil anlegen', 'plus', () => onCreate(mode));
+   const empty = btsUI.empty(available,'settings-display-empty', 'Noch keine Profile vorhanden.');
    const list = el(available, 'div', 'settings-display-list');
-   const status = el(available, 'p', 'settings-display-error');status.setAttribute('role', 'status');status.hidden = true;
+   const status = btsUI.notice(available,{className:'settings-display-error',tone:'error',role:'status',inline:true});status.hidden = true;
    groups.set(mode, {tab, panel, select:selectBox, options:new Map(), field, list, empty, count:heading.querySelector('.settings-card-badge'), status});
   }
   const help = el(parent, 'div', 'settings-display-help');
@@ -66,10 +63,7 @@ var btsDisplaySettings = (() => {
    }
    if (focus) groups.get(mode).tab.focus();
   }
-  tabs.addEventListener('keydown', event => {
-   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
-   event.preventDefault();select(event.key === 'Home' ? 'display' : event.key === 'End' ? 'umpire' : selected === 'display' ? 'umpire' : 'display', true);
-  });
+  btsUI.tabs(tabs);
   function usage(id) {
    const data = tournament(), devices = new Set((data.displays || []).filter(device => device.displaysetting_id === id).map(device => device.client_id));
    return {count:devices.size, standard:id === data.displaysettings_general || id === data.displaysettings_general_tablet};
@@ -90,13 +84,13 @@ var btsDisplaySettings = (() => {
   }
   function createEntry(id) {
    const root = doc.createElement('article');root.className = 'settings-display-profile';root.dataset.displaysettingId = id;
-   const mark = el(root, 'div', 'settings-display-mark');mark.setAttribute('aria-hidden', 'true');mark.inert = true;mark.dataset.previewState = 'loading';
+   const mark = btsUI.preview(root,{variant:'device',className:'settings-display-mark'});mark.setAttribute('aria-hidden', 'true');mark.inert = true;mark.dataset.previewState = 'loading';
    const info = el(root, 'div', 'settings-display-profile-info'), name = el(info, 'h3'), mode = el(info, 'p');
-   const meta = el(info, 'div', 'settings-display-meta'), standard = el(meta, 'span', 'settings-display-default', 'Standardprofil'), used = el(meta, 'span');
+   const meta = el(info, 'div', 'settings-display-meta'), standard = btsUI.badge(meta,'Standardprofil',{className:'settings-display-default',tone:'success'}), used = el(meta, 'span');
    const actions = el(root, 'div', 'settings-display-actions');
-   const edit = button(actions, 'Bearbeiten', 'edit', () => onEdit(id));
-   const copy = button(actions, 'Kopieren', 'copy', () => onCopy(id));
-   const removeButton = button(actions, 'Löschen', 'trash', () => {void remove(id, removeButton);});
+   const edit = cleitstand.actionButton(actions, 'Bearbeiten', 'edit', () => onEdit(id), {compact:true});
+   const copy = cleitstand.actionButton(actions, 'Kopieren', 'copy', () => onCopy(id), {compact:true});
+   const removeButton = cleitstand.actionButton(actions, 'Löschen', 'trash', () => {void remove(id, removeButton);}, {compact:true});
    return {root, mark, name, mode, standard, used, edit, copy, remove:removeButton};
   }
   function update() {
@@ -127,7 +121,7 @@ var btsDisplaySettings = (() => {
     });
     for (const [id, option] of group.options) if (!ids.has(id)) {option.remove();group.options.delete(id);}
     const value = ids.has(data[group.field]) ? data[group.field] : '';
-    if (group.select.dataset.pending !== 'true' && group.select.value !== value) group.select.value = value;
+    if (group.select.dataset.pending !== 'true' && group.select.value !== value) {group.select.value = value;btsSettingsWorkspace.refreshDropdown(group.select);}
    }
    for (const [id, entry] of entries) if (!alive.has(id)) {previews.remove(entry.mark);entry.root.remove();entries.delete(id);}
   }

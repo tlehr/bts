@@ -5,6 +5,8 @@
 	"description": "Badminton Tournament Server",
 	"scripts": {
 		"test": "mocha test/",
+    "test:payments": "mocha \"test/test_payment*.js\" test/test_btp_payment_sync.js test/test_accounting_checkout.js test/test_accounting_cash_suggestions.js test/test_accounting_cash.js test/test_accounting_expenses.js test/test_accounting_deposits.js test/test_accounting_free_income.js test/test_accounting_payment_completion.js && node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --payment-readback-only && node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --accounting-checkout-only",
+    "test:cashier": "mocha test/test_accounting_checkout.js test/test_accounting_cash_suggestions.js && node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --accounting-checkout-only",
     "test:admin-update-load": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --mixed-updates-only",
     "test:admin-sync-burst": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --sync-burst-only",
     "test:admin-large-list": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --large-list-updates-only",
@@ -52,6 +54,8 @@
     "test:admin-maintenance": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --settings-maintenance-only",
     "test:admin-reset-selection": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --settings-reset-selection-only",
     "test:admin-debug-settings": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --settings-debug-only",
+    "test:admin-ui-inventory": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --ui-inventory-only",
+    "test:admin-ui-library": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --ui-library-only",
     "test:admin-random-results": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --settings-random-results-only",
     "test:admin-compact-density": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --compact-density-only",
     "test:admin-compact-timers": "node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --compact-timers-only",

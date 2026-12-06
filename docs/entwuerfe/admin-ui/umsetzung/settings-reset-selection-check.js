@@ -29,7 +29,7 @@ module.exports = async function({c,open,metrics,key,capture,check}) {
  await wait(() => !!document.querySelector('.settings-area-link[href$="/edit/maintenance"]'));
  await run(() => {document.querySelector('.settings-area-link[href$="/edit/maintenance"]').click();__resetOpen();});
  await verify('Reset starts with a styled scope-and-area selector and no implicit deletion',() =>
-  document.querySelector('.settings-reset-dialog').open && document.querySelector('[name=reset_target]').value==='bts' &&
+  document.querySelector('.settings-reset-dialog').open && !document.querySelector('.settings-reset-dialog button:not([data-bts-ui=button])') && document.querySelector('[name=reset_target]').value==='bts' &&
   document.querySelectorAll('.settings-reset-option').length===5 && document.querySelector('[name=reset_review]').disabled &&
   getComputedStyle(document.querySelector('.settings-reset-dialog'),'::backdrop').backdropFilter.includes('blur') && __resetRequests.length===0);
  await run(() => {__resetArea('court_assignments').click();__resetArea('player_pauses').click();__resetReview();});
@@ -74,8 +74,8 @@ module.exports = async function({c,open,metrics,key,capture,check}) {
   __resetRequests[0].message.target==='both' && __resetRequests[0].message.actions.join()==='match_results' && __resetRequests[0].message.match_ids.join()==='reset-1');
  await run(() => __resetReply({message:'BTP hat Sieger oder Ergebnis nicht vollständig zurückgesetzt.'}));
  await verify('A failed BTP verification is shown without claiming that the result reset succeeded',() =>
-  document.querySelector('.tournament_reset_button').closest('.settings-row').textContent.includes('nicht vollständig zurückgesetzt') &&
-  document.querySelector('.tournament_reset_button').closest('.settings-row').querySelector('.settings-maintenance-result').dataset.state==='error');
+  document.querySelector('[name=tournament_reset]').closest('.settings-row').textContent.includes('nicht vollständig zurückgesetzt') &&
+  document.querySelector('[name=tournament_reset]').closest('.settings-row').querySelector('.settings-maintenance-result').dataset.state==='error');
  await run(() => {
   ctournament.btp_status_changed({val:{status:'error',message:'Offline'}});
   __resetOpen();__resetArea('player_checkins').click();
@@ -105,7 +105,7 @@ module.exports = async function({c,open,metrics,key,capture,check}) {
  await verify('Reset notifications update every game and retain the settings draft and success feedback',() =>
   curt.matches.every(match=>match.setup.teams.every(team=>team.players.every(player=>player.checked_in===false))) &&
   document.querySelector('[name=name]')===__checkinResetDraft && __checkinResetDraft.value==='Titel bleibt erhalten' &&
-  document.querySelector('.tournament_reset_button').closest('.settings-row').textContent.includes('Zurückgesetzt: Spieler-Check-ins'));
+  document.querySelector('[name=tournament_reset]').closest('.settings-row').textContent.includes('Zurückgesetzt: Spieler-Check-ins'));
  await run(() => ctournament.btp_status_changed({val:{status:'connected',message:''}}));
  await run(() => {__resetOpen();__resetArea('match_results').click();__resetArea('player_pauses').click();__resetArea('player_checkins').click();__resetArea('tournament').click();});
  await verify('Full local reset is mutually exclusive with partial areas',() =>

@@ -1,3 +1,4 @@
+/* global btsUI */
 /* global cleitstand, btsDialogActions, displaymode */
 'use strict';
 
@@ -37,36 +38,37 @@ var btsDevicesWorkspace = (() => {
   function el(parent, tag, className, value) {
    const node = doc.createElement(tag);node.className = className || '';if (value != null) node.textContent = value;parent.append(node);return node;
   }
-  function button(parent, label, symbol, action) {
-   const node = el(parent, 'button', 'btn');node.type = 'button';
-   if (symbol) node.innerHTML = cleitstand.icon(symbol);el(node, 'span', '', label);node.addEventListener('click', action, {signal});return node;
-  }
+  const button = (parent, label, symbol, action) =>
+   cleitstand.actionButton(parent, label, symbol, action, {signal, compact:true});
   function link(parent, label, path) {
-   const node = el(parent, 'a', 'devices-related-link', label);node.href = path;
+   const node = btsUI.link(parent,{label,href:path,className:'devices-related-link'});
    node.addEventListener('click', event => {if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;event.preventDefault();navigate(path);}, {signal});return node;
   }
   function field(parent, label, name, type = 'select', choices) {
-   const wrapper = el(parent, 'label', 'devices-field');el(wrapper, 'span', '', label);
-   const control = el(wrapper, type === 'select' ? 'select' : 'input');control.name = name;
-   if (type !== 'select') control.type = type;
+   const control = btsUI.field(parent,{label,variant:'stacked',className:'devices-field',tag:type === 'select' ? 'select' : 'input',
+    attributes:type === 'select' ? {name} : {type,name}});
    if (choices) for (const [value, caption] of choices) {const option = el(control, 'option', '', caption);option.value = value;}
    return control;
   }
   function card(parent, title, description, badge) {
-   const node = el(parent, 'section', 'devices-card'), heading = el(node, 'header', 'devices-card-heading'), info = el(heading, 'div');
-   el(info, 'h2', '', title);if (description) el(info, 'p', 'devices-hint', description);
-   const mark = el(heading, 'span', 'devices-count', badge || '');mark.hidden = !badge;
-   return {node, heading, mark, body:el(node, 'div', 'devices-card-body')};
+   const result = btsUI.card(parent,{title,description,badgeText:badge || '',className:'devices-card',
+    headingClass:'devices-card-heading',bodyClass:'devices-card-body',badgeClass:'devices-count'});
+   result.mark.hidden = !badge;
+   return result;
   }
   function table(parent, headings, label) {
    const wrap = el(parent, 'div', 'devices-table-wrap');wrap.tabIndex = 0;wrap.setAttribute('role', 'region');wrap.setAttribute('aria-label', label);
-   const node = el(wrap, 'table', 'devices-table'), header = el(el(node, 'thead'), 'tr');
+   const node = btsUI.table(wrap,'devices-table'), header = el(el(node, 'thead'), 'tr');
    for (const heading of headings) {const cell = el(header, 'th', '', heading);cell.scope = 'col';}
    return el(node, 'tbody');
   }
   function status(node, value, appearance) {
    text(node, value);
    const className = 'devices-status ' + appearance;if (node.className !== className) node.className = className;
+   if (node.dataset.btsUi !== 'badge') node.dataset.btsUi='badge';
+   const tone = {'is-online':'success','is-offline':'error','is-loading':'warning'}[appearance] || 'neutral';
+   if (node.dataset.tone !== tone) node.dataset.tone=tone;
+   if (node.dataset.variant !== 'indicator') node.dataset.variant='indicator';
    const row = node.closest('tr');if (row && row.dataset.connection !== appearance) row.dataset.connection = appearance;
   }
   function options(select, entries, value) {
@@ -79,23 +81,21 @@ var btsDevicesWorkspace = (() => {
    if (doc.activeElement !== select && select.value !== String(value ?? '')) select.value = String(value ?? '');
   }
   const page = el(owner, 'section', 'leitstand page-devices');page.setAttribute('aria-labelledby', 'leitstand-page-title');
-  const workspace = el(page, 'div', 'devices-workspace'), top = el(workspace, 'div', 'devices-topline');
+  const top = btsUI.toolbar(page, 'devices-topline', 'workspace-tabs');
+  const workspace = el(page, 'div', 'devices-workspace');
   const tabs = el(top, 'div', 'devices-tabs');tabs.setAttribute('role', 'tablist');tabs.setAttribute('aria-label', 'Geräte und Protokolle');
   const tabNodes = new Map(), panels = new Map();
-  const live = el(top, 'span', 'devices-status is-loading', 'Status wird geladen …');live.setAttribute('role', 'status');
-  const issue = el(workspace, 'p', 'devices-error');issue.setAttribute('role', 'alert');issue.hidden = true;
-  const actionMessage = el(workspace, 'p', 'devices-feedback');actionMessage.setAttribute('role', 'status');actionMessage.hidden = true;
+  const live = el(top, 'span', 'devices-status is-loading', 'Status wird geladen …');live.setAttribute('role', 'status');status(live,'Status wird geladen …','is-loading');
+  const issue = btsUI.notice(workspace,{className:'devices-error',tone:'error',role:'alert'});issue.hidden = true;
+  const actionMessage = btsUI.notice(workspace,{className:'devices-feedback',tone:'success',role:'status'});actionMessage.hidden = true;
   for (const [id, title, symbol] of [['devices','Geräte','monitor'], ['logs','Logs','logs']]) {
-   const tab = button(tabs, title, symbol, () => onSelect(id));tab.id = 'devices-tab-' + id;tab.setAttribute('role', 'tab');
+   const tab = btsUI.button.append(tabs,{label:title,icon:symbol,variant:'tab'});
+   tab.addEventListener('click', () => onSelect(id), {signal});tab.id = 'devices-tab-' + id;tab.setAttribute('role', 'tab');
    const panel = el(workspace, 'div', 'devices-panel');panel.id = 'devices-panel-' + id;panel.setAttribute('role', 'tabpanel');panel.setAttribute('aria-labelledby', tab.id);
    tab.setAttribute('aria-controls', panel.id);tabNodes.set(id, tab);panels.set(id, panel);
   }
-  tabs.addEventListener('keydown', event => {
-   if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;event.preventDefault();
-   const ids = [...tabNodes.keys()], index = ids.indexOf(selected), next = event.key === 'Home' ? 0 : event.key === 'End' ? ids.length - 1 : (index + (event.key === 'ArrowRight' ? 1 : -1) + ids.length) % ids.length;
-   onSelect(ids[next]);tabNodes.get(ids[next]).focus();
-  }, {signal});
-  const devicePanel = panels.get('devices'), toolbar = el(devicePanel, 'div', 'devices-toolbar');
+  btsUI.tabs(tabs);
+  const devicePanel = panels.get('devices'), toolbar = btsUI.toolbar(devicePanel,'devices-toolbar');
   const search = field(toolbar, 'Gerät oder Seite suchen', 'device_search', 'search');search.placeholder = 'Name, Kennung, Halle oder Feld';
   const onlineFilter = field(toolbar, 'Verbindung', 'device_connection', 'select', [['all','Alle Verbindungen'], ['online','Verbunden'], ['offline','Getrennt']]);
   const refreshButton = button(toolbar, 'Aktualisieren', 'refresh', () => {void refresh();});
@@ -103,17 +103,20 @@ var btsDevicesWorkspace = (() => {
   link(assignments.heading, 'Profile bearbeiten →', '/admin/t/' + encodeURIComponent(tournament().key) + '/edit/devices');
   const panelBody = table(assignments.body, ['Gerät', 'Verbindung', 'Akku', 'Oberfläche', 'Profil', 'Halle & Felder', 'Aktionen'], 'Anzeigen und Bedienoberflächen');
   panelBody.className = 'devices-assignments';
-  const emptyPanels = el(assignments.body, 'p', 'devices-empty');
-  const purge = button(assignments.body, 'Getrennte Geräte entfernen', 'trash', () => void removePanels());purge.classList.add('devices-cleanup');
+  const emptyPanels = btsUI.empty(assignments.body,'devices-empty');
+  const cleanup = btsUI.toolbar(assignments.body, 'devices-cleanup');
+  const purge = button(cleanup, 'Getrennte Geräte entfernen', 'trash', () => void removePanels());
+  const clearCourts = button(cleanup, 'Alle Feldzuweisungen entfernen', 'close', clearCourtAssignments);
   const browsers = card(devicePanel, 'Geräte & Browserseiten', 'Alle beim BTS-Server erfassten Browserseiten. Eine Gerätekennung fasst Seiten desselben Browserprofils zusammen.', 'Serverweit');
-  const browserList = el(browsers.body, 'div', 'devices-browser-list'), emptyBrowsers = el(browsers.body, 'p', 'devices-empty', 'Browserseiten werden geladen …');
+  const browserList = el(browsers.body, 'div', 'devices-browser-list'), emptyBrowsers = btsUI.empty(browsers.body,'devices-empty', 'Browserseiten werden geladen …');
   const commands = card(devicePanel, 'Neuladeaufträge', 'Laufende Spiele, ungespeicherte Eingaben und laufende Durchsagen verzögern das Neuladen automatisch.');
-  const reloadToolbar = el(commands.body, 'div', 'devices-toolbar');
+  const reloadToolbar = btsUI.toolbar(commands.body, '', 'stacked');
   const reloadScope = field(reloadToolbar, 'Ziel', 'reload_scope', 'select', [['tournament','Alle Seiten dieses Turniers'], ['role','Alle Seiten einer Oberfläche'], ['all','Alle Seiten des Servers']]);
   const reloadRole = field(reloadToolbar, 'Oberfläche', 'reload_role', 'select', Object.entries(roles));reloadRole.parentElement.hidden = true;
   reloadScope.addEventListener('change', () => {reloadRole.parentElement.hidden = reloadScope.value !== 'role';}, {signal});
-  const reloadGroup = button(reloadToolbar, 'Neuladen vormerken', 'refresh', () => void bulkReload());
-  const commandList = el(commands.body, 'div', 'devices-command-list'), emptyCommands = el(commands.body, 'p', 'devices-empty', 'Noch keine Neuladeaufträge.');
+  const reloadActions = btsUI.toolbar(reloadToolbar, '', 'compact');
+  const reloadGroup = button(reloadActions, 'Neuladen vormerken', 'refresh', () => void bulkReload());
+  const commandList = el(commands.body, 'div', 'devices-command-list'), emptyCommands = btsUI.empty(commands.body,'devices-empty', 'Noch keine Neuladeaufträge.');
   const logPanel = panels.get('logs'), logCard = card(logPanel, 'Zentrale Logs', 'Meldungen vom BTS-Server und seinen Browserseiten. Neue Meldungen erscheinen oben.', 'Serverweit');
   const filters = el(logCard.body, 'div', 'devices-log-filters');
   const logSearch = field(filters, 'Meldungen durchsuchen', 'log_search', 'search');logSearch.maxLength = 200;
@@ -123,21 +126,23 @@ var btsDevicesWorkspace = (() => {
   const since = field(filters, 'Von', 'log_since', 'datetime-local'), until = field(filters, 'Bis', 'log_until', 'datetime-local');
   const targetBar = el(logCard.body, 'div', 'devices-log-target');targetBar.hidden = true;
   const targetLabel = el(targetBar, 'span');button(targetBar, 'Filter entfernen', 'close', () => {logTarget = null;targetBar.hidden = true;resetLogs();});
-  const logActions = el(logCard.body, 'div', 'devices-toolbar');
+  const logControls = btsUI.toolbar(logCard.body, '', 'stacked');
+  const logActions = btsUI.toolbar(logControls, 'devices-toolbar', 'compact');
   const pause = button(logActions, 'Live-Ansicht pausieren', 'pause', () => {
-   paused = !paused;pause.setAttribute('aria-pressed', String(paused));text(pause.querySelector('span'), paused ? 'Live-Ansicht fortsetzen' : 'Live-Ansicht pausieren');if (!paused) void refresh();
+   paused = !paused;pause.setAttribute('aria-pressed', String(paused));text(pause.querySelector('.bts-ui-button-label'), paused ? 'Live-Ansicht fortsetzen' : 'Live-Ansicht pausieren');if (!paused) void refresh();
   });pause.setAttribute('aria-pressed', 'false');
   const exportButton = button(logActions, 'Logs exportieren', 'download', () => void exportLogs());
-  const verboseLabel = el(logActions, 'label', 'devices-verbose'), verbose = el(verboseLabel, 'input');verbose.type = 'checkbox';verbose.name = 'diagnostics_verbose';
-  el(verboseLabel, 'span', '', 'Detailprotokoll für 10 Minuten');
+  const verbose = btsUI.field(logControls, {
+   label:'Detailprotokoll für 10 Minuten', variant:'inline', attributes:{type:'checkbox', role:'switch', name:'diagnostics_verbose'},
+  });
   verbose.addEventListener('change', async () => {
    if (busyControls.has(verbose)) return;busyControls.add(verbose);verbose.disabled = true;
    try {await rpc('diagnostics_verbose', {enabled:verbose.checked});await refresh();} catch (error) {if (!disposed) {verbose.checked = !verbose.checked;message(error.message, true);}}
    finally {busyControls.delete(verbose);if (!disposed) verbose.disabled = !freshness;}
   }, {signal});
   const logSummary = el(logCard.body, 'p', 'devices-hint', 'Logs werden geladen …');logSummary.setAttribute('role', 'status');
-  const logError = el(logCard.body, 'p', 'devices-error');logError.setAttribute('role', 'alert');logError.hidden = true;
-  const logList = el(logCard.body, 'ol', 'devices-log-list'), emptyLogs = el(logCard.body, 'p', 'devices-empty', 'Noch keine Meldungen geladen.');
+  const logError = btsUI.notice(logCard.body,{className:'devices-error',tone:'error',role:'alert'});logError.hidden = true;
+  const logList = el(logCard.body, 'ol', 'devices-log-list'), emptyLogs = btsUI.empty(logCard.body,'devices-empty', 'Noch keine Meldungen geladen.');
   const logPages = el(logCard.body, 'div', 'devices-log-pages'), loadOlder = button(logPages, 'Weitere 50 laden', null, () => void loadOlderLogs());logPages.hidden = true;
   for (const node of [logSource, logLevel, logTournament, since, until]) node.addEventListener('change', resetLogs, {signal});
   logSearch.addEventListener('input', () => {clearTimeout(searchTimer);searchTimer = setTimeout(resetLogs, 280);}, {signal});
@@ -186,7 +191,7 @@ var btsDevicesWorkspace = (() => {
    const term = search.value.trim().toLocaleLowerCase('de');
    return (!term || value.toLocaleLowerCase('de').includes(term)) && (onlineFilter.value === 'all' || (onlineFilter.value === 'online') === !!online);
   }
-  async function save(panel, fieldName, value, node) {
+  async function save(panel, fieldName, value, node, announce = true) {
    const id = String(panel.client_id);if (pendingPanels.has(id)) return;pendingPanels.add(id);text(node.error, '');update();
    const before = panel[fieldName];
    try {
@@ -194,28 +199,18 @@ var btsDevicesWorkspace = (() => {
     if (disposed) return;
     // A concurrent server notification is newer than the locally submitted value.
     if (panel[fieldName] === before) panel[fieldName] = value === '--' ? '' : value;
-    message('Zuordnung gespeichert.');
+    if (announce) message('Zuordnung gespeichert.');
+    return true;
    } catch (error) {if (!disposed) text(node.error, 'Speichern fehlgeschlagen: ' + error.message);}
    finally {
     pendingPanels.delete(id);
     if (!disposed) {node.profile.value = panel.displaysetting_id || '';node.court.value = panel.court_id || '--';update();}
    }
   }
-  function createBatteryCaption(parent) {
-   const caption = el(parent, 'span', 'devices-battery-caption');
-   const value = el(caption, 'span', 'devices-battery-value'), charging = el(caption, 'span', 'devices-battery-charging');
-   charging.innerHTML = cleitstand.icon('bolt');
-   return {value,charging};
-  }
   function createBattery(parent) {
-   const node = el(parent, 'div', 'devices-battery');node.setAttribute('role', 'img');
-   const gauge = el(node, 'span', 'devices-battery-gauge');gauge.setAttribute('aria-hidden', 'true');
-   el(gauge, 'span', 'devices-battery-charge');
-   const caption = createBatteryCaption(gauge), fill = el(gauge, 'span', 'devices-battery-fill');
-   // The actual level stays above the lighter charging animation and clips its label.
-   const filledCaption = createBatteryCaption(fill);
+   const meter = btsUI.battery.create(parent);
    const estimate = el(parent, 'small', 'devices-battery-estimate'), estimateLabel = el(estimate, 'span'), estimateValue = el(estimate, 'span');
-   return {node,fill,captions:[caption,filledCaption],estimate,estimateLabel,estimateValue,signature:''};
+   return {meter,estimate,estimateLabel,estimateValue};
   }
   function updateBattery(battery, data, online) {
    const estimate = batteryEstimate(data, online);
@@ -223,12 +218,7 @@ var btsDevicesWorkspace = (() => {
    if (battery.estimate.title !== estimate.title) battery.estimate.title = estimate.title;
    const level = data?.level, known = typeof level === 'number' && Number.isFinite(level) && level >= 0 && level <= 1;
    const percent = known ? Math.round(level * 100) : null, charging = data?.charging === true;
-   const signature = percent + ':' + charging;if (battery.signature === signature) return;battery.signature = signature;
-   const label = (known ? 'Akku: ' + percent + ' Prozent' : 'Akkustand nicht verfügbar') + (charging ? ' · wird geladen' : '');
-   battery.node.className = 'devices-battery is-' + (!known ? 'unknown' : percent < 10 ? 'critical' : percent < 25 ? 'low' : 'normal') + (known && charging && percent < 100 ? ' is-charging' : '');
-   battery.node.setAttribute('aria-label', label);battery.node.title = label;
-   battery.fill.style.width = (percent ?? 0) + 'px';battery.fill.hidden = !known;
-   for (const caption of battery.captions) {text(caption.value, known ? percent + ' %' : 'Nicht verfügbar');caption.charging.hidden = !charging;}
+   battery.meter.update(percent,charging);
   }
   function createPanel(panel) {
    const row = el(panelBody, 'tr');row.dataset.displayId = panel.client_id;
@@ -282,7 +272,7 @@ var btsDevicesWorkspace = (() => {
     }
     node.profile.disabled = pending;node.court.disabled = pending;
     node.reload.disabled = pending || !panel.online || !freshness;node.remove.disabled = pending || !!panel.online || !freshness;node.logs.disabled = !pages.length;
-    const guarded = pages.some(item => item.online);text(node.reload.querySelector('span'), guarded ? 'Neu laden' : 'Verbindung erneuern');
+    const guarded = pages.some(item => item.online);text(node.reload.querySelector('.bts-ui-button-label'), guarded ? 'Neu laden' : 'Verbindung erneuern');
     node.reload.title = guarded ? 'Diese Browserseite kontrolliert neu laden' : 'Die bestehende Verbindung neu initialisieren';
     node.logs.title = pages.length ? 'Logs der Browserseite öffnen' : 'Noch keine zugehörige Browserdiagnose erfasst';
     node.row.hidden = !matches([panel.hostname, id, purpose(profile), ...[...courtOptions(panel), ...courtOptions(panel, true)].filter(([key]) => key === panel.court_id).map(([,label]) => label)].join(' '), panel.online);
@@ -291,10 +281,14 @@ var btsDevicesWorkspace = (() => {
    for (const [id, node] of panelRows) if (!panelsById.has(id)) {node.row.remove();panelRows.delete(id);}
    text(assignments.mark, online + ' verbunden · ' + panelsById.size + ' Geräte');assignments.mark.hidden = false;
    emptyPanels.hidden = visible > 0;text(emptyPanels, panelsById.size ? 'Keine Geräte passen zum Filter.' : 'Noch keine Anzeigen oder Bedienoberflächen verbunden. Neue Geräte erscheinen hier automatisch.');
+   const courtCount = assignedMatches().length;
+   const filtered = search.value.trim() !== '' || onlineFilter.value !== 'all';
+   btsUI.button.setLabel(clearCourts, (filtered ? 'Feldzuweisungen der Treffer entfernen' : 'Alle Feldzuweisungen entfernen') + ' (' + courtCount + ')');
+   clearCourts.disabled = !freshness || !courtCount || pendingPanels.size > 0 || busyControls.has(clearCourts);
    purge.disabled = !freshness || pendingPanels.size > 0 || ![...panelsById.values()].some(item => !item.online);
   }
   function createBrowserGroup(id) {
-   const details = el(browserList, 'details', 'devices-browser-group');details.dataset.deviceId = id;
+   const details = btsUI.disclosure(browserList, 'devices-browser-group');details.dataset.deviceId = id;
    const summary = el(details, 'summary'), info = el(summary, 'span'), name = el(info, 'strong'), identity = el(info, 'small', 'devices-id', id), badge = el(summary, 'span');
    identity.title = 'Kennung dieses Browserprofils';
    const content = el(details, 'div', 'devices-browser-content'), actions = el(content, 'div', 'devices-row-actions');
@@ -353,6 +347,37 @@ var btsDevicesWorkspace = (() => {
    const approved = await btsDialogActions.confirm({owner:page,title:'Browserseiten neu laden',message:targets.length + ' Browserseiten werden zum Neuladen vorgemerkt. Laufende Spiele und ungespeicherte Eingaben verzögern das Neuladen automatisch.',confirmLabel:'Neuladen vormerken',cancelLabel:'Abbrechen'});
    if (approved && !disposed && freshness) await action('diagnostics_reload', {scope,value}, reloadGroup, 'Neuladeauftrag wurde vorgemerkt.');
   }
+  function assignedMatches() {
+   return (tournament().displays || []).filter(panel => panel.court_id && panel.court_id !== '--' &&
+    panelRows.get(String(panel.client_id))?.row.hidden === false);
+  }
+  async function clearCourtAssignments() {
+   if (clearCourts.disabled) return;
+   const targets = assignedMatches().map(panel => ({id:String(panel.client_id), court:panel.court_id}));
+   if (!targets.length) return;
+   busyControls.add(clearCourts);
+   clearCourts.disabled = true;
+   try {
+    const filtered = search.value.trim() !== '' || onlineFilter.value !== 'all';
+    const approved = await btsDialogActions.confirm({owner:page,title:'Feldzuweisungen entfernen',
+     message:(filtered ? 'Geräte in der aktuellen Trefferliste' : 'Geräte im aktuellen Turnier') +
+      ' mit Feldzuweisung: ' + targets.length + '. Ihre Feldzuweisungen werden aufgehoben. Geräte und Profile bleiben erhalten.',
+     confirmLabel:'Feldzuweisungen entfernen',cancelLabel:'Abbrechen',danger:true});
+    if (!approved || disposed) return;
+    let cleared = 0;
+    for (const {id,court} of targets) {
+     if (!freshness || disposed) break;
+     const panel = (tournament().displays || []).find(item => String(item.client_id) === id);
+     const node = panelRows.get(id);
+     if (!node || node.row.hidden || panel?.court_id !== court || pendingPanels.has(id)) continue;
+     if (await save(panel,'court_id','--',node,false)) cleared++;
+    }
+    if (!disposed) message('Feldzuweisungen entfernt: ' + cleared + ' von ' + targets.length + '.', cleared !== targets.length);
+   } finally {
+    busyControls.delete(clearCourts);
+    if (!disposed) update();
+   }
+  }
   async function removePanels(ids) {
    const eligible = () => (tournament().displays || []).filter(item => !item.online && (!ids || ids.includes(String(item.client_id))));
    const targets = [...new Set(eligible().map(item => String(item.client_id)))];if (!targets.length || pendingPanels.size || !freshness) return;
@@ -374,7 +399,7 @@ var btsDevicesWorkspace = (() => {
    for (const command of snapshot?.commands || []) {
     seen.add(command.id);let node = commandRows.get(command.id);
     if (!node) {
-     const details = el(commandList, 'details', 'devices-command'), summary = el(details, 'summary'), title = el(summary, 'strong'), state = el(summary, 'span'), content = el(details, 'div', 'devices-command-content');
+     const details = btsUI.disclosure(commandList, 'devices-command'), summary = el(details, 'summary'), title = el(summary, 'strong'), state = el(summary, 'span'), content = el(details, 'div', 'devices-command-content');
      const cancel = button(content, 'Ausstehende abbrechen', 'close', () => void action('diagnostics_cancel', {id:command.id}, cancel, 'Ausstehendes Neuladen abgebrochen.'));
      node = {details,title,state,cancel,list:el(content, 'ul'),signature:''};commandRows.set(command.id, node);
     }
@@ -398,7 +423,7 @@ var btsDevicesWorkspace = (() => {
   function openLogs(filter, title) {logTarget = {filter,title};text(targetLabel, 'Logs für ' + title);targetBar.hidden = false;logTournament.value = '';resetLogs();onSelect('logs');}
   function updateLogPages() {
    logPages.hidden = !moreLogs;loadOlder.disabled = loadingOlder || polling || exporting || !freshness;
-   text(loadOlder.querySelector('span'), loadingOlder ? 'Ältere Meldungen werden geladen …' : 'Weitere 50 laden');
+   text(loadOlder.querySelector('.bts-ui-button-label'), loadingOlder ? 'Ältere Meldungen werden geladen …' : 'Weitere 50 laden');
   }
   async function loadOlderLogs() {
    if (disposed || loadingOlder || polling || exporting || !freshness || !moreLogs || !logRows.size) return;
@@ -428,7 +453,7 @@ var btsDevicesWorkspace = (() => {
     let node = logRows.get(item.id);
     if (node && node.revision > item.revision) continue;
     if (!node) {
-     const row = el(logList, 'li'), details = el(row, 'details'), summary = el(details, 'summary'), severity = el(summary, 'span'), timestamp = el(summary, 'time'), source = el(summary, 'span', 'devices-log-source'), title = el(summary, 'strong');
+     const row = el(logList, 'li'), details = btsUI.disclosure(row), summary = el(details, 'summary'), severity = el(summary, 'span'), timestamp = el(summary, 'time'), source = el(summary, 'span', 'devices-log-source'), title = el(summary, 'strong');
      const body = el(details, 'div', 'devices-log-body'), context = el(body, 'p'), message = el(body, 'pre');
      node = {row,details,severity,timestamp,source,title,context,message};logRows.set(item.id, node);
     }

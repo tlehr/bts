@@ -8,6 +8,9 @@ const { _normalize_autofetch_timeout_ms: timeout_ms } = require('../bts/btp_conn
 
 // Execute the actual control and live binding without rendering the rest of
 // the Admin page. This reproduces the save callback and error restoration.
+function element(tagName) {
+ return {tagName:tagName.toUpperCase(),classList:{add(){}},dataset:{},setAttribute(){},addEventListener(){},append(){}};
+}
 function control(value) {
 	const source = fs.readFileSync(require.resolve('../static/js/ctournament.js'), 'utf8');
 	const binding = source.match(/\tfunction bind_live_prop\([^\n]*[\s\S]*?\n\t}/)[0];
@@ -17,10 +20,10 @@ function control(value) {
 	const input = {}, curt = { btp_autofetch_timeout_intervall: value }, requests = [], errors = [];
 	vm.runInNewContext(binding + '\n' + source.slice(start, end), {
 		curt, input, synchronization: {}, btp_text: key => key,
-		btsDurationInput,
+		btsDurationInput:{attach:(input,options) => btsDurationInput.attach(input,{...options,translate:key => key})},
 		btsSettingsWorkspace: { field: (_parent, {attributes: attrs = {}}) => ({ value: attrs.value == null ? '' : String(attrs.value),
-			listeners: {}, dataset: {}, classList: {add() {}}, parentElement: {querySelector: () => ({}), classList: {contains: () => true}},
-			ownerDocument: {createElement: () => ({setAttribute() {}, addEventListener() {}, append() {}}), defaultView: {MutationObserver: class {observe() {}}}}, after() {}, matches() {return false;},
+			listeners: {}, dataset: {}, classList: {add() {}}, parentElement: {querySelector: () => ({id:'interval-unit',classList:{add(){}}}), classList: {contains: () => true}},
+			ownerDocument: {createElement:element,createElementNS:(_ns,tag) => element(tag), defaultView: {MutationObserver: class {observe() {}}}}, before() {}, after() {}, matches() {return false;},
 			removeAttribute() {}, setAttribute() {}, getAttribute() {return null;}, setCustomValidity(value) {this.validationMessage = value;}, reportValidity() {},
 			addEventListener(event, handler) {const previous = this.listeners[event];this.listeners[event] = (...args) => {previous?.(...args);handler(...args);};} }) },
 		send_single_prop: (field, setting, callback) => requests.push({ field, value: setting, callback }),

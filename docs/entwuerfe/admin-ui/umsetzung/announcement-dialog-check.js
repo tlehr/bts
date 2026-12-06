@@ -7,6 +7,7 @@ module.exports=async function({c,check,click,open,metrics,previews,key}) {
   try {await check(name,expression);checks.push(name);}
   catch(error) {
    console.error(JSON.stringify(await c.evaluate(String.raw`({open:__announcementMenu()?.open,caption:__announcementMenu()?.querySelector('h2').textContent,waitDisabled:__announcementAction()?.disabled,localState:document.querySelector('#local_announce_btn')?.dataset.speechState,plays:__localAnnouncements,previousPlays:window.__announcementPlayCount})`)));
+   console.error(JSON.stringify(c.events.filter(event => event.method === 'Runtime.exceptionThrown').map(event => event.params.exceptionDetails.exception?.description)));
    throw error;
   }
  };
@@ -32,7 +33,7 @@ module.exports=async function({c,check,click,open,metrics,previews,key}) {
  await verify('The modal warning prevents background scrolling',String.raw`getComputedStyle(document.body).overflowY==='hidden'`);
  await verify('Target and exact trimmed multiline text appear as text rather than HTML',String.raw`__announcementMenu().querySelector('.announcement-target').textContent.includes('Dieses Gerät')&&__announcementMenu().querySelector('.announcement-preview-text').textContent===['Hinweis an alle Spieler.','<b>Bitte zur Turnierleitung kommen.</b>'].join(String.fromCharCode(10))&&!__announcementMenu().querySelector('.announcement-preview b')`);
  await verify('The footer offers exactly cancel, browser output and the petrol background action',String.raw`[...__announcementMenu().querySelectorAll('.ls-dialog-footer button')].map(node=>node.textContent).join('|')==='Abbrechen|Mit Browserstimme abspielen|Im Hintergrund warten und abspielen'&&getComputedStyle(__announcementAction()).backgroundColor==='rgb(14, 90, 99)'&&__announcementMenu().querySelectorAll('.dialog-content button').length===0&&document.activeElement===__announcementAction()`);
- await verify('The header uses the same 28-pixel close button as the other dialogs',String.raw`__announcementMenu().querySelector('.ls-dialog-close').offsetWidth===28&&__announcementMenu().querySelector('.ls-dialog-close').offsetHeight===28&&__announcementMenu().querySelector('.ls-dialog-close .ico').getBoundingClientRect().width===15`);
+ await verify('The header uses the same 28-pixel close button as the other dialogs',String.raw`__announcementMenu().querySelector('.ls-dialog-close').offsetWidth===28&&__announcementMenu().querySelector('.ls-dialog-close').offsetHeight===28&&__announcementMenu().querySelector('.ls-dialog-close [data-icon=close]').getBoundingClientRect().width===15`);
  await eventually('__speechPreparationRequests.length>0');
  await verify('Typing a draft prepares it without marking it as an actual call',String.raw`__speechPreparationRequests.every(request=>!request.urgent)&&__localAnnouncements.length===0`);
  await c.evaluate(String.raw`window.__announcementPrepareCount=__speechPrepared.length`);

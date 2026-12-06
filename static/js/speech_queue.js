@@ -1,3 +1,4 @@
+/* global btsUI */
 /* exported createSpeechQueue */
 /* global createSpeechInventory */
 'use strict';
@@ -94,12 +95,13 @@ function createSpeechQueue({ root, service, onSnapshot = () => {} }) {
         parent.appendChild(node);
         return node;
     }
-    element(root, 'h3', '', 'Texte und Reihenfolge');
-    element(root, 'p', 'speech_queue_help',
+    const explanation = btsUI.disclosure(root,'','panel');
+    element(explanation, 'summary', '', 'Wie werden Aufnahmen vorbereitet?');
+    element(explanation, 'p', 'speech_queue_help',
         'Vollständige Sprachaufnahmen werden einmal erzeugt und wiederverwendet. Ausschnitte und Aufbereitung verwenden diese Aufnahmen. ' +
         'BTS setzt die fertigen Bausteine beim Aufruf zusammen. ' +
         'Fehlerhinweise und Fehlversuche werden nur seit dem letzten BTS-Start angezeigt.');
-    element(root, 'p', 'speech_queue_help',
+    element(explanation, 'p', 'speech_queue_help',
         'Laufende und in Vorbereitung gerufene Spiele werden beim Aufruf mit allen möglichen Ansagen als benötigt aufgenommen. ' +
         'Laufende Spiele folgen ihrer Aufrufzeit, vorbereitete Spiele der Zeit ihres Vorbereitungsaufrufs – jeweils älteste zuerst. ' +
         'Die Liste zeigt diesen Bedarf und begonnene Leerlauf-Vorbereitung dieses Turniers. ' +
@@ -114,7 +116,7 @@ function createSpeechQueue({ root, service, onSnapshot = () => {} }) {
     const processing_counts = element(breakdown, 'p', 'speech_queue_processing_counts');
     const progress_container = element(root, 'div', 'speech_queue_progress_container');
     progress_container.hidden = true;
-    const progress_title = element(progress_container, 'strong', 'speech_coverage_title');
+    element(progress_container, 'strong', 'speech_coverage_title');
     const progress = element(progress_container, 'div', 'speech_queue_progress speech_coverage_bar');
     const progress_counts = element(progress_container, 'div', 'speech_coverage_counts');
     const progress_failure = element(progress_container, 'div', 'speech_coverage_failure');
@@ -123,9 +125,9 @@ function createSpeechQueue({ root, service, onSnapshot = () => {} }) {
     coverage_legend.setAttribute('role', 'group');
     coverage_legend.setAttribute('aria-label', 'Sichtbare Statuskategorien in Balken und Listen');
     for (const [state, label] of coverage_states) {
-        const item = element(coverage_legend, 'label');
-        const checkbox = element(item, 'input');
-        checkbox.type = 'checkbox'; checkbox.value = state; checkbox.checked = !hidden_states.has(state);
+        const checkbox = btsUI.native.checkbox(coverage_legend, {label, checked:!hidden_states.has(state)});
+        const item = checkbox.parentElement;
+        checkbox.value = state;
         item.dataset.disabled = String(!checkbox.checked);
         checkbox.addEventListener('change', () => {
             if (checkbox.checked) hidden_states.delete(state); else hidden_states.add(state);
@@ -138,7 +140,7 @@ function createSpeechQueue({ root, service, onSnapshot = () => {} }) {
         const swatch = element(item, 'span', 'speech_coverage_swatch');
         swatch.dataset.coverageState = state;
         swatch.setAttribute('aria-hidden', 'true');
-        element(item, 'span', '', label);
+        checkbox.after(swatch);
     }
     const cache_status = element(root, 'p', 'speech_queue_cache_status speech_queue_help');
     cache_status.hidden = true;
@@ -150,7 +152,7 @@ function createSpeechQueue({ root, service, onSnapshot = () => {} }) {
     element(coverage_details, 'p', 'speech_queue_help', 'Über die Häkchen in der Farblegende lassen sich Statuskategorien für alle Balken und Listen ausblenden.');
     element(coverage_details, 'p', 'speech_queue_help', 'Der Vorrat für dieses Turnier umfasst passende Bausteine aller Turnierspiele, auch bereits gespielter.');
     const coverage_list = element(coverage_details, 'div', 'speech_coverage_list');
-    const jobs = element(root, 'details', 'speech_queue_jobs');
+    const jobs = btsUI.disclosure(root,'speech_queue_jobs');
     element(jobs, 'summary', '', 'Aufträge an den Sprachserver · Erzeugung und Verarbeitung');
     const list = element(jobs, 'ol', 'speech_queue_list');
     list.setAttribute('aria-label', 'Sprachaufnahmen und Verarbeitung in Abarbeitungsreihenfolge');
@@ -196,6 +198,7 @@ function createSpeechQueue({ root, service, onSnapshot = () => {} }) {
     function paintCoverage(coverage, fallback, items) {
         coverage_snapshot = [coverage, fallback, items];
         const total = coverage?.components?.total || coverage?.total || fallback;
+        const progress_title = progress_container.querySelector('.speech_coverage_title');
         progress_title.textContent = coverage?.components ? 'Gesamt · Bausteine' : coverage ? 'Gesamt · eindeutige Bausteine und Potenzial' : 'Aktuelle Aufträge';
         paintBar(progress, total, progress_title.textContent, progress_counts, progress_failure);
         const ready = total.cached + total.generated, needed = ready + total.ordered;
@@ -206,7 +209,7 @@ function createSpeechQueue({ root, service, onSnapshot = () => {} }) {
         if (!coverage) return;
         if (coverage?.components && coverage?.announcements) {
             if (!inventoryView) inventoryView = createSpeechInventory({ root: coverage_list, service, progress: progress_container,
-                paintBar, describeFailures: describeSpeechFailures, getStates: visibleStates });
+                paintBar, describeFailures: describeSpeechFailures, getStates: visibleStates, filterLabels: Object.fromEntries(coverage_states) });
             const changed = new Set();
             const next = new Map(items.map(item => [item.key, JSON.stringify([item.status, item.retry_at,
                 item.diagnostics?.failure_count, item.diagnostics?.transport_count, item.fallback_stage])]));
@@ -269,31 +272,31 @@ function createSpeechQueue({ root, service, onSnapshot = () => {} }) {
         node.tabIndex = -1;
         const order = element(node, 'span', 'speech_queue_order');
         const content = element(node, 'div', 'speech_queue_content');
-        const action = element(content, 'span', 'speech_queue_action');
+        const action = btsUI.badge(content,'',{className:'speech_queue_action'});
         const purpose = element(content, 'strong', 'speech_queue_purpose');
         const explanation = element(content, 'div', 'speech_queue_explanation');
         const text = element(content, 'div', 'speech_queue_text');
         const source_info = element(content, 'div', 'speech_queue_source');
-        const source_link = element(source_info, 'a', 'speech_queue_source_link');
-        const source_details = element(source_info, 'details', 'speech_queue_source_details');
+        const source_link = btsUI.link(source_info,{className:'speech_queue_source_link',label:'',href:'#'});
+        const source_details = btsUI.disclosure(source_info,'speech_queue_source_details');
         element(source_details, 'summary', '', 'Schnitt im Originaltext anzeigen');
         const source_text = element(source_details, 'p', 'speech_queue_source_text');
         const before = element(source_text, 'span');
         const selected = element(source_text, 'mark');
         const after = element(source_text, 'span');
-        const results = element(content, 'details', 'speech_queue_results');
+        const results = btsUI.disclosure(content,'speech_queue_results');
         const results_summary = element(results, 'summary');
         const results_list = element(results, 'ul');
         const failure = element(content, 'div', 'speech_queue_failure');
         const failure_summary = element(failure, 'strong');
         const failure_reason = element(failure, 'p');
         const failure_next = element(failure, 'p');
-        const failure_details = element(failure, 'details');
+        const failure_details = btsUI.disclosure(failure);
         element(failure_details, 'summary', '', 'Letzte Fehler anzeigen');
         const failure_list = element(failure_details, 'ul');
         const meta = element(content, 'div', 'speech_queue_meta');
-        const button = element(node, 'button', 'speech_queue_preview', '🔊');
-        button.type = 'button';
+        const button = btsUI.button.append(node, {label:'Probehören',icon:'speaker',iconOnly:true});
+        button.classList.add('speech_queue_preview');
         row = { node, order, action, purpose, explanation, text, source_info, source_link, source_details,
             before, selected, after, results, results_summary, results_list, failure, failure_summary, failure_reason, failure_next,
             failure_details, failure_list, meta, button, item };

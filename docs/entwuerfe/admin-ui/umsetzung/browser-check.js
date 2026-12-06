@@ -21,7 +21,7 @@ class CDP {
  let server,chrome,ws,profile,c,advertisementDirectory,advertisementUploadApp,profiling=false;
  const report={checks:[]};
  try{
-  if(process.argv.includes('--settings-advertisements-upload-only')||process.argv.includes('--settings-advertisements-library-only')||process.argv.some(arg=>['--accounting-only','--accounting-responsive-only','--accounting-expenses-only'].includes(arg))) {
+  if(process.argv.includes('--settings-advertisements-upload-only')||process.argv.includes('--settings-advertisements-library-only')||process.argv.some(arg=>['--accounting-only','--accounting-responsive-only','--accounting-expenses-only','--accounting-checkout-only'].includes(arg))) {
    advertisementDirectory=fs.mkdtempSync(path.join(os.tmpdir(),'bts-advertisement-browser-'));
    advertisementUploadApp=require('express')();advertisementUploadApp.db=await require('../../../../bts/database').init_test();
    await new Promise((resolve,reject)=>advertisementUploadApp.db.tournaments.insert({key:'preview'},error=>error?reject(error):resolve()));
@@ -36,6 +36,17 @@ class CDP {
    if(assetCache&&req.url.includes('bts_asset=')){assetCache.serve(req,res,error=>{res.writeHead(error?500:404);res.end();});return;}
 
    const url=new URL(req.url,'http://localhost');
+   if(process.argv.includes('--accounting-checkout-only')&&url.pathname==='/__checkout_test'&&req.method==='POST') {
+    let body='';req.on('data',part=>{body+=part;});req.on('end',()=>{
+     try {
+      const message=JSON.parse(body),allowed=['registration_accounting_checkout_prepare','registration_accounting_checkout_preview','registration_accounting_checkout'];
+      if(!allowed.includes(message.type)) throw new Error('Unsupported checkout test action');
+      require('../../../../bts/admin')['handle_'+message.type](advertisementUploadApp,{respond:(_message,error,response)=>{
+       res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({error,response}));
+      }},message);
+     } catch(error) {res.writeHead(400);res.end(JSON.stringify({error:{message:error.message}}));}
+    });return;
+   }
    if(advertisementUploadApp&&(url.pathname.startsWith('/h/preview/accounting/expenses')||url.pathname.startsWith('/h/preview/accounting/deposits')||url.pathname.startsWith('/h/preview/accounting/cash'))) return advertisementUploadApp(req,res);
    if(advertisementUploadApp&&(/^\/h\/preview\/advertisements\/(upload|library(?:\/select)?)$/.test(url.pathname)||url.pathname.startsWith('/media/advertisements/'))) return advertisementUploadApp(req,res);
    let filename=path.resolve(root,'.'+decodeURIComponent(url.pathname));
@@ -69,8 +80,8 @@ class CDP {
    if(url.pathname==='/admin/t/preview/speech-planning/plan/') {
     let html=fs.readFileSync(path.join(root,'docs/sprachgenerierung-reihenfolge.html'),'utf8');
     html=html.replace('</style>','</style><link rel="stylesheet" href="/static/css/speech_planning.css">')
-     .replace('</head>','<link rel="stylesheet" href="/static/css/speech_health.css"></head>')
-     .replace('</html>','<script src="/static/js/speech_health.js"></script><script src="/static/js/speech_planning_games.js"></script><script src="/static/js/speech_planning.js"></script></html>');
+     .replace('</head>','<link rel="stylesheet" href="/static/css/speech_health.css"><link rel="stylesheet" href="/static/ui-library/ui-library.css"><script defer src="/static/ui-library/components/native.js"></script><script defer src="/static/ui-library/components/text.js"></script><script defer src="/static/ui-library/components/switch.js"></script><script defer src="/static/ui-library/components/icons.js"></script><script defer src="/static/ui-library/components/button.js"></script><script defer src="/static/ui-library/components/layout.js"></script><script defer src="/static/js/admin_ui.js"></script></head>')
+     .replace('</html>','<script src="/static/js/speech_health.js"></script><script src="/static/js/speech_planning_games.js"></script><script defer src="/static/js/speech_planning.js"></script></html>');
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);return;
    }
    if(url.pathname.startsWith('/admin/t/preview')||(process.env.BTS_STARTUP_NETWORK==='1'&&url.pathname.startsWith('/admin/t/'))) {
@@ -121,7 +132,7 @@ class CDP {
    if(options.beforeFixture)await options.beforeFixture();
    let fixture=fs.readFileSync(path.join(__dirname,'fixture.js'),'utf8');if(options.transformFixture)fixture=options.transformFixture(fixture);
    await c.evaluate(fixture);
-   await until(()=>c.evaluate(`!!document.querySelector('.leitstand .ls-match')`));await c.evaluate('document.fonts.ready');await delay(options.startup?0:150);
+   await until(()=>c.evaluate(options.ready || `!!document.querySelector('.leitstand .ls-match')`));await c.evaluate('document.fonts.ready');await delay(options.startup?0:150);
   }
   async function snap(name,full=false,{preserveScroll=false}={}){
    await c.evaluate((preserveScroll ? '' : 'window.scrollTo(0,0);') + "document.querySelectorAll('.board-toast').forEach(node=>node.hidden=true);");
@@ -134,6 +145,37 @@ class CDP {
 
 
   report.checks=[];
+  if(process.argv.includes('--ui-inventory-only')) {
+   await open();
+   const routes = {
+    '':'.page-leitstand', 't/':'.main a[href$="/preview/"]', edit:'.page-settings', devices:'.page-devices',
+    registration_check:'.registration_check_container', registration_control:'.registration_control_container', accounting:'.page-accounting',
+    certificates:'.page-certificates', nationstats:'.nationstats_table', to_stats:'.official-statistics', 'speech-planning/':'.page-speech',
+    'speech-planning/plan/':'.games-table', '/static/diagnostics.html':'#tab-logs[data-bts-ui]'
+   };
+   for(const [area,marker] of Object.entries(routes)) {
+    if(area.startsWith('/')) {
+     await c.call('Page.navigate',{url:new URL(area,base).href});
+    } else if(area==='speech-planning/plan/') {
+     await c.call('Page.navigate',{url:new URL('/admin/t/preview/'+area,base).href});
+    } else if(area) {
+     await c.evaluate('crouting.navigate_to('+JSON.stringify(area==='t/' ? area : 't/preview/'+area)+')');
+    }
+    await until(()=>c.evaluate('!!document.querySelector('+JSON.stringify(marker)+')'));
+    const inventory=await c.evaluate(`(()=>{
+     const result=new Map();
+     for(const node of document.querySelectorAll('button,a[href],input,select,textarea,[role=button],details,fieldset,table,[role=tablist]')) {
+      if(node.matches('[type=hidden],[data-bts-ui]') || node.closest('[data-bts-ui=dropdown],[data-bts-ui=dropdown-list],[data-bts-ui=menu],[data-bts-ui=tabs],[data-bts-ui=navigation],[data-bts-ui=media-choice]'))continue;
+      const key=[node.localName,node.getAttribute('type') || '',node.className,node.name || node.textContent.trim().slice(0,40)].join(' ');
+      if(!result.has(key))result.set(key,node.textContent.trim().slice(0,40)||node.name||node.title||node.href||'');
+     }
+     return Object.fromEntries(result);
+    })()`);
+    if(Object.keys(inventory).length) throw new Error('Controls outside the library in '+area+': '+JSON.stringify(inventory));
+    console.log('OK Library controls in '+(area || 'tournament board'));
+   }
+   return;
+  }
   if(process.argv.includes('--style-invalidation-only')) {await require('./style-invalidation-check')({c,open,previews});return;}
   if(process.argv.includes('--visible-timers-only')) {await require('./visible-timers-check')({c,open});return;}
   if(process.argv.includes('--timer-reload-only')) {await require('./timer-reload-check')({c,open});return;}
@@ -314,6 +356,10 @@ class CDP {
   if(process.argv.includes('--certificates-only')) {
    await require('./certificates-check')({c,check,click,open,metrics,previews,key});return;
   }
+  if(process.argv.includes('--ui-library-only')) {
+   await require('./ui-library-check')({c,open,metrics,key,capture:snap,check});
+   assert(!c.events.some(event=>event.method==='Runtime.exceptionThrown'),'UI library has no browser exceptions');return;
+  }
   if(process.argv.includes('--settings-workspace-only')) {
    await require('./settings-workspace-check')({c,check,click,open,metrics,previews,key,capture:snap});return;
   }
@@ -413,6 +459,9 @@ class CDP {
   if(process.argv.includes('--accounting-only')) {
    await require('./accounting-check')({c,open,check,click,metrics,capture:snap});return;
   }
+  if(process.argv.includes('--accounting-checkout-only')) {
+   await require('./accounting-checkout-check')({c,open,check,click,metrics,app:advertisementUploadApp,capture:snap});return;
+  }
   if(process.argv.includes('--compact-name-stability-only')) {
    await require('./compact-name-stability-check')({c,open,check,metrics});return;
   }
@@ -467,6 +516,16 @@ class CDP {
   if(process.argv.includes('--match-place-only')) {
    await require('./match-place-check')({c,verify:check,click,open,metrics});return;
   }
+  if(process.argv.includes('--official-picker-only')) {
+   await open(1920,1080);
+   await click('tr[data-match_id="match-45"] .ls-match-open');await click('#ls-match-tab-1');
+   await require('./official-picker-check')({c,verify:check,click,metrics,key,delay,capture:snap});return;
+  }
+  if(process.argv.includes('--tablet-picker-only')) {
+   await require('./tablet-picker-check')({c,verify:check,click,metrics,key,capture:snap,open});
+   await open(1920,1080);await click('tr[data-match_id="match-45"] .ls-match-open');await click('#ls-match-tab-1');
+   await require('./tablet-assignment-check')({c,verify:check,metrics,capture:snap});return;
+  }
   if(process.argv.includes('--choice-picker-only')) {
    await require('./choice-picker-check')({c,verify:check,click,open,metrics,key,delay});return;
   }
@@ -520,7 +579,7 @@ class CDP {
   await check('Vier kompakte Hallenaufrufe nutzen den freien Timerplatz ohne Überdeckung',`document.querySelector('tr[data-match_id="match-50"] .ls-preparation-calls').children.length===4&&${preparationContentFits}`);
   await c.evaluate(`curt.locations=window.__prepLocations;cmatch.refresh_unassigned_preparation_context()`);
   await check('Nach Entfernen zusätzlicher Hallen schrumpft die Vorbereitung wieder auf ihre kompakte Breite',`document.querySelector('.ls-preparation-heading').getBoundingClientRect().width<=172.1&&document.documentElement.scrollWidth<=innerWidth&&${preparationContentFits}`);
-  const tabletHintsMatchMockup=`(()=>{const assigned=[...document.querySelectorAll('.player .tablet_inline')],waiting=[...document.querySelectorAll('.player .tabletoperator_waiting_inline')];return assigned.length>0&&waiting.length>0&&[...assigned,...waiting].every(hint=>hint.getAttribute('role')==='img'&&hint.getAttribute('aria-label')===hint.title&&getComputedStyle(hint).backgroundImage==='none'&&hint.querySelector('svg:first-child rect[width="14"][height="20"]')&&[...hint.querySelectorAll('svg')].every(svg=>getComputedStyle(svg).width==='12px'))&&assigned.every(hint=>hint.querySelectorAll('svg').length===1&&hint.title==='Tabletbedienung auf Feld '+hint.querySelector('.ls-resource-court')?.textContent&&getComputedStyle(hint.querySelector('.ls-resource-court')).backgroundImage.includes('court.svg'))&&waiting.every(hint=>hint.querySelectorAll('svg').length===2&&hint.querySelector('svg:nth-child(2) circle[r="9"]')&&hint.title==='Wartet auf Tabletbedienung')&&[...document.querySelectorAll('.courts_container .player .ls-resource-hint')].every(hint=>getComputedStyle(hint).display==='none')})()`;
+  const tabletHintsMatchMockup=`(()=>{const assigned=[...document.querySelectorAll('.player .tablet_inline')],waiting=[...document.querySelectorAll('.player .tabletoperator_waiting_inline')];return assigned.length>0&&waiting.length>0&&[...assigned,...waiting].every(hint=>hint.getAttribute('role')==='img'&&hint.getAttribute('aria-label')===hint.title&&getComputedStyle(hint).backgroundImage==='none'&&hint.querySelector('svg:first-child rect[width="14"][height="20"]')&&[...hint.querySelectorAll('svg')].every(svg=>getComputedStyle(svg).width==='12px'))&&assigned.every(hint=>hint.querySelectorAll('svg').length===1&&hint.title==='Tabletbedienung auf Feld '+hint.querySelector('.ls-resource-court')?.textContent&&getComputedStyle(hint.querySelector('.ls-resource-court')).backgroundImage.includes('court.svg'))&&waiting.every(hint=>hint.querySelectorAll('svg').length===1&&hint.querySelector('svg circle[r="9"]')&&hint.title==='Wartet auf Tabletbedienung')&&[...document.querySelectorAll('.courts_container .player .ls-resource-hint')].every(hint=>getComputedStyle(hint).display==='none')})()`;
   await check('Tabletbindungen verwenden die Mockup-Symbole mit separatem Feld oder Warteuhr und verständlichen Hovertexten',tabletHintsMatchMockup);
   await c.evaluate(`window.__tabletHintPlayers=[...document.querySelectorAll('.unassigned_container .player:has(.ls-resource-hint)')].map(node=>({node,text:[...node.childNodes].find(child=>child.nodeType===3)}));window.__tabletHintWrites=window.__writes.length;for(const {node} of window.__tabletHintPlayers){cleitstand.player(node);cleitstand.player(node)}const ids=new Set(window.__tabletHintPlayers.map(({node})=>node.dataset.match_id));for(const match of curt.matches)if(ids.has(match._id))cmatch.update_players(match)`);
   await check('Live-Statusaktualisierungen erhalten die neuen Tabletsymbole ohne Duplikate, geänderte Namen oder Serveraktionen',`${tabletHintsMatchMockup}&&window.__tabletHintPlayers.length>0&&window.__tabletHintPlayers.every(({node,text})=>node.isConnected&&text.parentNode===node)&&window.__writes.length===window.__tabletHintWrites`);
@@ -609,14 +668,22 @@ class CDP {
   await check('Feldaktionen behalten in beiden Dichten vier Pixel rechten Rand und die Vorbereitung bleibt kompakt',`(()=>{const board=document.querySelector('.leitstand'),comfort=board.classList.contains('comfort');try{return [false,true].every(mode=>{board.classList.toggle('comfort',mode);const row=document.querySelector('tr[data-match_id="match-40"]'),button=row.querySelector('.match_confirm_button').getBoundingClientRect(),last=row.querySelector('.ls-set-score:last-child').getBoundingClientRect(),gap=button.left-last.right;return [...document.querySelectorAll('.match_table:not(.ls-planned-table) td.call_td')].every(cell=>Math.abs(cell.getBoundingClientRect().width-108)<.1&&getComputedStyle(cell).paddingRight==='4px')&&gap>=0&&gap<=3&&${scoreContentFits}&&${preparationContentFits}})}finally{board.classList.toggle('comfort',comfort)}})()`);
   await metrics(390,844);
   await delay(150);
-  await c.evaluate(`window.__narrowThreeRowHeight=document.querySelector('tr[data-match_id="match-41"]').getBoundingClientRect().height`);
-  await check('Auch bei minimaler Ergebnis-Schriftgröße überdecken sich Einspieluhr und beide Buttons nicht',scoreContentFits);
+
+  await check('Auch bei minimaler Ergebnis-Schriftgröße überdecken sich Einspieluhr und beide Buttons nicht',
+    `${scoreContentFits}`);
   await metrics(1920,940);
   await c.evaluate(`for(const original of window.__scoreLayoutMatches){const updated=structuredClone(original);updated.setup.counting='1x21';updated.setup.scoring_format=calc.scoring_format_from_counting('1x21');if(Array.isArray(updated.network_score))updated.network_score=updated.network_score.slice(0,1);crouting.on_change({ctype:'match_edit',tournament_key:'preview',val:{match__id:updated._id,match:updated}})}`);
   await check('Ein-Satz-Turnier reserviert nur einen Satz und hält Einspieluhr sowie beide Aktionen getrennt bedienbar',`(()=>{const cell=document.querySelector('.courts_container td.score'),full=Math.max(...[...document.querySelectorAll('.courts_container .ls-scoreline')].map(node=>node.getBoundingClientRect().width));return document.querySelector('.leitstand').style.getPropertyValue('--score-set-count')==='1'&&Math.abs(cell.getBoundingClientRect().width-full-8)<2&&cell.getBoundingClientRect().width<window.__threeScoreWidth})()&&${scoreContentFits}`);
   await metrics(390,844);
   await delay(150);
-  await check('Ein-Satz-Einspieluhr bleibt ohne Überdeckung oder zusätzliche Zeilenhöhe vor dem Ergebnis sichtbar',`(()=>{const row=document.querySelector('tr[data-match_id="match-41"]'),clock=row.querySelector('.match_timer .timer').getBoundingClientRect();return clock.right<row.querySelector('td.score').getBoundingClientRect().left&&row.getBoundingClientRect().height<=window.__narrowThreeRowHeight+.1})()&&${scoreContentFits}`);
+  await check('Ein-Satz-Einspieluhr bleibt ohne Überdeckung oder zusätzliche Zeilenhöhe vor dem Ergebnis sichtbar',`(()=>{
+    const row=document.querySelector('tr[data-match_id="match-41"]'), timer=row.querySelector('.match_timer');
+    const height=row.getBoundingClientRect().height, clock=timer.querySelector('.timer').getBoundingClientRect();
+    const fits=clock.width>0&&clock.right<row.querySelector('td.score').getBoundingClientRect().left;
+    const previous=timer.style.display;
+    try {timer.style.display='none';return fits&&height<=row.getBoundingClientRect().height+.1;}
+    finally {timer.style.display=previous;}
+  })()&&${scoreContentFits}`);
   await metrics(1920,940);
   await c.evaluate(`for(const original of window.__scoreLayoutMatches){const updated=structuredClone(original);updated.setup.scoring_format={...calc.scoring_format_from_counting('3x21'),numSets:2};if(Array.isArray(updated.network_score))updated.network_score=updated.network_score.slice(0,2);crouting.on_change({ctype:'match_edit',tournament_key:'preview',val:{match__id:updated._id,match:updated}})}`);
   await check('Auch Zwei-Satz-Formate behalten die feste Aktionsbreite und getrennt bedienbare Uhren und Buttons',`document.querySelector('.leitstand').dataset.scoreSetCount==='2'&&${scoreContentFits}`);
@@ -737,7 +804,7 @@ class CDP {
   await c.evaluate(`document.querySelector('#custom_announcement').value='Zeile\\n'.repeat(25)`);
   await check('Längerer Durchsagentext scrollt innerhalb der unveränderten Höhe',`(()=>{const field=document.querySelector('#custom_announcement');return field.scrollHeight>field.clientHeight&&field.offsetHeight===72})()`);
   await c.evaluate(`window.__speechFixture.status='queued';document.querySelector('#custom_announcement').value='  Durchsage für Halle eins  ';document.querySelector('#custom_announcement').dispatchEvent(new Event('input'));btsSpeechReadiness.refresh(true)`);
-  await check('Beide Wiedergabeknöpfe zeigen den tatsächlichen Vorbereitungsstatus mit Symbol und Hovertext',`['#local_announce_btn','#remote_announce_btn'].every(selector=>{const button=document.querySelector(selector);return button.dataset.speechState==='preparing'&&button.title.includes('Wird vorbereitet')&&getComputedStyle(button,'::before').maskImage!=='none'})`);
+  await check('Beide Wiedergabeknöpfe zeigen den tatsächlichen Vorbereitungsstatus mit Symbol und Hovertext',`['#local_announce_btn','#remote_announce_btn'].every(selector=>{const button=document.querySelector(selector);return button.dataset.speechState==='preparing'&&button.title.includes('Wird vorbereitet')&&button.querySelector('[data-icon=clock]').getBoundingClientRect().width>0})`);
   await click('#local_announce_btn');
   await check('Unfertige lokale Durchsage öffnet die Auswahl ohne voreilig abzuspielen',`document.querySelector('.announcement-playback-menu').open&&!document.querySelector('.announcement-browser-button').hidden&&window.__localAnnouncements.length===0`);
   await snap('durchsage-auswahl');
@@ -834,7 +901,7 @@ class CDP {
   await check('Bei langen negativen Zeiten schrumpft der Minusbereich mit der Schrift und gibt Platz für die Ziffern frei',`(()=>{const positions=window.__timerPositions,short=positions.find(p=>p.time==='-7:37'),long=positions.find(p=>p.time==='-20:20'),hours=positions.find(p=>p.time==='-20:06:25'),half=positions.length/2,restored=positions[half-1];return !short.compactSign&&long.compactSign&&hours.compactSign&&long.signWidth<short.signWidth&&hours.signWidth<long.signWidth&&Math.abs(long.signWidth/long.font-hours.signWidth/hours.font)<.01&&positions.filter(p=>p.compactSign).every(p=>p.inkGap>.5)&&!restored.compactSign&&restored.signWidth===short.signWidth})()`);
   await check('Positive Zeiten ab 10:00 nutzen den Minusplatz und geben ihn bei negativen oder kurzen Werten wieder frei',`(()=>{const positions=window.__timerPositions,short=positions.filter(p=>p.time==='9:59'),positive=positions.find(p=>p.time==='10:00'),negative=positions.find(p=>p.time==='-10:00'),long=positions.find(p=>p.time==='20:20'),signed=positions.find(p=>p.time==='-20:20'),hours=positions.find(p=>p.time==='1:23:45');return short.every(p=>!p.unsignedWide&&p.signWidth>0)&&positive.unsignedWide&&positive.signWidth===0&&!negative.unsignedWide&&negative.signWidth>0&&long.unsignedWide&&long.signWidth===0&&long.font>signed.font+1&&positive.font>negative.font&&hours.unsignedWide&&hours.signWidth===0})()`);
   await check('Lange Minuten- und Stundenwerte passen durch kleinere Schrift vollständig in das reservierte Format -n:nn',`(()=>{const positions=window.__timerPositions,half=positions.length/2;return positions.every(p=>p.fits)&&positions[3].font<positions[0].font&&positions[2].font>positions[3].font&&positions[4].font<positions[2].font&&positions[6].font<positions[4].font&&positions[8].font<positions[0].font&&positions[half].font===positions[0].font})()`);
-  await check('Zuweisen und Ergebnisbestätigung behalten ihre Knopfbreite und vier Pixel Abstand zum Tabellenrand',`document.querySelector('.ls-empty .call_td .btn').offsetWidth===104&&document.querySelector('.match_confirm_button').offsetWidth===104&&['.ls-empty .call_td .btn','.match_confirm_button'].every(selector=>{const button=document.querySelector(selector),cell=button.closest('td');return Math.abs(cell.getBoundingClientRect().right-button.getBoundingClientRect().right-4)<.1})`);
+  await check('Zuweisen und Ergebnisbestätigung behalten ihre Knopfbreite und vier Pixel Abstand zum Tabellenrand',`document.querySelector('.ls-empty .call_td button').offsetWidth===104&&document.querySelector('.match_confirm_button').offsetWidth===104&&['.ls-empty .call_td button','.match_confirm_button'].every(selector=>{const button=document.querySelector(selector),cell=button.closest('td');return Math.abs(cell.getBoundingClientRect().right-button.getBoundingClientRect().right-4)<.1})`);
   console.log('Dichte '+JSON.stringify(await c.evaluate(`({cards:[...document.querySelectorAll('.control-card')].map(card=>card.offsetHeight),rows:[...document.querySelectorAll('.courts_container tbody tr')].map(row=>row.offsetHeight),prepared:[45,46].map(number=>document.querySelector('tr[data-match_id="match-'+number+'"]').getBoundingClientRect().bottom),innerHeight,body:document.documentElement.scrollWidth,table:document.querySelector('.courts_container').scrollWidth,width:document.querySelector('.courts_container').clientWidth})`)));
   await check('Full HD behält die ersten beiden Vorbereitungsspiele sichtbar',`[45,46].every(number=>document.querySelector('tr[data-match_id="match-'+number+'"]').getBoundingClientRect().bottom<=innerHeight)`);
   await check('Einheitliche Spielstände und zehn Spalten je Spielzeile',`[...document.querySelectorAll('.courts_container tbody tr[data-match_id]')].every(row=>row.cells.length===10)&&new Set([...document.querySelectorAll('.courts_container .ls-scoreline')].map(node=>getComputedStyle(node).fontSize)).size===1`);
@@ -860,6 +927,17 @@ class CDP {
   await check('Tablet-Paarung sendet einen gemeinsamen Check-in',`window.__writes.some(message=>message.type==='match_participant_check_in'&&message.match_id==='match-46'&&message.participant_ids.length===2&&message.checked_in===true)`);
   await click('tr[data-match_id="match-45"] .player.not_checked_in');
   await check('Einzelner Spieler-Check-in bleibt getrennt erreichbar',`window.__writes.some(message=>message.type==='match_player_check_in'&&message.match_id==='match-45'&&message.checked_in===true)`);
+  await check('Die vier Teilaktionen behalten Namen, Zustände und individuelle Servereinstellungen', `(()=>{
+   const controls=[...document.querySelectorAll('.automation_controls_panel [data-variant=compact-toggle]')];
+   const expected=['official_rotation_mode','call_preparation_matches_automatically_enabled','call_next_possible_scheduled_match_in_preparation','tabletoperator_enabled'];
+   if(controls.length!==expected.length)return false;
+   return controls.every((button,index)=>{
+    const from=window.__writes.length,active=button.getAttribute('aria-pressed')==='true';
+    button.click();
+    return window.__writes.slice(from).some(message=>message.type==='tournament_edit_prop'&&message.field===expected[index]&&
+     (index===0 ? typeof message.value==='string' : message.value===!active));
+   });
+  })()`);
   await click('.automation_center_toggle');
   await check('Automatik nutzt die vorhandene serverseitige Steuerung',`window.__writes.some(message=>JSON.stringify(message).includes('automation_enabled'))`);
   await click('.ls-location-row[data-court-group="CH"] button');
@@ -926,7 +1004,7 @@ class CDP {
    },
   });
   await delay(160);
-  await check('Abbruch in der Sidebar erhält Offizielle und Anordnung ohne Schreibaktion',`window.__writes.length===window.__rotationSidebarWrites&&!document.querySelector('.official_rotation_compact.officials_drag_active,.official_rotation_compact .official_card_drop_hover_expand')&&document.querySelectorAll('[data-card-zone="sidebar"] [data-board-card="rotation"] .official_card_skin').length===4`);
+  await check('Abbruch in der Sidebar erhält Offizielle und Anordnung ohne Schreibaktion',`window.__writes.length===window.__rotationSidebarWrites&&!document.querySelector('.official_rotation_compact.bts-drag-active,.official_rotation_compact .official_card_drop_hover_expand')&&document.querySelectorAll('[data-card-zone="sidebar"] [data-board-card="rotation"] .official_card_skin').length===4`);
   await snap('sidebar');
   await metrics(1920,400);
   await c.evaluate(`document.querySelector('tr[data-match_id="match-45"]').scrollIntoView({block:'center'})`);
@@ -948,7 +1026,7 @@ class CDP {
    verify:point=>check('In der schmalen Ansicht wachsen Dropzonen ohne Seitenüberlauf und bleiben erreichbar',`(()=>{const target=document.querySelector('[data-rotation-section="unavailable"] .official_card_drop_terminal');return document.documentElement.scrollWidth<=innerWidth&&target.classList.contains('official_card_drop_hover_expand')&&target.getBoundingClientRect().height===32&&target.contains(document.elementFromPoint(${point.x},${point.y}))})()`),
   });
   await delay(160);
-  await check('Abbruch im schmalen Fenster stellt die kompakte Rotation ohne Schreibaktion wieder her',`window.__writes.length===window.__rotationMobileWrites&&!document.querySelector('.official_rotation_compact.officials_drag_active,.official_rotation_compact .official_card_drop_hover_expand')&&document.querySelectorAll('[data-board-card="rotation"] .official_card_skin').length===4`);
+  await check('Abbruch im schmalen Fenster stellt die kompakte Rotation ohne Schreibaktion wieder her',`window.__writes.length===window.__rotationMobileWrites&&!document.querySelector('.official_rotation_compact.bts-drag-active,.official_rotation_compact .official_card_drop_hover_expand')&&document.querySelectorAll('[data-board-card="rotation"] .official_card_skin').length===4`);
   await check('Feldgrafiken erhalten die Zeilenhöhen und die gemeinsame Vorbereitung passt auch im mobilen Fenster',`${fieldIconsKeepRowHeight}&&${preparationContentFits}`);
   await snap('mobil');
   await metrics(1920,940);
@@ -1061,7 +1139,7 @@ class CDP {
   assert.equal(exceptions.length,0);assert.equal(failed.length,0);
   fs.writeFileSync(path.join(previews,'verification.json'),JSON.stringify({date:'2026-10-29',scope:'Echte Frontend-Module; isolierte statische Vorschau und simulierte Serverantworten. Keine Verbindung zum laufenden BTS oder Sprachserver.',checks:report.checks,exceptions,consoleErrors,failedAssets:failed},null,2)+'\n');
   console.log(JSON.stringify({checks:report.checks.length,exceptions:exceptions.length,failedAssets:failed.length}));
- }catch(error){console.error(error.stack);process.exitCode=1;
+  }catch(error){console.error(error.stack);for(const event of c?.events || [])if(event.method==='Runtime.exceptionThrown')console.error(event.params.exceptionDetails.exception?.description || event.params.exceptionDetails.text);process.exitCode=1;
  }finally{
   if(profiling) {
    try {const result=await c.call('Profiler.stop');fs.writeFileSync(process.env.BTS_UI_PROFILE_FILE,JSON.stringify(result.profile));}

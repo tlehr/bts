@@ -107,7 +107,8 @@
      if (!option.isConnected) selector.append(option);existing.delete(device.id);
     }
     for (const option of existing.values()) option.remove();
-    selector.value = selected;selector.disabled = devices.length === 0;
+    if (selector.value !== selected) {selector.value = selected;btsSettingsWorkspace.refreshDropdown(selector);}
+    selector.disabled = devices.length === 0;
     const device = devices.find(value => value.id === selected);
     const message = !registered ? text('connecting') : !device ? text('empty') : device.online ? text('online') + ' · ' + ci18n('settings:audio:pages', {count: device.pages}) : text('offline');
     if (status.textContent !== message) status.textContent = message;

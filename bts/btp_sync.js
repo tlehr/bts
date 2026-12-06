@@ -4353,7 +4353,7 @@ function integrate_btp_payments(app, tkey, btp_state, callback) {
 			const value = unwrap(object[field]);
 			if (!value) continue;
 			if (typeof value === 'object' && Number.isFinite(Number(value.year))) {
-				return date_str(value) + ' ' + time_str(value) +
+				return date_str(value) + ' ' + time_str(value) + ':' + utils.pad(value.second || 0, 2, '0') +
 					(Number.isFinite(Number(value.ms)) ? '.' + utils.pad(value.ms, 3, '0') : '');
 			}
 			if (String(value).trim() !== '') {

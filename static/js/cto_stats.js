@@ -1,3 +1,4 @@
+/* global btsUI */
 'use strict';
 
 (function() {
@@ -22,7 +23,7 @@ function ui_to_stats() {
 	uiu.el(main, 'h2', {}, ci18n('to_stats:header'));
 	uiu.el(main, 'h3', {}, curt.name || curt.key);
 
-	const table = uiu.el(main, 'table', 'table-outlined');
+	const table = btsUI.table(main, 'official-statistics');
 	const thead = uiu.el(table, 'thead');
 	const thead_tr = uiu.el(thead, 'tr');
 	uiu.el(thead_tr, 'th', {}, 'to_stats:name');

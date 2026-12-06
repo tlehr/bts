@@ -736,12 +736,12 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
     });
 
     it('shows grouped bars behind one disclosure and filters one shared list while preserving live updates', async function() {
-        await closeSpeechSettings();
+        await devtools.evaluate("crouting.navigate_to('t/default/')");
         let reads = 0;
         const original = admin.handle_speech_inventory;
         admin.handle_speech_inventory = (...args) => { reads++; return original(...args); };
         try {
-            await openSpeechSettings();
+            await devtools.evaluate("crouting.navigate_to('t/default/speech-planning/playback')");
             await until(() => devtools.evaluate('document.querySelectorAll(\'.speech_inventory_section\').length === 2'));
             await until(() => devtools.evaluate('[...document.querySelectorAll(\'.speech_inventory_entries\')].every(node => node.querySelectorAll(\'.speech_inventory_item\').length > 0)'));
             assert(await devtools.evaluate(`(() => {
@@ -772,7 +772,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             })()`));
             assert(await devtools.evaluate('document.querySelector(' + JSON.stringify(group) + ').querySelector(\'[aria-pressed="true"][data-coverage-state]\') !== null'));
             await devtools.evaluate('document.querySelector(' + JSON.stringify(group) + ').querySelector(\'.speech_inventory_filter\').focus()');
-            await devtools.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+            await devtools.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 });
             await devtools.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
             await until(() => devtools.evaluate('document.querySelector(' + JSON.stringify(selector) + ').dataset.coverageState === "all" && document.querySelector(' + JSON.stringify(selector) + ').querySelectorAll(\'.speech_inventory_item\').length > 0'));
             if (process.env.BTS_SPEECH_INVENTORY_SCREENSHOT) {
@@ -809,18 +809,18 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         } finally {
             admin.handle_speech_inventory = original;
             await devtools.evaluate('window.__restoreInventoryMethods?.()');
-            await closeSpeechSettings();
+            await devtools.evaluate("crouting.navigate_to('t/default/')");
         }
     });
 
     it('toggles status colors for every bar and list, keeps headings filtered and remembers the selection', async function() {
-        await closeSpeechSettings();
+        await devtools.evaluate("crouting.navigate_to('t/default/')");
         const storage = 'bts_speech_inventory_hidden_states';
         const saved = await devtools.evaluate('localStorage.getItem(' + JSON.stringify(storage) + ')');
         const section = '.speech_inventory_section[data-inventory-kind="components"]';
         const legend = '.speech_coverage_legend input';
         try {
-            await openSpeechSettings();
+            await devtools.evaluate("crouting.navigate_to('t/default/speech-planning/playback')");
             await until(() => devtools.evaluate('document.querySelectorAll(' + JSON.stringify(legend) + ').length === 7'));
             const response = await rpc(client, { type: 'speech_queue', tournament_key: 'default' });
             const totals = response.queue.coverage.components.total;
@@ -857,8 +857,8 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
                     list.querySelectorAll('.speech_inventory_item').length > 0 &&
                     [...list.querySelectorAll('.speech_inventory_item')].every(row => row.dataset.state === ${JSON.stringify(selected)});
             })()`));
-            await closeSpeechSettings();
-            await openSpeechSettings();
+            await devtools.evaluate("crouting.navigate_to('t/default/')");
+            await devtools.evaluate("crouting.navigate_to('t/default/speech-planning/playback')");
             await until(() => devtools.evaluate(`document.querySelectorAll(${JSON.stringify(legend)}).length === 7`));
             assert.deepStrictEqual(await devtools.evaluate(`[...document.querySelectorAll(${JSON.stringify(legend)})].filter(input => input.checked).map(input => input.value)`), [selected]);
             if (process.env.BTS_SPEECH_FILTER_SCREENSHOT) {
@@ -869,7 +869,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         } finally {
             await devtools.evaluate(saved === null ? 'localStorage.removeItem(' + JSON.stringify(storage) + ')' :
                 'localStorage.setItem(' + JSON.stringify(storage) + ',' + JSON.stringify(saved) + ')');
-            await closeSpeechSettings();
+            await devtools.evaluate("crouting.navigate_to('t/default/')");
         }
     });
 
@@ -999,7 +999,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
                 'active:document.querySelector(\'.live-current\')?.id, updated:panel?.dataset.updatedAt}; })()');
             await until(async () => (await snapshot()).connected === 'true');
             const initial = await snapshot();
-            assert(initial.counts.includes('bereit ·') && initial.counts.includes('in der Queue ·') && initial.counts.includes('gesamt'));
+            assert(initial.counts.includes('bereit ·') && initial.counts.includes('in der Warteschlange ·') && initial.counts.includes('gesamt'));
             assert(initial.cards > 10 && initial.bars > 10);
             assert(await live.evaluate('document.querySelectorAll(\'#overview [id]\').length === new Set([...document.querySelectorAll(\'#overview [id]\')].map(n => n.id)).size'));
             assert.strictEqual(await live.evaluate('typeof btsSpeechService'), 'undefined');
@@ -1023,7 +1023,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             broker.current = { entry, request: { voice: entry.voice } };
             await until(async () => (await snapshot()).active === 'location-field-priority');
             const caption = await live.evaluate('document.querySelector(\'[data-stage="shared"] .flow-counts\').textContent');
-            assert(/\b[1-9]\d* in der Queue/.test(caption), caption);
+            assert(/\b[1-9]\d* in der Warteschlange/.test(caption), caption);
             if (process.env.BTS_SPEECH_PLANNING_SCREENSHOT) {
                 const shot = await live.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
                 fs.writeFileSync(process.env.BTS_SPEECH_PLANNING_SCREENSHOT, Buffer.from(shot.data, 'base64'));
@@ -1141,7 +1141,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             await new Promise(resolve => socket.once('open', resolve));
             live = new CDP(socket); await live.call('Runtime.enable'); await live.call('Page.enable');
             await live.call('Emulation.setDeviceMetricsOverride', { width: 1560, height: 1250, deviceScaleFactor: 1, mobile: false });
-            const address = 'http://127.0.0.1:' + server.address().port + '/admin/t/default/speech-planning/';
+            const address = 'http://127.0.0.1:' + server.address().port + '/admin/t/default/speech-planning/plan/';
             await live.call('Page.navigate', { url: address });
             await until(() => live.evaluate('!!document.querySelector(\'#view-games\')'));
             await live.evaluate('document.querySelector(\'#view-games\').click()');
@@ -1209,6 +1209,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             assert(await live.evaluate('document.querySelector(\'tbody[data-game-id="match1"] .game-preparation-time\').textContent === \'1:05\''), 'a fixed BTS clock must not advance the preparation timer');
             await live.evaluate('document.querySelector(\'.games-search\').value=\'19\';document.querySelector(\'.games-search\').dispatchEvent(new Event(\'input\'))');
             assert.strictEqual(await live.evaluate('[...document.querySelectorAll(\'#games-panel tbody\')].filter(node=>!node.hidden).length'), 1);
+            assert(await live.evaluate("document.querySelector('.games-summary').textContent === '1 von 4 Spielen · 1 vollständig bereit'"));
             await live.evaluate('document.querySelector(\'.games-search\').value=\'\';document.querySelector(\'.games-search\').dispatchEvent(new Event(\'input\'))');
             await live.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
             await live.evaluate('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
@@ -1374,8 +1375,8 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             current: count ? { text: items[0].text, status: 'processing', running: true, planning: items[0].planning } : null, updated_at: Date.now() } });
         admin.handle_speech_queue = (_app, ws, msg) => ws.respond(msg, null, { queue: { items, busy_elsewhere: false } });
         try {
-            await devtools.call('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/admin/t/default/speech-planning/' });
-            await until(() => devtools.evaluate('document.querySelector(\'#queue-running\')?.textContent === \'2 laufen\''));
+            await devtools.call('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/admin/t/default/speech-planning/plan/' });
+            await until(() => devtools.evaluate('document.querySelector(\'.speech_plan_queue_summary\')?.textContent.includes(\'2 laufen\')'));
             assert.strictEqual(await devtools.evaluate('document.querySelectorAll(\'.speech_plan_queue_item[data-current="true"]\').length'), 2);
             assert(await devtools.evaluate('document.querySelector(\'#now-state\').textContent.includes(\'2 Aufträge parallel\')'));
             assert(await devtools.evaluate('document.querySelectorAll(\'.speech_plan_queue_meta\')[1].textContent.includes(\'Testhost\')'));
@@ -1390,7 +1391,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             }
             await devtools.evaluate('window.__parallelHelperNode=document.querySelectorAll(\'.speech_plan_queue_item\')[1]');
             count = 1; items[1].current = false; items[1].execution.phase = 'waiting_validation';
-            await until(() => devtools.evaluate('document.querySelector(\'#queue-running\')?.textContent === \'1 läuft\''));
+            await until(() => devtools.evaluate('document.querySelector(\'.speech_plan_queue_summary\')?.textContent.includes(\'1 läuft\')'));
             assert(await devtools.evaluate('window.__parallelHelperNode === document.querySelectorAll(\'.speech_plan_queue_item\')[1]'));
             assert.strictEqual(await devtools.evaluate('document.querySelectorAll(\'.speech_plan_queue_status\')[1].textContent'), 'Wartet auf zentrale Prüfung');
             count = 0; items[0].current = false;
@@ -1570,7 +1571,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             await live.call('Page.addScriptToEvaluateOnNewDocument', { source:
                 'const interval=window.setInterval.bind(window);window.setInterval=(fn,ms,...args)=>interval(fn,ms===2000?100:ms,...args);' });
             await live.call('Emulation.setDeviceMetricsOverride', { width: 1680, height: 1250, deviceScaleFactor: 1, mobile: false });
-            const address = 'http://127.0.0.1:' + server.address().port + '/admin/t/default/speech-planning/';
+            const address = 'http://127.0.0.1:' + server.address().port + '/admin/t/default/speech-planning/plan/';
             const received = fs.readFileSync(path.join(directory, 'received.jsonl'), 'utf8');
             await live.call('Page.navigate', { url: address });
             const updated = () => live.evaluate('document.querySelector(\'.speech_plan_live\')?.dataset.updatedAt');
