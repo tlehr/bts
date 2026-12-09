@@ -1,5 +1,5 @@
 /* eslint-env browser */
-/* global btsAdminHighlight, btsUI, btsSettingsWorkspace, btsDurationInput */
+/* global btsAdminHighlight, btsUI, btsSettingsWorkspace, btsDurationInput, cflags */
 /* exported btsUICatalog */
 'use strict';
 
@@ -34,6 +34,19 @@ var btsUICatalog = (() => {
    const node = doc.createElement(tag);node.className = className || '';
    if (text != null) node.textContent = text;parent.append(node);return node;
   }
+  /**
+   * Add a framed example while preserving native label association for inputs.
+   * @param {HTMLElement} parent - Example grid.
+   * @param {string} tag - Label or block container.
+   * @param {string} [caption] - Visible field caption.
+   * @returns {HTMLElement} Container for the demonstrated component.
+   */
+  function exampleFrame(parent, tag, caption) {
+   const frame = el(parent,tag,'ui-catalog-example',caption);
+   frame.dataset.btsUi = 'field';
+   frame.dataset.variant = 'framed';
+   return frame;
+  }
   const page = el(owner, 'section', 'leitstand page-ui-catalog');
   function catalogSection(title, id) {
    const {node, body} = btsUI.card(page, {title, className:'ui-catalog-card'});
@@ -56,7 +69,7 @@ var btsUICatalog = (() => {
    ['disabled-off', 'Deaktiviert · aus', {disabled:true}], ['disabled-on', 'Deaktiviert · an', {disabled:true,checked:true}],
    ['paused-off', 'Übergeordnet pausiert · aus', {paused:true}], ['paused-on', 'Übergeordnet pausiert · an', {paused:true,checked:true}],
   ]) {
-   const example = el(examples, 'div', 'ui-catalog-example');example.dataset.switchExample = id;
+   const example = exampleFrame(examples, 'div');example.dataset.switchExample = id;
    const labelNode = el(example, 'label', 'ui-catalog-option');
    const input = btsUI.switch.create({document:doc, ...options});labelNode.append(input);el(labelNode, 'span', '', label);
    const state = el(example, 'output', 'ui-catalog-state');state.setAttribute('aria-live', 'polite');
@@ -107,12 +120,12 @@ var btsUICatalog = (() => {
    sample.dialog.addEventListener('close',()=>sample.dialog.remove(),{once:true});sample.dialog.showModal();
   };
   btsUI.button.append(dialogs,{label:'Bestätigung öffnen'}).onclick=()=>btsUI.dialog.confirm({owner:dialogs,title:'Auswahl verwerfen?',message:'Die Auswahl im Beispiel wird verworfen.',confirmLabel:'Verwerfen',cancelLabel:'Abbrechen',warning:true});
+  btsUI.button.append(dialogs,{label:'Begründung eingeben'}).onclick=()=>btsUI.dialog.reason({owner:dialogs,title:'Korrektur begründen',message:'Beispiel für eine begründungspflichtige Änderung.',confirmLabel:'Übernehmen'});
   const panelExample = btsUI.button.append(dialogs,{label:'Dialog mit Navigation öffnen'});
   panelExample.addEventListener('click',() => {
    const dismiss = () => {overlay.remove();panelExample.focus();};
    const overlay = btsUI.dialog.overlay(doc.body,{dismiss});
-   const panel = btsUI.dialog.panel(overlay,{label:'Beispieldialog'});
-   el(panel,'h2','','Beispieldialog');
+   const panel = btsUI.dialog.documentPanel(overlay,{title:'Beispieldialog',size:'wide',dismiss});
    const close = btsUI.button.append(panel,{label:'Schließen'});
    close.addEventListener('click',dismiss);
    overlay.addEventListener('keydown',event => {if (event.key === 'Escape') dismiss();});
@@ -123,13 +136,14 @@ var btsUICatalog = (() => {
   const nativeExamples=el(nativeFields,'div','ui-catalog-examples');
   btsUI.native.checkbox(nativeExamples,{label:'Mehrfachauswahl'});
   for(const [type,label] of [['radio','Einzelauswahl'],['date','Datum'],['datetime-local','Datum und Uhrzeit'],['time','Uhrzeit'],['color','Farbe'],['range','Schieberegler']]) {
-   const field=el(nativeExamples,'label','ui-catalog-example',label),input=el(field,'input');input.type=type;btsUI.native.sync(input);
+   const field=exampleFrame(nativeExamples, 'label', label),input=el(field,'input');input.type=type;btsUI.native.sync(input);
   }
   const formFields = catalogSection('Formularzeile');
   const venue=btsUI.field(formFields,{label:'Spielort',description:'Name für die Turnierübersicht',attributes:{type:'text'}});
   btsUI.text.enhance(venue);
   const group = btsUI.fieldset(formFields,{title:'Meldedaten'});
   btsUI.field(group,{label:'Verein',variant:'stacked'});
+  btsUI.field(group,{label:'Satzpause aktivieren',variant:'compact-row',attributes:{type:'checkbox',role:'switch'}});
   const tables = catalogSection('Datentabelle');
   const exampleTable = btsUI.table(tables,'',{label:'Feldbelegung'});
   const headerRow=el(el(exampleTable,'thead'),'tr');
@@ -142,6 +156,43 @@ var btsUICatalog = (() => {
    const next=sortCell.getAttribute('aria-sort') === 'ascending' ? 'descending' : 'ascending';
    sortCell.setAttribute('aria-sort',next);
   };
+  const groupedTable = btsUI.table(tables,'',{variant:'grouped',label:'Doppelpaarungen'});
+  const groupedHead = el(el(groupedTable,'thead'),'tr');
+  for (const label of ['Meldung','Spieler','Status']) el(groupedHead,'th','',label).scope='col';
+  const partners = el(groupedTable,'tbody');
+  for (const [index,name] of ['Alex','Kim'].entries()) {
+   const row = el(partners,'tr');
+   if (!index) el(row,'td','','1').rowSpan=2;
+   el(row,'td','',name);
+   row.dataset.tone=index ? 'error' : 'success';
+   el(row,'td','',index ? 'Abwesend' : 'Anwesend');
+  }
+  const ledger = btsUI.table(tables,'',{variant:'ledger',label:'Zahlungsstatus'});
+  const ledgerHead = el(el(ledger,'thead'),'tr');
+  for (const label of ['Konto','Stand']) el(ledgerHead,'th','',label).scope='col';
+  const accounts = el(ledger,'tbody');
+  for (const [label,tone] of [['Offen','warning'],['Bezahlt','success']]) {
+   const row = el(accounts,'tr');row.dataset.tone=tone;
+   el(row,'td','','Meldegeld').dataset.mobileLabel='Konto';
+   el(row,'td','',label).dataset.mobileLabel='Stand';
+  }
+  const selectionHeading = btsUI.toolbar(tables,'','selection-heading');
+  btsUI.native.checkbox(selectionHeading,{label:'Auswählen'});
+  el(selectionHeading,'span','','Startgebühren');
+  el(selectionHeading,'strong','','24,00 €');
+  const positions = btsUI.toolbar(tables,'','selection-row');
+  btsUI.native.checkbox(positions,{label:'Startgebühr Einzel'});
+  el(positions,'strong','','24,00 €');
+  positions.hidden = true;
+  btsUI.disclosureControl(selectionHeading,positions,{label:'Startgebühren'});
+  const expandable = btsUI.table(tables,'',{variant:'expandable',label:'Aufklappbare Disziplin'});
+  const items = el(expandable,'tbody'), item = el(items,'tr'), detail = el(items,'tr');
+  item.dataset.row='item';detail.dataset.row='detail';detail.hidden=true;
+  const title = el(item,'td');title.dataset.column='title';
+  const toggle = btsUI.button.append(title,{label:'Herrendoppel',icon:'chevron',variant:'disclosure'});
+  toggle.setAttribute('aria-expanded','false');
+  el(detail,'td','','11 Paarungen');
+  toggle.onclick=()=>{detail.hidden=!detail.hidden;toggle.setAttribute('aria-expanded',String(!detail.hidden));};
   const responsiveTable = btsUI.table(tables,'',{variant:'responsive',label:'Mobile Tabellenbeschriftung'});
   const responsiveHead = el(el(responsiveTable,'thead'),'tr');
   const responsiveRow = el(el(responsiveTable,'tbody'),'tr');
@@ -151,7 +202,36 @@ var btsUICatalog = (() => {
    el(cell,'span','bts-ui-cell-label',label).setAttribute('aria-hidden','true');
    cell.append(value);
   }
+  const footer = btsUI.toolbar(catalogSection('Aktionsleiste am unteren Rand'), '', 'sticky-actions');
+  el(footer,'span','','Beispieldatei');
+  const footerActions = btsUI.toolbar(footer,'','compact');
+  btsUI.button.append(footerActions,{label:'Vorschau'}).onclick=()=>panelExample.click();
+  const flagBox = catalogSection('Länderinformation');
+  cflags.render_flag_el(flagBox,'GER');
+  const choices = btsUI.toolbar(catalogSection('Umschaltbare Aktionsbuttons'));
+  const attendanceButton = btsUI.button.append(choices,{label:'Anwesend',icon:'check',variant:'choice'});
+  attendanceButton.setAttribute('aria-pressed','false');
+  attendanceButton.addEventListener('click',()=>attendanceButton.setAttribute('aria-pressed',String(attendanceButton.getAttribute('aria-pressed')!=='true')));
   const actionStack = btsUI.toolbar(catalogSection('Gruppierte Schaltflächen'),'','stacked');
+  const pairActions = btsUI.toolbar(actionStack,'','grouped-actions');
+  btsUI.button.append(pairActions,{label:'Paarung aufrufen',icon:'speaker',iconOnly:true});
+  for (const label of ['Alex','Kim']) {
+   const individual = btsUI.toolbar(pairActions,'','labelled-action');
+   btsUI.button.append(individual,{label:'Aufrufen: '+label,icon:'speaker',iconOnly:true});
+   const select = el(individual,'select');
+   for (const [tone,description] of [['success','Angemeldet'],['warning','Unbekannt'],['error','Abgemeldet']]) {
+    el(select,'option','',description).value=tone;
+   }
+   const picker = new btsUI.Dropdown(select,{label:'Meldestatus',libraryButton:true,showSymbol:false,selectedText:()=>label});
+   const trigger = select.parentElement.querySelector('[role=combobox]');
+   const refreshStatus = () => {
+    trigger.dataset.tone=select.value;
+    trigger.setAttribute('aria-description',select.selectedOptions[0].textContent);
+   };
+   refreshStatus();
+   select.addEventListener('change',refreshStatus,{signal});
+   signal.addEventListener('abort',()=>picker.destroy(),{once:true});
+  }
   const toggleGroup = btsUI.toolbar(actionStack,'','toggle-group');
   const toggleRow = btsUI.toolbar(toggleGroup,'','toggle-row');
   for (const [label,icon] of [['Rotation','people'],['Vorbereitung','mic']]) {
@@ -228,8 +308,8 @@ var btsUICatalog = (() => {
   tile.type='button';tile.dataset.btsUi='action-tile';tile.dataset.variant='cell';tile.setAttribute('aria-pressed','false');
   tile.onclick=()=>tile.setAttribute('aria-pressed',String(tile.getAttribute('aria-pressed')!=='true'));
   btsUI.progress(progress,{label:'Upload',value:0.6});
-  const details = btsUI.disclosure(catalogSection('Aufklappbare Details'));
-  el(details,'summary','','Details anzeigen');
+  const details = btsUI.disclosure(catalogSection('Aufklappbare Details'),'', 'group');
+  details.firstElementChild.append('Details anzeigen');
   el(details,'p','','Die zusätzlichen Angaben sind sichtbar.');
   const courts = catalogSection('Feldnummer');
   btsUI.icons.court(courts,3,{label:'Feld 3'});
@@ -241,6 +321,15 @@ var btsUICatalog = (() => {
   for (const [percent, charging, compact] of [[76,false,false],[18,true,true],[null,false,false]]) {
    btsUI.battery.create(batteries,{compact}).update(percent,charging);
   }
+  const tasks = el(catalogSection('Auftragskachel'),'ol');
+  const task = btsUI.taskCard(tasks);
+  task.node.dataset.tone='warning';
+  task.rank.textContent='Jetzt';task.status.textContent='In Arbeit';
+  task.text.textContent='Spielaufruf vorbereiten';task.meta.textContent='Sprachserver';
+  task.reason.textContent='Die Aufnahme wird für den nächsten Aufruf benötigt.';
+  const comments = catalogSection('Kommentare');
+  btsUI.comment(comments,{author:'Anmeldung',text:'Rückfrage zur Paarung.'});
+  btsUI.comment(comments,{author:'Turnierleitung',text:'Die Paarung ist bestätigt.',read:true});
   const badges = catalogSection('Zähler und Statusmarken');
   const badgeExamples = el(badges,'div','ui-catalog-option');
   for (const [label,tone] of [['6 Felder','neutral'],['Verbunden','success'],['Verbindet','warning'],['Fehler','error']]) btsUI.badge(badgeExamples,label,{tone});
@@ -257,28 +346,28 @@ var btsUICatalog = (() => {
    ['E-Mail',{type:'email'}], ['Telefon',{type:'tel'}], ['Webadresse',{type:'url'}],
    ['Bemerkung',{rows:3}],
   ]) {
-   const field = el(textExamples,'label','ui-catalog-example');
+   const field = exampleFrame(textExamples, 'label');
    el(field,'span','',label);
    const input = el(field,attributes.rows ? 'textarea' : 'input');Object.assign(input,attributes);btsUI.text.enhance(input);
   }
   const numbers = catalogSection('Zahlenfelder', 'number');
   const numberExamples = el(numbers,'div','ui-catalog-examples');
   for (const [label, value, step, max] of [['Blöcke voraus','1','1','10'], ['Schrittweite 0,25','0.5','0.25','2']]) {
-   const field = el(numberExamples,'label','ui-catalog-example');el(field,'span','',label);
+   const field = exampleFrame(numberExamples, 'label');el(field,'span','',label);
    const input = el(field,'input');input.type = 'number';input.min = '0';input.max = max;input.step = step;input.value = value;
    btsUI.number.attach(input,{labels:['Erhöhen','Verringern']});
   }
   const durations = catalogSection('Zeitdauerfelder', 'duration');
   const durationExamples = el(durations,'div','ui-catalog-examples');
   for (const [label, options] of [['Mindestabstand',{value:70,max:300}], ['Durchsagenpause',{unit:'milliseconds',intervalMs:1,value:125,max:5000}], ['Zeitversatz',{value:-30,intervalMs:1,signed:true,min:null}], ['Einblenddauer',{value:12,min:1,max:60}]]) {
-   const field = el(durationExamples,'div','ui-catalog-example');
+   const field = exampleFrame(durationExamples, 'div');
    const caption = el(field,'label','',label), input = el(field,'input');input.id = 'catalog-duration-' + durationExamples.children.length;caption.htmlFor = input.id;
    btsDurationInput.attach(input,options);
   }
   const dropdowns = catalogSection('Dropdowns', 'dropdown');
   const fields = el(dropdowns, 'div', 'ui-catalog-examples');
   function example(label, options, entries) {
-   const field = el(fields, 'label', 'ui-catalog-example');
+   const field = exampleFrame(fields, 'label');
    el(field, 'span', '', label);
    const select = el(field, 'select');
    let parent = select;
@@ -302,7 +391,7 @@ var btsUICatalog = (() => {
    ['general','Allgemein',null,'Turnier'], ['locations','Spielorte & Felder',null,'Turnier'],
    ['flow','Ablauf',null,'Spielbetrieb'], ['calls','Aufrufe',null,'Spielbetrieb'],
   ]);
-  const tablet = el(fields,'label','ui-catalog-example');
+  const tablet = exampleFrame(fields, 'label');
   el(tablet,'span','','Tabletbedienung');
   const name = el(tablet,'input');name.placeholder = 'Spieler suchen oder Namen eingeben';
   const people = ['Jörg Müller','Kim Berger'];

@@ -29,6 +29,62 @@ var btsUILayout = (() => {
   }
 
   /**
+   * Create a message card and expose its read receipt for later acknowledgement.
+   * @alias btsUI.comment
+   * @param {HTMLElement} parent - Container receiving the message.
+   * @param {Object} options - Message content and receipt presentation.
+   * @param {string} options.author - Display name of the sender.
+   * @param {string} options.text - Plain text of the message.
+   * @param {boolean} [options.read=false] - Whether the recipient has read the message.
+   * @param {string} [options.unreadLabel] - Visible label for an unread message.
+   * @param {string} [options.readLabel] - Accessible label for the read receipt.
+   * @returns {{node: HTMLElement, markRead: Function}} Card and receipt updater.
+   */
+  function comment(parent, {author, text, read = false, unreadLabel = 'Ungelesen', readLabel = 'Gelesen'}) {
+    const node = element(parent, 'span');
+    node.dataset.btsUi = 'comment';
+    node.dataset.read = 'false';
+    const header = element(node, 'span', 'bts-ui-comment-header');
+    element(header, 'span', 'bts-ui-comment-label', author);
+    const receipt = element(header, 'span', 'bts-ui-comment-receipt', unreadLabel);
+    element(node, 'span', 'bts-ui-comment-text', text);
+
+    /**
+     * Show the accessible check mark after the recipient confirms reading.
+     * @returns {void}
+     */
+    function markRead() {
+      const icons = commonJS ? require('./icons') : btsUIIcons;
+      node.dataset.read = 'true';
+      receipt.replaceChildren(icons.create('check', node.ownerDocument));
+      receipt.setAttribute('role', 'img');
+      receipt.setAttribute('aria-label', readLabel);
+      receipt.title = readLabel;
+    }
+    if (read) markRead();
+    return {node, markRead};
+  }
+
+  /**
+   * Append a task card to an ordered or unordered list.
+   * @alias btsUI.taskCard
+   * @param {HTMLElement} parent - List that receives the item.
+   * @returns {Object} Item and fields for its position, status, title, metadata and reason.
+   */
+  function taskCard(parent) {
+    const node = element(parent, 'li');
+    node.dataset.btsUi = 'card';
+    node.dataset.variant = 'task';
+    const heading = element(node, 'div', 'bts-ui-task-heading');
+    const rank = element(heading, 'span');
+    const status = element(heading, 'strong');
+    const text = element(node, 'h3', 'bts-ui-task-title');
+    const meta = element(node, 'p', 'bts-ui-task-meta');
+    const reason = element(node, 'p', 'bts-ui-task-reason');
+    return {node, rank, status, text, meta, reason};
+  }
+
+  /**
    * Append a badge with a semantic tone.
    * @alias btsUI.badge
    * @param {(HTMLElement|DocumentFragment)} parent - Parent receiving the new element.
@@ -240,7 +296,7 @@ var btsUILayout = (() => {
    * @param {string} [options.tag] - HTML tag to create.
    * @param {Object} [options.buttonOptions] - Options forwarded to the button factory.
    * @param {Object} [options.attributes] - Native control attributes keyed by name.
-   * @param {string} [options.variant] - Use inline to place the control beside its label, or stacked to place it below.
+   * @param {string} [options.variant] - Use inline for adjacent controls, stacked for vertical fields, or compact-row for a row that stacks on small screens.
    * @param {string} [options.className] - Additional CSS classes.
    * @returns {HTMLElement} The component element.
    */
@@ -574,7 +630,50 @@ var btsUILayout = (() => {
     const node = element(parent, 'details', className);
     node.dataset.btsUi = 'disclosure';
     if (variant) node.dataset.variant = variant;
+    if (variant === 'group') {
+      const icons = commonJS ? require('./icons') : btsUIIcons;
+      element(node, 'summary').append(icons.create('chevron', node.ownerDocument));
+    }
     return node;
+  }
+
+  /**
+   * Insert a disclosure button before the other controls in a selection row.
+   * A leaf receives a non-interactive spacer to keep adjacent controls aligned.
+   * @alias btsUI.disclosureControl
+   * @param {HTMLElement} parent - Row containing the label and selection controls.
+   * @param {HTMLElement|null} target - Content whose hidden state is toggled, or null for a leaf.
+   * @param {Object} options - Control configuration.
+   * @param {string} options.label - Accessible name identifying the group.
+   * @param {string} [options.className] - Optional application hook on the button.
+   * @param {Function} [options.onToggle] - Receives the new expanded state.
+   * @returns {HTMLElement} The inserted button or spacer.
+   */
+  function disclosureControl(parent, target, {label, className, onToggle}) {
+    if (!target) {
+      const spacer = parent.ownerDocument.createElement('span');
+      spacer.setAttribute('aria-hidden', 'true');
+      parent.prepend(spacer);
+      return spacer;
+    }
+    const control = button.create({document:parent.ownerDocument, label, icon:'chevron', iconOnly:true, variant:'disclosure'});
+    if (className) control.classList.add(className);
+    if (!target.id) target.id = 'bts-ui-disclosure-' + ++fieldSequence;
+    control.setAttribute('aria-controls', target.id);
+    control.setAttribute('aria-expanded', String(!target.hidden));
+    /**
+     * Toggle the bound content and publish its expanded state.
+     * @private
+     * @returns {void}
+     */
+    function toggleContent() {
+      target.hidden = !target.hidden;
+      control.setAttribute('aria-expanded', String(!target.hidden));
+      if (onToggle) onToggle(!target.hidden);
+    }
+    control.addEventListener('click', toggleContent);
+    parent.prepend(control);
+    return control;
   }
 
   /**
@@ -691,6 +790,8 @@ var btsUILayout = (() => {
     return node;
   }
   return {
+    taskCard,
+    comment,
     statusMessage,
     segments,
     banner,
@@ -712,6 +813,7 @@ var btsUILayout = (() => {
     notice,
     empty,
     disclosure,
+    disclosureControl,
     progress,
     toolbar,
     table,

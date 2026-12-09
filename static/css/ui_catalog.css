@@ -4,7 +4,6 @@
 .ui-catalog-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; margin-bottom:20px; }
 .ui-catalog-option { display:flex; align-items:center; gap:12px; margin:0; cursor:pointer; }
 .ui-catalog-examples { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:16px; margin-top:20px; }
-.ui-catalog-example { display:grid; gap:12px; padding:16px; border:1px solid var(--line); border-radius:6px; }
 .ui-catalog-state { color:var(--muted); font-size:12px; }
 .ui-catalog-icons { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr)); gap:12px; list-style:none; margin:0; padding:0; }
 .ui-catalog-icons li { display:flex; align-items:center; gap:8px; }

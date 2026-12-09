@@ -139,6 +139,45 @@ var btsUIDialog = (() => {
   }
 
   /**
+   * Center a managed overlay and give its existing panel the shared dialog appearance.
+   * @param {HTMLElement} panel - Mounted dialog panel.
+   * @param {string} [size] - Optional compact width.
+   * @returns {void}
+   */
+  function centerPanel(panel, size) {
+    panel.parentElement.dataset.variant = 'centered';
+    panel.dataset.variant = 'centered';
+    if (size) panel.dataset.size = size;
+  }
+
+  /**
+   * Create a centered panel with a fixed heading and scrollable document content.
+   * @param {HTMLElement} overlay - Existing backdrop that owns the dialog.
+   * @param {Object} options - Panel title, CSS hook, size and dismissal handler.
+   * @param {string} options.title - Accessible title and visible heading.
+   * @param {string} options.className - Application hook for the panel.
+   * @param {string} options.size - Named panel width.
+   * @param {Function} options.dismiss - Close the owning dialog.
+   * @returns {HTMLElement} Container for the document and its actions.
+   */
+  function documentPanel(overlay, {title, className, size, dismiss}) {
+    const node = panel(overlay, {label:title, className});
+    centerPanel(node, size);
+    const doc = node.ownerDocument;
+    const header = doc.createElement('header');
+    header.className = 'bts-ui-dialog-heading';
+    const heading = doc.createElement('h3');
+    heading.textContent = title;
+    const close = button.create({document:doc, label:'Schließen', icon:'close', iconOnly:true, variant:'header'});
+    close.addEventListener('click', dismiss);
+    header.append(heading, close);
+    const content = doc.createElement('div');
+    content.className = 'bts-ui-document-body';
+    node.append(header, content);
+    return content;
+  }
+
+  /**
    * Cancel the pending confirmation belonging to the specified owner.
    * @alias btsUI.dialog.dismissConfirmation
    * @param {HTMLElement} owner - Container that owns the component.
@@ -164,7 +203,28 @@ var btsUIDialog = (() => {
    * @param {boolean} [options.acknowledge] - Present an acknowledgement with a single action.
    * @returns {Promise<boolean>} Resolves to true only when accepted.
    */
-  function confirm({
+  function confirm(options) {
+    return decision(options);
+  }
+
+  /**
+   * Request a nonempty reason and restore focus on dismissal.
+   * @alias btsUI.dialog.reason
+   * @param {Object} options - Confirmation options including owner, title, message and confirmLabel.
+   * @param {string} [options.label] - Label for the required text field.
+   * @returns {Promise<string|null>} Trimmed input on acceptance or null on dismissal.
+   */
+  function reason(options) {
+    return decision({cancelLabel:'Abbrechen', ...options}, options.label || 'Begründung');
+  }
+
+  /**
+   * Run the shared modal lifecycle and validate its optional input.
+   * @param {Object} options - Dialog presentation and verification requirements.
+   * @param {string} [reasonLabel] - Label when collecting free text.
+   * @returns {Promise<boolean|string|null>} User decision or requested text.
+   */
+  function decision({
     owner,
     title,
     message,
@@ -175,8 +235,8 @@ var btsUIDialog = (() => {
     returnFocus,
     verification,
     acknowledge = false,
-  }) {
-    if (!owner?.isConnected || confirmation?.owner === owner) return Promise.resolve(false);
+  }, reasonLabel) {
+    if (!owner?.isConnected || confirmation?.owner === owner) return Promise.resolve(reasonLabel ? null : false);
     dismissConfirmation();
     const document = owner.ownerDocument, previousFocus = returnFocus || document.activeElement;
     const dialog = document.createElement('dialog');
@@ -232,10 +292,10 @@ var btsUIDialog = (() => {
     const accept = button.create({document, label: confirmLabel, variant: danger ? 'danger' : warning ? 'warning' : 'primary'});
     accept.classList.add('bts-confirm-accept');
     let verificationInput;
-    if (verification) {
+    if (verification || reasonLabel) {
       const label = document.createElement('label');
       label.className = 'bts-confirm-verification-label';
-      label.textContent = verification.label;
+      label.textContent = reasonLabel || verification.label;
       verificationInput = document.createElement('input');
       verificationInput.type = 'text';
       verificationInput.id = 'bts-confirm-verification-' + sequence;
@@ -256,7 +316,7 @@ var btsUIDialog = (() => {
       icon.classList.add('bts-confirm-warning');
       heading.prepend(icon);
     }
-    const firstControl = acknowledge ? accept : cancel;
+    const firstControl = reasonLabel ? verificationInput : acknowledge ? accept : cancel;
     firstControl.autofocus = true;
     if (!acknowledge) footer.append(cancel);
     footer.append(accept);
@@ -292,7 +352,7 @@ var btsUIDialog = (() => {
      * @returns {void}
      */
     const finish = approved => {
-      if (approved && verificationInput && verificationInput.value !== verification.value) return;
+      if (approved && verificationInput && !validInput()) return;
       if (completed) return;
       completed = true;
       observer.disconnect();
@@ -301,7 +361,7 @@ var btsUIDialog = (() => {
       if (dialog.open) dialog.close();
       dialog.remove();
       if (previousFocus?.isConnected) previousFocus.focus({preventScroll: true});
-      resolve(approved);
+      resolve(reasonLabel ? (approved ? verificationInput.value.trim() : null) : approved);
     };
     confirmation = {owner, dialog, finish};
 
@@ -323,6 +383,13 @@ var btsUIDialog = (() => {
       if (!accept.disabled) finish(true);
     }
     accept.addEventListener('click', acceptDecision, {signal});
+    /**
+     * Check the required reason or exact verification phrase.
+     * @returns {boolean} Whether the current input allows acceptance.
+     */
+    function validInput() {
+      return reasonLabel ? Boolean(verificationInput.value.trim()) : verificationInput.value === verification.value;
+    }
     if (verificationInput) {
       /**
        * Enable confirmation when the required text matches.
@@ -330,7 +397,7 @@ var btsUIDialog = (() => {
        * @returns {void}
        */
       const validateVerification = () => {
-        accept.disabled = verificationInput.value !== verification.value;
+        accept.disabled = !validInput();
       };
       verificationInput.addEventListener('input', validateVerification, {signal});
 
@@ -761,6 +828,8 @@ var btsUIDialog = (() => {
     frame,
     overlay,
     panel,
+    centerPanel,
+    documentPanel,
     create,
     /**
      * Look up the controller currently associated with a form.
@@ -772,6 +841,7 @@ var btsUIDialog = (() => {
     control,
     snapshot,
     confirm,
+    reason,
     alert,
     dismissConfirmation,
   };

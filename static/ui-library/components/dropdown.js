@@ -672,7 +672,7 @@ var btsUIDropdown = (() => {
    * @param {Object} options - Configuration for this operation.
    * @returns {Object}
    */
-  function selectOnly({select, document, wrapper, id, labelText, attach, signal, position, prepare, icon, icons}, {renderSymbol, libraryButton = false, showSymbol = true}) {
+  function selectOnly({select, document, wrapper, id, labelText, attach, signal, position, prepare, icon, icons}, {renderSymbol, libraryButton = false, showSymbol = true, selectedText = optionText}) {
     const attr = setAttribute;
     const symbol = document.createElement('span');
     const buttons = typeof module !== 'undefined' && module.exports ? require('./button') : btsUIButton;
@@ -867,7 +867,8 @@ var btsUIDropdown = (() => {
     function refresh() {
       if (showSymbol || !popup.hidden) refreshRows();
       const selected = select.selectedOptions[0];
-      if (text.textContent !== (selected?.textContent || '')) text.textContent = selected?.textContent || '';
+      const caption = selected ? selectedText(selected) : '';
+      if (text.textContent !== caption) text.textContent = caption;
       if (context.textContent !== (selected?.dataset.context || '')) context.textContent = selected?.dataset.context || '';
       if (context.hidden !== !context.textContent) context.hidden = !context.textContent;
       if (showSymbol) drawSymbol(symbol, selected);

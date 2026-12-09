@@ -7,6 +7,12 @@ module.exports = async function({c,open,metrics,key,capture,check}) {
  const verify = (name, fn) => check(name, '(' + fn.toString() + ')()');
  const wait = fn => c.evaluate('(async()=>{for(let i=0;i<200;i++){if((' + fn.toString() + ')())return;await new Promise(resolve=>setTimeout(resolve,30));}throw new Error("UI library did not settle");})()');
  await open(1440,1000);
+ await run(()=>cflags.render_flag_el(document.body,'GER').focus());
+ await key('Enter','Enter',13,'\r');
+ await verify('A focused flag opens country information by keyboard',()=>document.querySelector('dialog:modal')?.textContent.includes('(GER)'));
+ await key('Escape','Escape',27);
+ await verify('Closing country information restores focus to its flag',()=>document.activeElement.matches('button[data-nationality=GER]'));
+ await run(()=>document.activeElement.remove());
  await verify('Board search, log filter and the announcement editor use native library fields', () =>
   ['[data-board-search]','.ls-log-filter','#custom_announcement'].every(selector =>
    document.querySelector(selector)?.dataset.btsUi === 'text'));
@@ -283,6 +289,26 @@ module.exports = async function({c,open,metrics,key,capture,check}) {
  await verify('Disabling highlighting restores the normal switch backgrounds', () =>
   !btsUI.isHighlighted() && getComputedStyle(document.querySelector('[data-switch-example=on] input')).backgroundColor === 'rgb(23, 90, 80)' &&
   getComputedStyle(document.querySelector('[data-switch-example=paused-off] input')).backgroundColor === 'rgb(220, 225, 223)');
+ await verify('Selection groups retain their styling and disclosure behaviour with page styles disabled', () => {
+  const header = document.querySelector('.page-ui-catalog [data-variant=selection-heading]');
+  const toggle = header.querySelector('button[aria-controls]');
+  const content = document.getElementById(toggle.getAttribute('aria-controls'));
+  const selection = header.querySelector('input').checked;
+  const styles = [...document.styleSheets].filter(sheet => sheet.href && !sheet.disabled && !sheet.href.includes('/ui-library/'));
+  const appearance = () => [getComputedStyle(header).display, getComputedStyle(header).backgroundColor,
+   getComputedStyle(header).gap, getComputedStyle(toggle).width, getComputedStyle(toggle).height].join('|');
+  const normal = appearance();
+  try {
+   styles.forEach(sheet => { sheet.disabled = true; });
+   if (!styles.length || appearance() !== normal || !content.hidden || getComputedStyle(content).display !== 'none') return false;
+   toggle.click();
+   if (toggle.getAttribute('aria-expanded') !== 'true' || getComputedStyle(content).display !== 'grid') return false;
+   toggle.click();
+   return toggle.getAttribute('aria-expanded') === 'false' && content.hidden && header.querySelector('input').checked === selection;
+  } finally {
+   styles.forEach(sheet => { sheet.disabled = false; });
+  }
+ });
  await metrics(390,844);
  await verify('The catalog and examples fit a narrow screen without horizontal scrolling', () =>
   document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('[data-switch-example]')].every(node => node.getBoundingClientRect().right <= innerWidth));
