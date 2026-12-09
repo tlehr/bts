@@ -5296,6 +5296,18 @@ function _registration_player_status_payload(app, key, status, raw_payload) {
 	};
 }
 
+/**
+ * Restrict tablet writes to a discipline that is still open when the write commits.
+ * @param {Object} ws - Connection or server-created registration action context.
+ * @param {string} key - Tournament key.
+ * @returns {Object} Database selector for the update.
+ */
+function registration_write_query(ws, key) {
+	const query = {key};
+	if (ws.registrationEvent) query['registration_open_events.' + ws.registrationEvent] = true;
+	return query;
+}
+
 function handle_registration_player_status(app, ws, msg) {
 	if (!_require_msg(ws, msg, ['tournament_key', 'key', 'status'])) {
 		return;
@@ -5325,7 +5337,7 @@ function handle_registration_player_status(app, ws, msg) {
 		? { $set: { [field]: saved_status } }
 		: { $unset: { [field]: true } };
 	app.db.tournaments.update(
-		{ key: tournament_key },
+		registration_write_query(ws,tournament_key),
 		update,
 		{ returnUpdatedDocs: true },
 		function(update_err, num) {
@@ -5333,7 +5345,7 @@ function handle_registration_player_status(app, ws, msg) {
 				return ws.respond(msg, update_err);
 			}
 			if (num !== 1) {
-				return ws.respond(msg, { message: 'No tournament ' + tournament_key });
+				return ws.respond(msg, { message: ws.registrationEvent ? 'Meldung nicht mehr freigegeben.' : 'No tournament ' + tournament_key });
 			}
 			notify_change(app, tournament_key, 'registration_player_status', { key, status: saved_status });
 			return ws.respond(msg, null, { key, status: saved_status });
@@ -5451,23 +5463,39 @@ function _registration_comment_request(app, ws, msg, options) {
 	const saved_comment = comment
 		? options.payload(app, key, comment, msg.registration_comment)
 		: null;
-	const field = options.field + '.' + key + '.' + direction;
+	const append = msg.append === true;
+	if (append && !saved_comment) return ws.respond(msg, {message:'Empty registration comment'});
+	const messageId = append && msg.message_id;
+	if (messageId && !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(messageId)) {
+		return ws.respond(msg, {message:'Invalid registration message ID'});
+	}
+	const slot = append ? direction + ':' + (messageId || uuidv4()) : direction;
+	const field = options.field + '.' + key + '.' + slot;
 	const update = saved_comment
 		? { $set: { [field]: saved_comment } }
 		: { $unset: { [field]: true } };
+	const query = registration_write_query(ws,tournament_key);
+	if (messageId) query[field] = {$exists:false};
 	app.db.tournaments.update(
-		{ key: tournament_key },
+		query,
 		update,
 		{ returnUpdatedDocs: true },
 		function(update_err, num) {
 			if (update_err) {
 				return ws.respond(msg, update_err);
 			}
+			if (num === 0 && messageId) {
+				return app.db.tournaments.findOne({key:tournament_key}, (err,tournament) => {
+					const existing = tournament?.[options.field]?.[key]?.[slot];
+					if (err || existing?.comment !== comment) return ws.respond(msg, err || {message:'Registration message conflict'});
+					ws.respond(msg,null,{key,direction,slot,comment:existing});
+				});
+			}
 			if (num !== 1) {
 				return ws.respond(msg, { message: 'No tournament ' + tournament_key });
 			}
-			notify_change(app, tournament_key, options.change_type, { key, direction, comment: saved_comment });
-			return ws.respond(msg, null, { key, direction, comment: saved_comment });
+			notify_change(app, tournament_key, options.change_type, { key, direction, slot, comment: saved_comment });
+			return ws.respond(msg, null, { key, direction, slot, comment: saved_comment });
 		}
 	);
 }
@@ -5498,17 +5526,23 @@ function _registration_comment_read_request(app, ws, msg, options) {
 	}
 
 	const read_at = now_iso(app);
-	const field = options.field + '.' + key + '.' + direction;
+	const slot = msg.slot ?? direction;
+	if (slot !== direction && !(typeof slot === 'string' &&
+		slot.startsWith(direction + ':') && /^[0-9a-f-]{36}$/.test(slot.slice(direction.length + 1)))) {
+		return ws.respond(msg, {message:'Invalid registration comment reference'});
+	}
+	const field = options.field + '.' + key + '.' + slot;
 	app.db.tournaments.update(
-		{ key: tournament_key, [field]: { $exists: true } },
+		{ ...registration_write_query(ws,tournament_key), [field]: { $exists: true } },
 		{ $set: { [field + '.read']: true, [field + '.read_at']: read_at } },
 		{ returnUpdatedDocs: true },
-		function(update_err) {
+		function(update_err,num) {
 			if (update_err) {
 				return ws.respond(msg, update_err);
 			}
-			notify_change(app, tournament_key, options.change_type, { key, direction, read: true, read_at });
-			return ws.respond(msg, null, { key, direction, read: true, read_at });
+			if (ws.registrationEvent && !num) return ws.respond(msg,{message:'Nachricht nicht mehr freigegeben.'});
+			notify_change(app, tournament_key, options.change_type, { key, direction, slot, read: true, read_at });
+			return ws.respond(msg, null, { key, direction, slot, read: true, read_at });
 		}
 	);
 }
@@ -7075,6 +7109,7 @@ function notify_change(app, tournament_key, ctype, val) {
 	}
 	let payload = val;
 	app.speech?.changed(tournament_key, ctype, val);
+	require('./registration_feed').changed(app,tournament_key,ctype);
 
 	if (payload && typeof payload === 'object' && notification_announcement_types.has(ctype) && payload._announcement_ts == null) {
 		payload = {

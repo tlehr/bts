@@ -1048,6 +1048,27 @@ describe('admin registration statuses', function() {
 		assert.strictEqual(tournament.registration_player_comments[key].check_to_control.read, false);
 	});
 
+	for (const kind of ['player', 'stage']) {
+		it(`appends independent ${kind} messages alongside legacy comments and reads them individually`, async function() {
+			const db = await database.init_test();
+			const app = {db};
+			const field = 'registration_' + kind + '_comments';
+			const handler = 'handle_registration_' + kind + '_comment';
+			const key = kind === 'stage' ? 'event_7:discipline' : '1:2', direction = 'check_to_control';
+			await insert(db,'tournaments',{key:'default',[field]:{[key]:{[direction]:{comment:'Alt',read:false}}}});
+			const args = {tournament_key:'default',key,direction,append:true};
+			const replies = await Promise.all(['Erster','Zweiter'].map(comment =>
+				call_handler(admin[handler],app,{...args,comment})));
+			replies.forEach(result=>assert.ifError(result.err));
+			const [first,second] = replies.map(result=>result.response.slot);
+			assert.notStrictEqual(first,second);
+			assert.ifError((await call_handler(admin[handler + '_read'],app,{...args,slot:first})).err);
+			const history = (await db.tournaments.findOne_async({key:'default'}))[field][key];
+			assert.deepStrictEqual([history[direction].comment,history[first].comment,history[second].comment],['Alt','Erster','Zweiter']);
+			assert.deepStrictEqual([history[direction].read,history[first].read,history[second].read],[false,true,false]);
+		});
+	}
+
 	it('rejects invalid registration comment directions', async function() {
 		const db = await database.init_test();
 		const app = { db };

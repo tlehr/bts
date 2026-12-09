@@ -2457,6 +2457,16 @@ async function send_umpire_current_state(app, ws, tournament_key, msg, options =
 		has_court: !!inputs.court,
 		settings_court_id: inputs.display_court_displaysetting?.court_id || null,
 	});
+	ws.registration_panel = inputs.display_settings?.tablet_mode === 'registration_check';
+	if (ws.registration_panel) {
+		if (options.send_settings !== false) {
+			send_v2_change(app,ws,tournament_key,'settings-update',{
+				id:inputs.display_settings.id, devicemode:'umpire', tablet_mode:'registration_check', registration_v2:true,
+				client_id:inputs.client_id, hostname:inputs.hostname, court_id:ws.court_id || '',
+			});
+		}
+		return;
+	}
 	if (options.send_settings !== false) {
 		const settings_payload = await build_umpire_settings_payload(app, inputs);
 		send_v2_change(app, ws, tournament_key, 'settings-update', settings_payload);
@@ -2516,6 +2526,7 @@ async function handle_init(app, ws, msg) {
 	const tournament_key = msg.tournament_key || default_tournament_key;
 	ws.last_tournament_key = tournament_key;
 	ws.panel_devicemode = normalize_panel_devicemode(msg?.panel_settings?.devicemode || ws.panel_devicemode);
+	if (ws.panel_devicemode !== 'umpire') ws.registration_panel = false;
 	if (ws.panel_devicemode === 'umpire') {
 		if (should_skip_duplicate_umpire_init(app, ws, tournament_key, msg)) {
 			return;
@@ -2741,7 +2752,7 @@ async function read_display_context_part(app, part, key, id) {
 
 async function send_finished_confirmed(_app, tournament_key, court_id, match_id) {
 	all_panels.forEach((ws) => {
-		if (!ws || ws.readyState !== 1 || ws.last_tournament_key !== tournament_key) {
+		if (!ws || ws.registration_panel || ws.readyState !== 1 || ws.last_tournament_key !== tournament_key) {
 			return;
 		}
 		if (ws.court_id !== court_id && ws.court_id !== undefined) {
@@ -3580,7 +3591,7 @@ async function handle_score_change(app, tournament_key, court_id, options = {}) 
 	const phase_start_ns = timing_now_ns();
 	const changed_match = id => id === options.changed_match_id || id === 'bts_' + options.changed_match_id;
 	const matching_panels = all_panels.filter((ws) => {
-		if (!ws || ws.last_tournament_key !== tournament_key) return false;
+		if (!ws || ws.registration_panel || ws.last_tournament_key !== tournament_key) return false;
 		// The scoring tablet already has the point. Assigned tablets must not
 		// receive point echoes; unassigned tablets still need their court picker.
 		// Administrative changes and match completion retain normal refreshes.

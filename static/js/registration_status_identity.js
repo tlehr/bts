@@ -2,7 +2,7 @@
 'use strict';
 var btsRegistrationStatusIdentity = function(status, tournament, entry, player, eventName) {
  if (!status || !player) return false;
- const norm=value=>String(value||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('de');
+ const norm=btsRegistrationStatusIdentity.normalize;
  if (status.tournament_guid && norm(status.tournament_guid)!==norm(tournament?.tguid)) return false;
  const name=player.name || [player.firstname,player.lastname||player.surname].filter(Boolean).join(' ');
  // BTP numerical IDs are reused by other tournament files. A matching ID alone is insufficient.
@@ -13,4 +13,5 @@ var btsRegistrationStatusIdentity = function(status, tournament, entry, player, 
  if (eventName!==undefined && norm(status.event_name)!==norm(eventName)) return false;
  return true;
 };
+btsRegistrationStatusIdentity.normalize = value => String(value || '').trim().replace(/\s+/g,' ').toLocaleLowerCase('de');
 if(typeof module!=='undefined'&&module.exports) module.exports=btsRegistrationStatusIdentity;

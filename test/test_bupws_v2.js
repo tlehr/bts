@@ -306,6 +306,22 @@ _describe('bupws v2 score fanout', () => {
 		});
 	}
 
+	_it('keeps the assigned registration tablet off all court and scoreboard feeds', async () => {
+		const {app,panel,cleanup} = await fixture();
+		try {
+			const tablet = panel('registration-tablet');
+			await require('../bts/displaysettings_defaults').ensure_default_displaysettings(app,{key:'fanout-test'});
+			await app.db.displaysettings.update_async({id:'fanout-test_default_umpire'},{$set:{tablet_mode:'registration_check'}});
+			await bupws_v2.handle_init(app,tablet,{tournament_key:'fanout-test',panel_settings:{devicemode:'umpire',id:'fanout-test_default_umpire'}});
+			assert.deepStrictEqual(tablet.messages.map(m=>m.ctype),['settings-update']);
+			assert.strictEqual(tablet.messages[0].val.registration_v2,true);
+			tablet.messages.length = 0;
+			await bupws_v2.handle_score_change(app,'fanout-test','court-1');
+			await bupws_v2.send_finished_confirmed(app,'fanout-test','court-1','match-1');
+			assert.deepStrictEqual(tablet.messages,[]);
+		} finally { cleanup(); }
+	});
+
 	_it('preserves the retired winner and reached points on tablets and publishes result-only corrections', async () => {
 		const { app, panel, cleanup } = await fixture();
 		await require('../bts/displaysettings_defaults').ensure_default_displaysettings(app,

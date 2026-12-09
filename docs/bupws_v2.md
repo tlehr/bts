@@ -526,3 +526,27 @@ Die Effizienzgewinne entstehen nicht durch eine einzelne Maßnahme, sondern durc
 - nativen V2-Renderern
 - DOM-Patching
 - Render-ACKs für Überwachung und Diagnose
+
+## Tablet-Anmeldung
+
+Das Bedienprofil **Anmeldung** öffnet die BUP-Seite
+`/bup/registration.html?tournament=<Turnierschlüssel>`. In der Hauptfeld-Kontrolle
+öffnet **BUP-Anmeldung öffnen** nur die jeweilige freigegebene Disziplin
+(`&discipline=<Disziplinschlüssel>`). Die bestehende BTS-Tabletseite bleibt zum
+Vergleichen erreichbar. Beide Ansichten verwenden denselben Renderer und dieselben
+Styles. Die normale BUP-Geräteverbindung empfängt im Anmeldemodus weiterhin
+Profilwechsel. Spielstände, Feldlisten und Werbung entfallen.
+
+Die Seite verbindet sich mit `/ws/bup_v2` und dem WebSocket-Subprotokoll
+`bts.registration.v2`. Auf `registration_init` sendet BTS einen
+`registration_state` mit freigegebenen Hauptfeld- und Reservemeldungen,
+Anwesenheit sowie Spieler- und Disziplinkommentaren. Suche und Schnellfilter
+arbeiten lokal. Weitere Nachrichten enthalten Änderungen nach Schlüssel,
+etwa den Anwesenheitsstatus einer Meldung oder das Lesefeld eines Kommentars.
+
+Nach einem Verbindungsabbruch meldet das Tablet seine zuletzt bestätigte Version.
+BTS bestätigt einen identischen Stand, liefert die Änderungen zu einer noch
+verfügbaren Version oder sendet den aktuellen Anfangsstand. Während des Abgleichs
+sind Eingaben gesperrt. `registration_action` schreibt über dieselben Handler wie
+die Kontrolle. Ein erneut übermittelter Kommentar behält seine Nachrichten-ID
+und erzeugt auch nach einem verlorenen Antwortpaket keinen zweiten Eintrag.

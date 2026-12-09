@@ -187,6 +187,12 @@ function create_app(config, db, {configFile = null} = {}) {
 			return wshandler.handle(bupws, app, ws);
 		} else if (location.path === '/ws/bup_v2') {
 			require('./panel_liveness')(ws);
+			if (ws.protocol === 'bts.registration.v2') {
+				try {
+					if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) throw new Error();
+				} catch (_) { return ws.close(1008, 'Invalid registration origin'); }
+				return wshandler.handle(require('./registration_feed'), app, ws);
+			}
 			return wshandler.handle(bupws_v2, app, ws);
 		} else {
 			ws.send(JSON.stringify({

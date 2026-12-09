@@ -958,18 +958,18 @@ var change = (function() {
 				curt.registration_player_comments[c.val.key] = {};
 			}
 			if (c.val.comment) {
-				curt.registration_player_comments[c.val.key][c.val.direction] = c.val.comment;
+				curt.registration_player_comments[c.val.key][c.val.slot || c.val.direction] = c.val.comment;
 			} else {
-				delete curt.registration_player_comments[c.val.key][c.val.direction];
+				delete curt.registration_player_comments[c.val.key][c.val.slot || c.val.direction];
 				if (Object.keys(curt.registration_player_comments[c.val.key]).length === 0) {
 					delete curt.registration_player_comments[c.val.key];
 				}
 			}
 			break;
 		case 'registration_player_comment_read':
-			if (curt.registration_player_comments?.[c.val.key]?.[c.val.direction]) {
-				curt.registration_player_comments[c.val.key][c.val.direction].read = true;
-				curt.registration_player_comments[c.val.key][c.val.direction].read_at = c.val.read_at || null;
+			if (curt.registration_player_comments?.[c.val.key]?.[c.val.slot || c.val.direction]) {
+				curt.registration_player_comments[c.val.key][c.val.slot || c.val.direction].read = true;
+				curt.registration_player_comments[c.val.key][c.val.slot || c.val.direction].read_at = c.val.read_at || null;
 			}
 			break;
 		case 'registration_stage_comment':
@@ -980,18 +980,18 @@ var change = (function() {
 				curt.registration_stage_comments[c.val.key] = {};
 			}
 			if (c.val.comment) {
-				curt.registration_stage_comments[c.val.key][c.val.direction] = c.val.comment;
+				curt.registration_stage_comments[c.val.key][c.val.slot || c.val.direction] = c.val.comment;
 			} else {
-				delete curt.registration_stage_comments[c.val.key][c.val.direction];
+				delete curt.registration_stage_comments[c.val.key][c.val.slot || c.val.direction];
 				if (Object.keys(curt.registration_stage_comments[c.val.key]).length === 0) {
 					delete curt.registration_stage_comments[c.val.key];
 				}
 			}
 			break;
 		case 'registration_stage_comment_read':
-			if (curt.registration_stage_comments?.[c.val.key]?.[c.val.direction]) {
-				curt.registration_stage_comments[c.val.key][c.val.direction].read = true;
-				curt.registration_stage_comments[c.val.key][c.val.direction].read_at = c.val.read_at || null;
+			if (curt.registration_stage_comments?.[c.val.key]?.[c.val.slot || c.val.direction]) {
+				curt.registration_stage_comments[c.val.key][c.val.slot || c.val.direction].read = true;
+				curt.registration_stage_comments[c.val.key][c.val.slot || c.val.direction].read_at = c.val.read_at || null;
 			}
 			break;
 		case 'update_display_setting':
