@@ -134,6 +134,42 @@ _describe('BTP event integration cache', () => {
 		assert.deepStrictEqual(await status(), [true, 1], 'changed draw-stage assignments must invalidate the cached status');
 	});
 
+	_it('ignores the DE placement semifinals even when BTP lists Playoff ahead of Hauptfeld', async () => {
+		const { state, sync, stored } = await fixture();
+		state.stages.get(10).DisplayOrder = [2];
+		state.stages.set(21, { ID:[21], EventID:[1], Name:['Playoff'], StageType:[8], DisplayOrder:[1] });
+		state.draws.set(200, { ID:[200], EventID:[1], StageID:[21] });
+		state.matches = [70, 71].map(n => ({ MatchNr:[n], DrawID:[200], Round:[1], RoundName:['HF'], IsMatch:[true], IsPlayable:[true] }));
+		await sync();
+		assert.strictEqual((await stored()).events[0].is_drawn, false);
+		state.matches.push({ MatchNr:[35], DrawID:[100], Round:[1], IsMatch:[true], IsPlayable:[true] });
+		await sync();
+		assert.strictEqual((await stored()).events[0].match_count, 1);
+		state.stages.delete(10);
+		await sync();
+		assert.strictEqual((await stored()).events[0].is_drawn, false);
+	});
+
+	_it('requires a playable first-round match even when later rounds in the same stage already exist', async () => {
+		const { state, sync, stored } = await fixture();
+		const first = { ID:[70], DrawID:[100], IsMatch:[true], Round:[1], IsPlayable:[false] };
+		const later = { ID:[71], DrawID:[100], IsMatch:[true], Round:['2'], IsPlayable:[true] };
+		state.planning_nodes = new Map([[70, first], [71, later]]);
+		state.matches = [later, first, { ID:[72], DrawID:[100], IsMatch:[true] }];
+		await sync();
+		assert.strictEqual((await stored()).events[0].is_drawn, false);
+
+		first.IsPlayable = [true];
+		await sync();
+		const drawn = (await stored()).events[0];
+		assert.strictEqual(drawn.is_drawn, true);
+		assert.strictEqual(drawn.match_count, 1);
+
+		state.matches = [later];
+		await sync();
+		assert.strictEqual((await stored()).events[0].is_drawn, false);
+	});
+
 	_it('uses an earlier qualification stage instead of always choosing the main draw', async () => {
 		const { state, sync, stored } = await fixture();
 		state.stages.set(40, { ID: [40], Name: ['Qualification'], EventID: [1], StageType: [3], DisplayOrder: [0] });

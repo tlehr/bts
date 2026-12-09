@@ -4157,9 +4157,12 @@ function btp_event_match_counts(btp_state) {
 	// Prepared playoffs can already contain matches and links before the first
 	// stage is drawn. Only that first competition stage establishes a draw.
 	const first_stages = new Map();
+	const staged_events = new Set();
 	for (const stage of btp_state.stages.values()) {
-		if ([9998, 9999].includes(Number(unwrap(stage.StageType)))) continue;
 		const event_id = Number(unwrap(stage.EventID));
+		staged_events.add(event_id);
+		// BTP may display a placement playoff (type 8) before the main draw.
+		if ([8, 9998, 9999].includes(Number(unwrap(stage.StageType)))) continue;
 		const previous = first_stages.get(event_id);
 		if (!previous ||
 			(Number(unwrap(stage.DisplayOrder)) - Number(unwrap(previous.DisplayOrder)) ||
@@ -4169,14 +4172,24 @@ function btp_event_match_counts(btp_state) {
 	}
 	if (btp_state.draws instanceof Map && btp_state.matches) {
 		const matches = btp_state.matches instanceof Map ? btp_state.matches.values() : btp_state.matches;
+		// In older exports the round can be absent throughout a draw. Once BTP
+		// supplies round numbers, an unnumbered match cannot establish round one.
+		const numbered_draws = new Set();
+		const nodes = btp_state.planning_nodes?.size ? btp_state.planning_nodes.values() : btp_state.matches.values();
+		for (const node of nodes) {
+			if (unwrap(node?.IsMatch) && Number(unwrap(node.Round)) > 0) numbered_draws.add(String(unwrap(node.DrawID)));
+		}
 		for (const match of matches) {
-			if (!match || !match.DrawID || match.Link || !(match.IsMatch && unwrap(match.IsMatch))) continue;
+			if (!match || !match.DrawID || match.Link || !unwrap(match.IsMatch)) continue;
+			const round = unwrap(match.Round);
+			if ((round != null || numbered_draws.has(String(unwrap(match.DrawID)))) && Number(round) !== 1) continue;
+			if (unwrap(match.IsPlayable) === false) continue;
 			const draw_id = unwrap(match.DrawID);
 			const draw = btp_state.draws.get(draw_id) || btp_state.draws.get(Number(draw_id)) || btp_state.draws.get(String(draw_id));
 			const event_id = draw && draw.EventID ? Number(unwrap(draw.EventID)) : null;
 			if (!Number.isFinite(event_id)) continue;
 			const first_stage = first_stages.get(event_id);
-			if (first_stage && Number(unwrap(draw.StageID)) !== Number(unwrap(first_stage.ID))) continue;
+			if (staged_events.has(event_id) && (!first_stage || Number(unwrap(draw.StageID)) !== Number(unwrap(first_stage.ID)))) continue;
 			counts.set(event_id, (counts.get(event_id) || 0) + 1);
 		}
 	}
