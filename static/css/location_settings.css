@@ -11,8 +11,6 @@
 .page-settings .settings-location-icon .upload_filename_location { display:block; width:auto; max-width:none; inline-size:auto; margin-top:4px; color:var(--muted); font-size:12px; overflow-wrap:anywhere; }
 .page-settings .settings-locations :is(input,select,textarea,summary):where(:not([data-bts-ui])):focus-visible { outline:2px solid var(--brand); outline-offset:2px; }
 .page-settings .settings-locations .settings-row[data-setting-state=inactive] { --settings-control-text:var(--muted); --settings-control-background:#f6f8f6; }
-.page-settings .settings-location-hint { margin:12px 0 0; color:var(--muted); font-size:12px; line-height:1.6; }
-.page-settings .settings-courts-card .settings-location-hint { margin-top:0; }
 .page-settings .settings-courts-card .settings-location-link { display:inline-block; margin:5px 0 16px; }
 .page-settings .settings-location-status { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:12px; color:#9b1c1c; font-size:12px; }
 .page-settings .settings-location-preview-messages { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px 24px; padding-top:14px; }
@@ -20,19 +18,7 @@
 .page-settings .settings-location-preview p { margin:4px 0; font-size:12px; line-height:1.6; overflow-wrap:anywhere; }
 .page-settings .settings-courts-table th:first-child { width:28%; }
 .page-settings .settings-courts-table tbody th[scope=row] { font-weight:550; }
-.page-settings .settings-courts-table .settings-court-location th { width:auto; padding:10px; background:#f3f7f5; color:var(--ink); font-size:12px; }
 .page-settings .settings-court-location .settings-location-mark { margin-right:8px; }
-.page-settings .settings-court-location-count { margin-left:12px; color:var(--muted); font-weight:400; }
-.page-settings .settings-court-error { display:block; color:#9b1c1c; font-size:11px; line-height:1.5; }
-.page-settings .settings-court-mobile-label { display:none; }
-.page-settings .settings-location-empty { margin:0; color:var(--muted); font-size:13px; }
 @media(max-width:700px) {
  .page-settings .settings-location-preview-messages { grid-template-columns:minmax(0,1fr); }
- .page-settings .settings-courts-table thead { position:absolute; width:1px; height:1px; margin:-1px; padding:0; overflow:hidden; clip-path:inset(50%); }
- .page-settings .settings-courts-table tbody,.page-settings .settings-courts-table tbody tr,.page-settings .settings-courts-table tbody :is(td,th) { display:block; width:auto; }
- .page-settings .settings-courts-table tbody tr:not(.settings-court-location) { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; padding:14px 0; border-bottom:1px solid #edf1ee; }
- .page-settings .settings-courts-table tbody th[scope=row] { grid-column:1/-1; }
- .page-settings .settings-courts-table tbody :is(td,th[scope=row]) { padding:0; border:0; }
- .page-settings .settings-court-mobile-label { display:block; margin-bottom:8px; color:var(--muted); font-size:11px; }
- .page-settings .settings-courts-table .settings-court-location th { padding:10px; }
 }

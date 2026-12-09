@@ -1,4 +1,4 @@
-/* global btsAdminButton, btsCashRegister, btsAccountingStock, btsRegistrationStatusIdentity, payment_readbacks, btsAccountingCheckout, btsAccountingDefaults */
+/* global createRegistrationTablet, btsAdminButton, btsCashRegister, btsAccountingStock, btsRegistrationStatusIdentity, payment_readbacks, btsAccountingCheckout, btsAccountingDefaults */
 /* global btsLibraries, btsPdfPrint, btsCertificateManual, btsOfficialPicker, btsUI, btsUICatalog */
 /* global btsSpeechReadiness, cleitstand, btsAdminUpdates, btsScoresheetRemarks, btsAudioDevices, btsDurationInput, btsScoringSettings, btsDisplaySettings, btsDevicesWorkspace, btsLogoPicker, btsAdvertisementSettings, btsTickerSettings, btsMaintenanceSettings, btsRandomResultsSettings, btsLocationSettings, btsSpeechWorkspace, btsSpeechInfrastructure */
 'use strict';
@@ -43,6 +43,36 @@ let accounting_tree_balance_filter = 'all';
 const ANNOUNCEMENT_SPEECH_CHECK_STATE_STORAGE_KEY = 'bts_announcement_speech_check_state';
 
 var ctournament = (function() {
+	const {
+		updateAttendance,
+		apply_registration_player_comment_change,
+		apply_registration_stage_comment_change,
+		get_registration_events,
+		get_registration_player_status,
+		is_registration_event_drawn,
+		is_registration_event_open,
+		is_registration_stage_excluded,
+		is_registration_stage_main,
+		person_display_name,
+		registration_comment_history,
+		registration_entry_detail,
+		registration_entry_name,
+		registration_entry_signature,
+		registration_event_key,
+		registration_filter_text,
+		registration_key_part,
+		registration_player_status_key,
+		registration_stage_comment_key,
+		registration_stage_kind,
+		registration_stage_label,
+		render_registration_check,
+		render_registration_comment_editor,
+		render_registration_stage_comment,
+		set_registration_player_status,
+		sorted_registration_stages,
+		update_registration_check_summary_from_dom,
+		update_registration_other_present_badges
+	} = createRegistrationTablet(() => curt, (msg, done) => send(msg, done), err => cerror.net(err), (...args) => btsRegistrationStatusIdentity(...args));
 	const pending_ui_updates = new Set();
 	let preparation_selection_pending_complete = null, preparation_labels_complete = null, recovery_complete = null;
 	let preparation_labels_fetch_pending = false;
@@ -150,16 +180,14 @@ var ctournament = (function() {
 		const main = uiu.qs('.main');
 
 		uiu.empty(main);
-		const form = uiu.el(main, 'form');
-		uiu.el(form, 'h2', 'edit', ci18n('Create tournament'));
-		const id_label = uiu.el(form, 'label', {}, ci18n('create:id:label'));
-		const key_input = uiu.el(id_label, 'input', {
+		const form = uiu.el(btsUI.card(main,{title:ci18n('Create tournament')}).body, 'form');
+		const key_input = btsUI.field(form, {label:ci18n('create:id:label'), attributes:{
 			type: 'text',
 			name: 'key',
 			autofocus: 'autofocus',
 			required: 'required',
 			pattern: '^[a-z0-9]+$',
-		});
+		}});
 		btsAdminButton(form, {
 			type: 'submit',
 		}, ci18n('Create tournament'));
@@ -222,18 +250,20 @@ var ctournament = (function() {
 
 	function list_show(tournaments) {
 		const main = uiu.qs('.main');
+		main.classList.remove('main_upcoming', 'main_self_check_in', 'main_registration', 'main_registration_control', 'main_accounting');
+		main.style.removeProperty('top');
 		uiu.empty(main);
-		uiu.el(main, 'h1', {}, 'Tournaments');
+		const {body} = btsUI.card(main,{title:ci18n('Tournaments')});
 		tournaments.forEach(function (t) {
-			const row = uiu.el(main, 'div');
+			const row = uiu.el(body, 'div');
 			crouting.render_link(row, 't/' + encodeURIComponent(t.key) + '/', t.name || t.key);
 		});
 
-		const create_btn = btsAdminButton(main, {
+		const create_btn = btsAdminButton(body, {
 			role: 'button',
 		}, 'Create tournament ...');
-			create_btn.addEventListener('click', ui_create);
-		}
+		create_btn.addEventListener('click', ui_create);
+	}
 
 		function _add_match_id_alias(ids, id) {
 			if (id === undefined || id === null || id === '') {
@@ -883,7 +913,10 @@ var ctournament = (function() {
 		uiu.qsEach('.settings-automation-info', element => {
 			const areas = [...element.querySelectorAll('.settings-automation-area')];
 			const state = global_active && areas.some(node => active[node.dataset.automationSubarea]) ? 'active' : 'paused';
-			if (element.dataset.state !== state) element.dataset.state = state;
+			if (element.dataset.state !== state) {
+				element.dataset.state = state;
+				element.dataset.tone = state === 'paused' ? 'warning' : 'success';
+			}
 			for (const [node, text] of [
 				[element.querySelector('.settings-automation-global'), ci18n('settings:automation:global:' + (global_active ? 'active' : 'paused'))],
 				...areas.map(node => [node, ci18n('settings:automation:area:' + (active[node.dataset.automationSubarea] ? 'active' : 'paused'), {area: ci18n('settings:area:' + node.dataset.automationSubarea)})]),
@@ -1144,7 +1177,6 @@ var ctournament = (function() {
 	}
 
 
-
 	function ui_btp_fetch(on_complete) {
 		send({
 			type: 'btp_fetch',
@@ -1331,7 +1363,7 @@ var ctournament = (function() {
 
 	function render_local_speech_output_status(container) {
 		const message = btsSpeechService.outputMessage();
-		const notice = btsUI.notice(container, {className:'local_speech_playback_status', text:message});
+		const notice = btsUI.notice(container, {className:'local_speech_playback_status', variant:'caption', tone:'success', text:message});
 		notice.hidden = !message;
 		if (!local_speech_output_listener_registered) {
 			local_speech_output_listener_registered = true;
@@ -1457,6 +1489,7 @@ var ctournament = (function() {
 			const button = btsAdminButton(form, {
 				type: 'button',
 			}, ci18n('announcements:speechcheck:button'));
+			button.dataset.size = 'inline';
 			if (typeof btsSpeechReadiness !== 'undefined') {
 				btsSpeechReadiness.trackText(button, () => [ci18n('announcements:speechcheck:text')]);
 			}
@@ -2049,7 +2082,7 @@ var ctournament = (function() {
 			owner, tournament, getTournament: () => curt, request: send_with_live_status,
 			exportFile: (format, options) => ccsvexport.export_certificate_file(format, options),
 			onDispose: () => {
-				if (certificatePage === view) {certificatePage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting,.page-ui-catalog')) cleitstand.unmount();}
+				if (certificatePage === view) {certificatePage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting,.page-registration-control,.page-ui-catalog')) cleitstand.unmount();}
 			},
 		});
 		for (const link of document.querySelectorAll('.toprow > .toprow_link.vlink')) {
@@ -2117,9 +2150,7 @@ var ctournament = (function() {
 			}
 
 			function render_certificate_discipline_select(parent, selected_value) {
-				const select = uiu.el(parent, 'select', {
-					style: 'max-width: 7em;',
-				});
+				const select = uiu.el(parent, 'select');
 				const selected = normalize_certificate_discipline_code_for_ui(selected_value);
 				const codes = get_certificate_export_discipline_codes();
 				if (selected && !codes.includes(selected)) {
@@ -2172,50 +2203,31 @@ var ctournament = (function() {
 		function schedule_certificate_export_settings_save(changes) { view.saveSettings(changes, true); }
 
 		const details = uiu.el(settingsContent, 'div', 'certificate-export-details');
-		const title1Label = uiu.el(details, 'label');
-		title1Label.style.display = 'block';
-		title1Label.style.marginBottom = '0.75em';
-		uiu.el(title1Label, 'span', {}, 'Veranstaltung #1');
-		const title1Input = uiu.el(title1Label, 'input', {
+		const title1Input = btsUI.field(details, {label:'Veranstaltung #1', variant:'stacked', attributes:{
 			type: 'text',
 			name: 'veranstaltung_1',
 			value: tournament.certificate_title_line_1 || title.veranstaltung_1 || '',
-		});
+		}});
 
-		const title2Label = uiu.el(details, 'label');
-		title2Label.style.display = 'block';
-		title2Label.style.marginBottom = '0.75em';
-		uiu.el(title2Label, 'span', {}, 'Veranstaltung #2');
-		const title2Input = uiu.el(title2Label, 'input', {
+		const title2Input = btsUI.field(details, {label:'Veranstaltung #2', variant:'stacked', attributes:{
 			type: 'text',
 			name: 'veranstaltung_2',
 			value: tournament.certificate_title_line_2 || title.veranstaltung_2 || '',
-		});
+		}});
 
-			const locationLabel = uiu.el(details, 'label');
-			locationLabel.style.display = 'block';
-			locationLabel.style.marginBottom = '0.75em';
-			uiu.el(locationLabel, 'span', {}, 'Ort');
-			const locationInput = uiu.el(locationLabel, 'input', {
-				type: 'text',
-				name: 'ort',
-				value: tournament.certificate_export_location || '',
-			});
+		const locationInput = btsUI.field(details, {label:'Ort', variant:'stacked', attributes:{
+			type: 'text',
+			name: 'ort',
+			value: tournament.certificate_export_location || '',
+		}});
 
-		const countLabel = uiu.el(details, 'label');
-		countLabel.style.display = 'block';
-		countLabel.style.marginBottom = '0.75em';
-		uiu.el(countLabel, 'span', {}, 'Anzahl der Urkunden je Disziplin');
-		const countInput = uiu.el(countLabel, 'input', {
+		const countInput = btsUI.field(details, {label:'Anzahl der Urkunden je Disziplin', variant:'stacked', attributes:{
 			type: 'number',
 			name: 'max_place',
 			min: '1',
 			step: '1',
 			value: String(tournament.certificate_export_max_place || 3),
-		});
-		countInput.style.display = 'block';
-		countInput.style.width = '100%';
-		countInput.style.boxSizing = 'border-box';
+		}});
 
 		const ageBasisLabel = uiu.el(details, 'label', 'certificate-age-basis');
 		uiu.el(ageBasisLabel, 'span', {}, 'Stichtag für O-Altersklassen');
@@ -2234,43 +2246,28 @@ var ctournament = (function() {
 		};
 		refreshAgeBasisHint();
 
-		const doubleSwappedLabel = uiu.el(settingsContent, 'label', {
-			class: 'certificate-double-option',
-			style: 'display: flex; gap: 0.5em; align-items: center; width: fit-content; clear: both; margin: 0.25em 0 1em 0;',
-			title: 'Erzeugt fuer Doppelpaare zusaetzlich eine zweite Exportzeile mit vertauschter Spielerreihenfolge.',
+		const doubleSwappedInput = btsUI.field(settingsContent, {
+			label:'Doppel mit getauschten Spielern doppelt exportieren', variant:'inline', className:'certificate-double-option',
+			attributes:{type:'checkbox',role:'switch',name:'certificate_export_double_swapped_entries_enabled'},
 		});
-		const doubleSwappedInput = uiu.el(doubleSwappedLabel, 'input', {
-			type: 'checkbox',
-			name: 'certificate_export_double_swapped_entries_enabled',
-		});
-			if (tournament.certificate_export_double_swapped_entries_enabled) {
-				doubleSwappedInput.checked = true;
-			}
-			uiu.el(doubleSwappedLabel, 'span', {}, 'Doppel mit getauschten Spielern doppelt exportieren');
+		doubleSwappedInput.checked = !!tournament.certificate_export_double_swapped_entries_enabled;
+		doubleSwappedInput.title = 'Erzeugt für Doppelpaare eine zweite Exportzeile mit vertauschter Spielerreihenfolge.';
 
 				const disciplineReplacementWrap = uiu.el(settingsContent, 'div', 'certificate-discipline-texts');
 
 				function render_certificate_discipline_replacements() {
-					while (disciplineReplacementWrap.firstChild) {
-						disciplineReplacementWrap.removeChild(disciplineReplacementWrap.firstChild);
-					}
-					uiu.el(disciplineReplacementWrap, 'h4', {
-						style: 'margin: 0 0 0.4em 0;',
-					}, 'Disziplintexte');
-					const table = btsUI.table(disciplineReplacementWrap,'',{label:'Disziplintexte'});
+					disciplineReplacementWrap.replaceChildren();
+					uiu.el(disciplineReplacementWrap, 'h4', {}, 'Disziplintexte');
+					const table = btsUI.table(disciplineReplacementWrap,'',{label:'Disziplintexte',variant:'responsive'});
+					const header = uiu.el(uiu.el(table, 'thead'), 'tr');
 					const tbody = uiu.el(table, 'tbody');
-					const header = uiu.el(tbody, 'tr');
-					uiu.el(header, 'th', {}, 'Disziplin');
-					uiu.el(header, 'th', {}, 'Ersetzung');
-					uiu.el(header, 'th', {}, '');
+					uiu.el(header, 'th', {scope:'col'}, 'Disziplin');
+					uiu.el(header, 'th', {scope:'col'}, 'Ersetzung');
+					uiu.el(header, 'th', {scope:'col'}, '');
 					certificateDisciplineReplacements.forEach((replacement, index) => {
 						const row = uiu.el(tbody, 'tr');
-						uiu.el(row, 'td', {
-							style: 'padding-right: 0.4em;',
-						}, replacement.discipline);
-						uiu.el(row, 'td', {
-							style: 'padding-right: 0.4em;',
-						}, replacement.replace);
+						uiu.el(row, 'td', {'data-label':'Disziplin'}, replacement.discipline);
+						uiu.el(row, 'td', {'data-label':'Ersetzung'}, replacement.replace);
 						const actionCell = uiu.el(row, 'td');
 						const deleteBtn = btsAdminButton(actionCell, {
 							type: 'button',
@@ -2282,17 +2279,12 @@ var ctournament = (function() {
 						});
 					});
 					const inputRow = uiu.el(tbody, 'tr');
-					const disciplineCell = uiu.el(inputRow, 'td', {
-						style: 'padding-right: 0.4em;',
-					});
+					const disciplineCell = uiu.el(inputRow, 'td', {'data-label':'Disziplin'});
 					const disciplineSelect = render_certificate_discipline_select(disciplineCell, '');
-					const replaceCell = uiu.el(inputRow, 'td', {
-						style: 'padding-right: 0.4em;',
-					});
+					const replaceCell = uiu.el(inputRow, 'td', {'data-label':'Ersetzung'});
 					const replaceInput = uiu.el(replaceCell, 'input', {
 						type: 'text',
 						placeholder: 'Ersetzung',
-						style: 'width: 11em;',
 					});
 					const addCell = uiu.el(inputRow, 'td');
 					const addBtn = btsAdminButton(addCell, {
@@ -2846,7 +2838,7 @@ var ctournament = (function() {
 			owner, tournamentKey:curt.key, service:btsSpeechService, request:speech_admin_request, section:selected,
 			onSelect:id => crouting.navigate_to('t/' + encodeURIComponent(curt.key) + '/speech-planning/' + (id === 'preparation' ? '' : id)),
 			onDispose:() => {
-				if (speechPage === view) {speechPage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting,.page-ui-catalog')) cleitstand.unmount();}
+				if (speechPage === view) {speechPage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting,.page-registration-control,.page-ui-catalog')) cleitstand.unmount();}
 			},
 		});
 		live_settings_status_el = view.status;set_live_settings_status(live_settings_pending_requests ? 'saving' : 'saved');
@@ -3023,23 +3015,29 @@ var ctournament = (function() {
 		if (!input.files.length) return;
 
 		const reader = new FileReader();
-		reader.readAsDataURL(input.files[0]);
+		const file = input.files[0];
+		const tournamentKey = curt.key;
 		reader.onload = () => {
+			if (!input.isConnected || input.files[0] !== file || curt.key !== tournamentKey) return;
 			send_with_live_status({
 				type: 'tournament_upload_logo',
-				tournament_key: curt.key,
+				tournament_key: tournamentKey,
 				data_url: reader.result,
-				name: e.target.files[0].name,
+				name: file.name,
 			}, (err) => {
 				if (err) {
 					return cerror.net(err);
 				}
-				input.value = '';
+				if (input.files[0] === file) input.value = '';
 			});
 		};
-		reader.onerror = (e) => {
-			alert('Failed to upload: ' + e);
+		reader.onerror = () => {
+			if (!input.isConnected || input.files[0] !== file || curt.key !== tournamentKey) return;
+			input.value = '';
+			btsUI.dialog.alert({owner:input, returnFocus:input, title:'Turnierlogo konnte nicht gelesen werden',
+				message:'Die Datei „' + file.name + '“ konnte nicht gelesen werden. Bitte wähle sie erneut aus.'});
 		};
+		reader.readAsDataURL(file);
 	}
 
 	function ui_edit(section) {
@@ -3199,9 +3197,10 @@ var ctournament = (function() {
 				buttonOptions: {name:'btp_fetch', label:btp_text('fetch'), icon:'refresh'},
 			});
 			fetch_button.classList.add('settings-btp-sync');
-			const last_sync = uiu.el(fetch_button.closest('.settings-row').querySelector('.settings-row-info'), 'p', {
-				class: 'settings-btp-last-sync', id: 'settings-btp-last-sync',
+			const last_sync = btsUI.notice(fetch_button.closest('.settings-row').querySelector('.settings-row-info'), {
+				className:'settings-btp-last-sync', inline:true,
 			});
+			last_sync.id = 'settings-btp-last-sync';
 			fetch_button.setAttribute('aria-describedby', fetch_button.getAttribute('aria-describedby') + ' ' + last_sync.id);
 			fetch_button.addEventListener('click', () => {
 				if (fetch_button.disabled) return;
@@ -3224,7 +3223,7 @@ var ctournament = (function() {
 				const body = btsSettingsWorkspace.card(parent, {title: flow_text(key), description: flow_text(key + ':hint')});
 				return body;
 			};
-			const flow_heading = (parent, key) => uiu.el(parent, 'h3', 'settings-flow-subheading', flow_text(key));
+			const flow_heading = (parent, key) => uiu.el(parent, 'h3', {class:'settings-flow-subheading', 'data-bts-ui':'subheading'}, flow_text(key));
 			const flow_checkbox = (tournament, parent, name, description, default_value = false) => {
 				const control = btsSettingsWorkspace.field(parent, {
 					label: property_text(name), description,
@@ -3302,12 +3301,12 @@ var ctournament = (function() {
 				return {box, enabled_input, value_input};
 			};
 			const flow_hint = control => {
-				const hint = uiu.el(control.closest('.settings-row').querySelector('.settings-row-info'), 'p', 'automation_suboption_hint');
+				const hint = btsUI.notice(control.closest('.settings-row').querySelector('.settings-row-info'), {className:'automation_suboption_hint', inline:true});
 				hint.id = control.id + '-availability';control.setAttribute('aria-describedby', hint.id);
 				return hint;
 			};
 			for (const [area, page, subareas] of [['calls', calls_page, ['preparation', 'court-call']], ['officials', officials_page, ['tabletoperators', 'officials']]]) {
-				const info = uiu.el(page, 'aside', {class: 'settings-automation-info', id: 'settings-automation-info-' + area, 'data-automation-area': area});
+				const info = uiu.el(page, 'aside', {class: 'settings-automation-info', id: 'settings-automation-info-' + area, 'data-automation-area': area, 'data-bts-ui':'notice', 'data-variant':'overview'});
 				const state = uiu.el(info, 'div', {class: 'settings-automation-state', role: 'status', 'aria-live': 'polite'});
 				uiu.el(state, 'span', 'settings-automation-global');
 				for (const subarea of subareas) uiu.el(state, 'span', {class: 'settings-automation-area', 'data-automation-subarea': subarea});
@@ -3605,11 +3604,10 @@ var ctournament = (function() {
 		}
 
 
-
 		// call-div##################################################################################
 		{
 			const speech = createSection('speech', 'settings-speech');
-			const columns = uiu.el(speech, 'div', 'settings-speech-columns');
+			const columns = uiu.el(speech, 'div', {class:'settings-speech-columns','data-field-layout':'stacked'});
 			const voice = btsSettingsWorkspace.card(columns, {title:'Sprachausgabe', description:'Stimme und Ausgabe für alle Clients dieses Turniers', badge:'Turnierweit'});
 			const behavior = btsSettingsWorkspace.card(columns, {title:'Ansageverhalten', description:'Tempo, Pausen und zusätzliche Durchsagen', badge:'Turnierweit'});
 			input.announcement_speed = btsSettingsWorkspace.field(behavior, {label:'Ansagegeschwindigkeit', description:'Von 0,8 bis 1,3. Der Standardwert ist 1,05.', attributes:{type:'number', name:'announcement_speed', min:.8, max:1.3, step:.01, value:curt.announcement_speed ?? 1.05}});
@@ -3635,12 +3633,14 @@ var ctournament = (function() {
 
 		// upcoming-div ###################################################################################################
 		{
-			const upcoming_div = createSection('upcoming');
-			uiu.el(upcoming_div, 'h2', 'edit', ci18n('tournament:edit:upcoming_matches_settings'));
-			uiu.el(upcoming_div, 'p', {}, 'Diese Einstellungen gelten für die bisherigen Web-Spielübersichten und die Selbstanmeldung.');
-			btsUI.link(upcoming_div,{href:'/admin/t/' + encodeURIComponent(curt.key) + '/edit/devices',label:'Zu Oberflächen & Profile →'}).dataset.settingsTarget='devices';
+			const section = createSection('upcoming');
+			const body = btsSettingsWorkspace.card(section, {
+				title:ci18n('tournament:edit:upcoming_matches_settings'),
+				description:'Diese Einstellungen gelten für die bisherigen Web-Spielübersichten und die Selbstanmeldung.',
+			});
+			btsUI.link(body,{href:'/admin/t/' + encodeURIComponent(curt.key) + '/edit/devices',label:'Zu Oberflächen & Profile →'}).dataset.settingsTarget='devices';
 
-			const upcoming_fieldset = btsUI.fieldset(upcoming_div,{variant:'plain'});
+			const upcoming_fieldset = btsUI.fieldset(body,{variant:'plain'});
 			input.upcoming_animation_speed = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_animation_speed', 0, 10, 2, 1);
 			input.upcoming_animation_pause = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_animation_pause', 1, 20, 4, 1);
 			btsDurationInput.attach(input.upcoming_animation_pause, {value: curt.upcoming_matches_animation_pause ?? 4, min: 1, max: 20});
@@ -3696,7 +3696,7 @@ var ctournament = (function() {
 				title: ci18n('settings:debug:clock'), description: ci18n('settings:debug:clock:hint'),
 				badge: 'Serverweit',
 			});
-			uiu.el(clock_fieldset, 'p', 'settings-clock-hint', 'Diese Zeitbasis gilt für alle Turniere auf diesem BTS-Server.');
+			btsUI.notice(clock_fieldset, {className:'settings-clock-hint', inline:true, role:null, text:'Diese Zeitbasis gilt für alle Turniere auf diesem BTS-Server.'});
 			const clock_mode_select = btsSettingsWorkspace.field(clock_fieldset, {
 				label: 'Server-Zeitbasis', description: ci18n('settings:debug:clock:mode:hint'), tag: 'select', attributes: {name: 'test_clock_mode'},
 			});
@@ -3704,7 +3704,7 @@ var ctournament = (function() {
 			uiu.el(clock_mode_select, 'option', { value: 'fixed' }, 'Fixe Zeit (nur Debug/Test)');
 			uiu.el(clock_mode_select, 'option', { value: 'offset' }, 'Offset-Zeit (nur Debug/Test)');
 
-			const clock_real_section = uiu.el(clock_fieldset, 'div', 'settings-clock-hint');
+			const clock_real_section = btsUI.notice(clock_fieldset, {className:'settings-clock-hint', inline:true, role:null});
 			uiu.text(clock_real_section, 'Produktivmodus: BTS verwendet die aktuelle Serverzeit.');
 
 			const clock_fixed_section = uiu.el(clock_fieldset, 'div', 'settings-clock-variant');
@@ -3713,7 +3713,7 @@ var ctournament = (function() {
 			});
 
 			const clock_offset_section = uiu.el(clock_fieldset, 'div', 'settings-clock-variant');
-			const clock_offset_hint = uiu.el(clock_offset_section, 'div', 'settings-clock-hint');
+			const clock_offset_hint = btsUI.notice(clock_offset_section, {className:'settings-clock-hint', inline:true, role:null});
 			uiu.text(clock_offset_hint, 'Wenn eine Zielzeit gesetzt ist, wird daraus der Offset berechnet. Sonst wird der eingegebene Zeitversatz verwendet.');
 
 			const clock_offset_input = btsSettingsWorkspace.field(clock_offset_section, {
@@ -3728,7 +3728,7 @@ var ctournament = (function() {
 			const apply_clock_btn = btsUI.button.append(clock_actions, {label:'Übernehmen'});
 			const freeze_now_btn = btsUI.button.append(clock_actions, {label:'Jetzt einfrieren'});
 			const reset_clock_btn = btsUI.button.append(clock_actions, {name:'test_clock_reset', label:ci18n('settings:debug:clock:reset')});
-			const clock_status = uiu.el(clock_fieldset, 'p', 'settings-clock-status');
+			const clock_status = btsUI.notice(clock_fieldset, {className:'settings-clock-status', inline:true});
 
 			test_clock_controls = {
 				mode_select: clock_mode_select,
@@ -3787,7 +3787,6 @@ var ctournament = (function() {
 		}
 
 
-
 		// location-div##################################################################################
 		{
 			const location_div = createSection('locations', 'settings-locations location_settings_section');
@@ -3831,7 +3830,7 @@ var ctournament = (function() {
 					form.querySelector('.settings-ticker')?.btsTickerSettings?.destroy();
 					form.querySelector('.settings-maintenance')?.btsMaintenanceSettings?.destroy();
 					form.querySelector('.settings-debug')?.btsRandomResultsSettings?.destroy();
-					if (settingsPage === view) {settingsPage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting,.page-ui-catalog')) cleitstand.unmount();}
+					if (settingsPage === view) {settingsPage = null;if (!document.querySelector('.page-leitstand,.page-certificates,.page-settings,.page-speech,.page-devices,.page-accounting,.page-registration-control,.page-ui-catalog')) cleitstand.unmount();}
 				},
 			});
 		}
@@ -3935,31 +3934,11 @@ var ctournament = (function() {
 		return true;
 	}
 
-	function create_scoring_format_field(parent, label, name, value, type = "text", attrs = {}) {
-		const row = uiu.el(parent, 'div', 'scoring_format_edit_row'), id = 'scoring-format-field-' + name;
-		uiu.el(row, 'label', {for: id}, label);
-		const controls = uiu.el(row, 'div', 'scoring_format_edit_control');
-		return uiu.el(controls, 'input', Object.assign({
-			type,
-			name,
-			id,
-			value: value ?? '',
-		}, attrs));
-	}
-
-	function create_scoring_format_checkbox(parent, label, name, checked) {
-		const row = uiu.el(parent, 'div', 'scoring_format_edit_row'), id = 'scoring-format-field-' + name;
-		uiu.el(row, 'label', {for: id}, label);
-		const attrs = {
-			type: 'checkbox',
-			name,
-			id,
-			role: 'switch',
-		};
-		if (checked) {
-			attrs.checked = 'checked';
-		}
-		return btsUI.switch.enhance(uiu.el(uiu.el(row, 'div', 'scoring_format_edit_control'), 'input', attrs));
+	function create_scoring_format_field(parent, label, name, value, type = 'text', attrs = {}, variant = 'compact-row') {
+		return btsUI.field(parent, {
+			label, variant,
+			attributes: {type, name, id:'scoring-format-field-' + name, value:value ?? '', ...attrs},
+		});
 	}
 
 	function is_scoring_value_editable(setPoints, fieldName) {
@@ -3983,7 +3962,7 @@ var ctournament = (function() {
 		const endPointsInput = create_scoring_format_field(fieldset, ci18n("tournament:edit:scoring_formats:end_points_label"), `${prefix}_end_points`, setPoints?.end_points, "number", endPointAttrs);
 		const maxPointsInput = create_scoring_format_field(fieldset, ci18n("tournament:edit:scoring_formats:max_points"), `${prefix}_max_points`, setPoints?.max_points, "number", maxPointAttrs);
 		const hasBreakInSet = is_break_in_set_enabled(setPoints);
-		const breakEnabled = create_scoring_format_checkbox(fieldset, ci18n("tournament:edit:scoring_formats:break_in_set_enabled"), `${prefix}_break_in_set_enabled`, hasBreakInSet);
+		const breakEnabled = create_scoring_format_field(fieldset, ci18n('tournament:edit:scoring_formats:break_in_set_enabled'), `${prefix}_break_in_set_enabled`, 'on', 'checkbox', {role:'switch', checked:hasBreakInSet});
 		const intervalAtInput = create_scoring_format_field(fieldset, ci18n("tournament:edit:scoring_formats:interval_at"), `${prefix}_interval_at`, setPoints?.interval_at, "number", { min: 0, step: 1 });
 		const intervalDurationInput = create_scoring_format_field(fieldset, ci18n('tournament:edit:scoring_formats:interval_duration'), `${prefix}_interval_duration_s`, '');
 		btsDurationInput.attach(intervalDurationInput, {unit: 'milliseconds', intervalMs:1, value: setPoints?.interval_duration_ms ?? null, nullable: true});
@@ -4029,7 +4008,6 @@ var ctournament = (function() {
 			const enabled = breakEnabled.checked;
 			intervalAtInput.disabled = !enabled;
 			intervalDurationInput.disabled = !enabled;
-			for (const field of [intervalAtInput, intervalDurationInput]) field.closest('.scoring_format_edit_row').classList.toggle('is-disabled', !enabled);
 		}
 
 		breakEnabled.addEventListener('change', updateBreakInSetUi);
@@ -4083,16 +4061,17 @@ var ctournament = (function() {
 		dialog.dataset.scoringFormatId = scoringFormatId;
 		dialog.setAttribute('aria-describedby', 'scoring-format-dialog-help');
 		dialog.setAttribute('aria-modal', 'true');
-		uiu.el(container, 'p', {class: 'scoring-format-dialog-help', id: 'scoring-format-dialog-help'}, ci18n('tournament:edit:scoring_formats:dialog_hint'));
+		btsUI.notice(container, {text:ci18n('tournament:edit:scoring_formats:dialog_hint'), role:null}).id = 'scoring-format-dialog-help';
 		const metadata = uiu.el(container, 'div', 'scoring-format-dialog-metadata');
-		create_scoring_format_field(metadata, ci18n('tournament:edit:scoring_formats:name'), 'name', baseFormat.name, 'text', {disabled: 'disabled'});
-		create_scoring_format_field(metadata, ci18n('tournament:edit:scoring_formats:num_sets'), 'numSets', baseFormat.numSets, 'number', {min: 1, step: 1, disabled: 'disabled'});
+		create_scoring_format_field(metadata, ci18n('tournament:edit:scoring_formats:name'), 'name', baseFormat.name, 'text', {disabled:true}, 'stacked');
+		create_scoring_format_field(metadata, ci18n('tournament:edit:scoring_formats:num_sets'), 'numSets', baseFormat.numSets, 'number', {min:1, step:1, disabled:true}, 'stacked');
 		const rules = uiu.el(container, 'div', 'scoring-format-dialog-columns');
 		render_scoring_format_edit_section(rules, 'set_points', ci18n('tournament:edit:scoring_formats:regular_sets'), baseFormat.set_points);
 		render_scoring_format_edit_section(rules, 'last_set_points', ci18n('tournament:edit:scoring_formats:last_set'), baseFormat.last_set_points);
 
-		const hint = uiu.el(footer, 'p', {class: 'scoring-format-dialog-status', id: 'scoring-format-dialog-status', role: 'status'});
-		const actions = uiu.el(footer, 'div', 'scoring-format-dialog-actions');
+		const hint = btsUI.notice(footer, {variant:'status', className:'scoring-format-dialog-status'});
+		hint.id = 'scoring-format-dialog-status';
+		const actions = btsUI.toolbar(footer, 'scoring-format-dialog-actions', 'compact');
 		const cancel = btsUI.button.create({label: ci18n('dialog:close')});
 		const saveButton = btsUI.button.create({label: ci18n('dialog:save'), type: 'submit', variant: 'primary'});
 		saveButton.setAttribute('aria-describedby', hint.id);
@@ -4110,7 +4089,7 @@ var ctournament = (function() {
 			form.setAttribute('aria-busy', String(!!busy));
 			const message = busy ? ci18n('dialog:busy:save') : errorMessage || reason;
 			if (hint.textContent !== message) hint.textContent = message;
-			hint.classList.toggle('is-error', !busy && !!(errorMessage || reason));
+			hint.dataset.tone = !busy && (errorMessage || reason) ? 'error' : 'info';
 		};
 		form.addEventListener('input', () => {errorMessage = '';});
 		form.addEventListener('change', () => {errorMessage = '';});
@@ -4187,7 +4166,7 @@ var ctournament = (function() {
 	function render_normalisation_values(main) {
 		if (main.btsNormalizations) {main.btsNormalizations.update();return;}
 		const rows = new Map(), deleting = new Set();
-		const form = uiu.el(main, 'form', 'settings-normalization-form');
+		const form = uiu.el(main, 'form', {class:'settings-normalization-form','data-bts-ui':'toolbar','data-variant':'form-grid'});
 		const inputs = {};
 		for (const [field, label] of [['origin', 'Original'], ['replace', 'Ersetzung'], ['language', 'Sprache']]) {
 			inputs[field] = btsUI.field(form, {label, variant:'stacked', tag:field === 'language' ? 'select' : 'input',
@@ -5701,6 +5680,22 @@ var ctournament = (function() {
 		}, 500);
 	}
 
+	/**
+	 * Build the shared frame around a device preview without loading the embedded app.
+	 * @param {HTMLElement} parent - Container for the preview.
+	 * @param {string} previewType - Primary or live preview.
+	 * @param {string} device - Display or tablet form factor.
+	 * @returns {{previews: HTMLElement, viewport: HTMLElement}} Caption and iframe insertion points.
+	 */
+	function createDevicePreview(parent, previewType, device) {
+		const outer = uiu.el(parent, 'div', {class:'bup_preview_outer', 'data-bts-ui':'device-frame', 'data-variant':device});
+		const previews = uiu.el(outer, 'div', {class:'bup_preview_panels', 'data-part':'panels'});
+		const panel = uiu.el(previews, 'div', previewType === 'live' ? 'bup_preview_panel_live' : 'bup_preview_panel_primary');
+		const frame = uiu.el(panel, 'div', {'data-part':'frame'});
+		const viewport = uiu.el(frame, 'div', {class:'bup_preview_viewport', 'data-part':'viewport'});
+		return {previews, viewport};
+	}
+
 	function ensure_display_preview_iframe(previewBody, previewSettings, previewType) {
 		const existing = previewBody._displayPreviewState;
 		if (existing && existing.iframe && existing.previewType === previewType) {
@@ -5720,38 +5715,7 @@ var ctournament = (function() {
 		}
 
 		uiu.empty(previewBody);
-		const outer = uiu.el(previewBody, 'div', {
-			class: 'bup_preview_outer',
-			style: 'width:100%;',
-		});
-		const previews = uiu.el(outer, 'div', {
-			class: 'bup_preview_panels',
-			style: 'display:flex;flex-direction:column;gap:1rem;',
-		});
-		const panel = uiu.el(previews, 'div', {
-			class: previewType === 'live' ? 'bup_preview_panel_live' : 'bup_preview_panel_primary',
-		});
-		const frame = uiu.el(panel, 'div', {
-			style: [
-				'position:relative',
-				'width:100%',
-				'padding:0.85rem',
-				'border-radius:22px',
-				'background:#0f0f10',
-				'box-shadow:0 14px 30px rgba(0,0,0,0.18)',
-			].join(';'),
-		});
-		const viewport = uiu.el(frame, 'div', {
-			class: 'bup_preview_viewport',
-			style: [
-				'position:relative',
-				'background:#111',
-				'border-radius:18px',
-				'overflow:hidden',
-				'aspect-ratio:16 / 9',
-				'width:100%',
-			].join(';'),
-		});
+		const {previews, viewport} = createDevicePreview(previewBody, previewType, 'display');
 		const iframe = uiu.el(viewport, 'iframe', {
 			class: 'bup_preview_frame',
 			src: previewType === 'primary'
@@ -5760,14 +5724,6 @@ var ctournament = (function() {
 			title: 'BUP Display Vorschau',
 			tabindex: '-1',
 		});
-		iframe.style.position = 'absolute';
-		iframe.style.inset = '0';
-		iframe.style.width = '100%';
-		iframe.style.height = '100%';
-		iframe.style.border = '0';
-		iframe.style.display = 'block';
-		iframe.style.pointerEvents = 'none';
-		iframe.style.background = '#111';
 
 		previewBody._displayPreviewState = {
 			previewType,
@@ -5794,7 +5750,7 @@ var ctournament = (function() {
 			? 'Vorschau: 2. Satz von 12:5 -> 21:10'
 			: 'Vorschau: Pause im 2. Satz';
 		uiu.el(previews, 'div', {
-			style: 'font-size:0.92rem;color:#555;text-align:center;margin-top:-0.15rem;',
+			'data-part':'caption',
 		}, previewLabel);
 
 		return true;
@@ -6334,38 +6290,7 @@ var ctournament = (function() {
 		}
 
 		uiu.empty(previewBody);
-		const outer = uiu.el(previewBody, 'div', {
-			class: 'bup_preview_outer',
-			style: 'width:100%;',
-		});
-		const previews = uiu.el(outer, 'div', {
-			class: 'bup_preview_panels',
-			style: 'display:flex;flex-direction:column;gap:1rem;',
-		});
-		const panel = uiu.el(previews, 'div', {
-			class: previewType === 'live' ? 'bup_preview_panel_live' : 'bup_preview_panel_primary',
-		});
-		const frame = uiu.el(panel, 'div', {
-			style: [
-				'position:relative',
-				'width:100%',
-				'padding:0.45rem',
-				'border-radius:16px',
-				'background:#0f0f10',
-				'box-shadow:0 14px 30px rgba(0,0,0,0.18)',
-			].join(';'),
-		});
-		const viewport = uiu.el(frame, 'div', {
-			class: 'bup_preview_viewport',
-			style: [
-				'position:relative',
-				'background:#fff',
-				'border-radius:12px',
-				'overflow:hidden',
-				'width:min(100%, 820px)',
-				'height:510px',
-			].join(';'),
-		});
+		const viewport = createDevicePreview(previewBody, previewType, 'tablet').viewport;
 		const iframeSrc = previewType === 'live'
 			? `${window.location.origin}/bup/#tdemo&m=tdemo_match_42`
 			: `${window.location.origin}/bup/#tdemo&m=tdemo_match_42&settings&court=referee&lang=de`;
@@ -6375,14 +6300,6 @@ var ctournament = (function() {
 			title: 'BUP Vorschau',
 			tabindex: '-1',
 		});
-		iframe.style.position = 'relative';
-		iframe.style.width = '200%';
-		iframe.style.height = '200%';
-		iframe.style.border = '0';
-		iframe.style.display = 'block';
-		iframe.style.pointerEvents = 'none';
-		iframe.style.transform = 'scale(0.5)';
-		iframe.style.transformOrigin = 'top left';
 
 		previewBody._tabletPreviewState = {
 			previewType,
@@ -6529,17 +6446,9 @@ var ctournament = (function() {
 			window.clearTimeout(previewRenderTimer);window.clearInterval(previewAnimationTimer);
 			form.querySelectorAll('.display_setting_preview_body').forEach(clear_preview_runtime_state);
 		};
-		const createSettingsSection = (title, className = '') => {
-			const section = uiu.el(edit_display_setting_container, 'section', {
-				class: `display_setting_section ${className}`.trim(),
-			});
-			if (title) {
-				uiu.el(section, 'h4', {
-					class: 'display_setting_section_title',
-				}, title);
-			}
-			return section;
-		};
+		const createSettingsSection = (title, className) => btsUI.card(edit_display_setting_container, {
+			variant:'group', title, className:'display_setting_section ' + className,
+		}).body;
 		const createPreviewLayout = (settingsTitle, previewTitle, className = '') => {
 			const section = createSettingsSection('', `display_setting_preview_layout ${className}`.trim());
 			const settingsColumn = uiu.el(section, 'div', {
@@ -6548,7 +6457,7 @@ var ctournament = (function() {
 			let settingsTitleEl = null;
 			if (settingsTitle) {
 				settingsTitleEl = uiu.el(settingsColumn, 'h4', {
-					class: 'display_setting_section_title',
+					class: 'bts-ui-group-title',
 				}, settingsTitle);
 			}
 			const previewColumn = uiu.el(section, 'div', {
@@ -7865,7 +7774,7 @@ function update_official_tables(officials_host, { compact = false } = {}) {
   }
   clear_official_dragdrop();
   officials_host.innerHTML = '';
-  officials_host.style.display = 'block';
+  officials_host.hidden = false;
 
   const include_service_judges = official_rotation_mode === 'umpire_and_service_judge';
   const officials_div = uiu.el(officials_host, 'div', compact ? 'settings official_rotation_compact' : 'settings');
@@ -9035,81 +8944,6 @@ function update_officials() {
 		cmatch.render_upcoming_matches(upcoming_container);
 	}
 
-	function get_registration_events(options = {}) {
-		return (curt?.events?.events || [])
-			.filter((event) => !options.exclude_drawn || !is_registration_event_drawn(event))
-			.filter((event) => !options.only_open || (is_registration_event_open(event) && !is_registration_event_drawn(event)))
-			.map((event) => ({
-				...event,
-				stages: registration_visible_stages(event, options),
-			}))
-			.filter((event) => event.stages.some((stage) => (stage.entries || []).length > 0));
-	}
-
-	function registration_visible_stages(event, options) {
-		const stages = event.stages || [];
-		const main_stages = stages.filter(is_registration_stage_main);
-		if (!options.include_reserve) {
-			return main_stages;
-		}
-
-		const main_entry_signatures = new Set();
-		main_stages.forEach((stage) => {
-			(stage.entries || []).forEach((entry) => {
-				main_entry_signatures.add(registration_entry_signature(entry));
-			});
-		});
-
-		const reserve_entries = [];
-		const reserve_entry_signatures = new Set();
-		stages
-			.filter((stage) => is_registration_stage_reserve(stage) || is_registration_stage_secondary_reserve(stage))
-			.forEach((stage) => {
-				(stage.entries || []).forEach((entry) => {
-					const signature = registration_entry_signature(entry);
-					if (!signature || main_entry_signatures.has(signature) || reserve_entry_signatures.has(signature)) {
-						return;
-					}
-					reserve_entry_signatures.add(signature);
-					reserve_entries.push(entry);
-				});
-			});
-
-		if (reserve_entries.length === 0) {
-			return main_stages;
-		}
-		return [
-			...main_stages,
-			{
-				id: 900000000 + Number(event.id || 0),
-				name: 'Reserve',
-				event_id: event.id,
-				stage_type: 9998,
-				display_order: 9998,
-				entry_count: reserve_entries.length,
-				entries: reserve_entries,
-			},
-		];
-	}
-
-	function registration_event_key(event) {
-		return registration_key_part(event?.id ?? event?.key ?? event?.name);
-	}
-
-	function registration_key_part(value) {
-		return String(value ?? '')
-			.trim()
-			.replace(/[^A-Za-z0-9:_-]/g, '_')
-			.slice(0, 120);
-	}
-
-	function is_registration_event_open(event) {
-		const open_events = curt?.registration_open_events;
-		if (!open_events || typeof open_events !== 'object') {
-			return false;
-		}
-		return open_events[registration_event_key(event)] === true;
-	}
 
 	function ensure_registration_open_events_initialized() {
 		if (curt.registration_open_events && typeof curt.registration_open_events === 'object') {
@@ -9141,39 +8975,6 @@ function update_officials() {
 		});
 	}
 
-	function registration_stage_rank(stage) {
-		if (is_registration_stage_main(stage)) return 1;
-		if (is_registration_stage_reserve(stage)) return 2;
-		return 9;
-	}
-
-	function sorted_registration_stages(event) {
-		return [...(event.stages || [])].sort((a, b) =>
-			registration_stage_rank(a) - registration_stage_rank(b) ||
-			Number(a.display_order || 0) - Number(b.display_order || 0) ||
-			Number(a.id || 0) - Number(b.id || 0)
-		);
-	}
-
-	function registration_stage_kind(stage) {
-		if (is_registration_stage_main(stage)) return 'main';
-		if (is_registration_stage_reserve(stage)) return 'reserve';
-		return 'other';
-	}
-
-	function registration_entry_name(entry) {
-		const players = entry?.team?.players || [];
-		const name = players.map(person_display_name).filter(Boolean).join(' / ');
-		return name || ('Meldung ' + (entry?.entry_id || '?'));
-	}
-
-	function registration_entry_detail(entry) {
-		const players = entry?.team?.players || [];
-		const details = players
-			.map((player) => [player.club, player.state].filter(Boolean).join(', '))
-			.filter(Boolean);
-		return [...new Set(details)].join(' / ');
-	}
 
 	function registration_entry_values(entry, field) {
 		const values = (entry?.team?.players || [])
@@ -9182,40 +8983,6 @@ function update_officials() {
 		return [...new Set(values)];
 	}
 
-	function registration_entry_signature(entry) {
-		const players = entry?.team?.players || [];
-		return players
-			.map((player, index) =>
-				player?.btp_id != null
-					? 'id:' + String(player.btp_id)
-					: 'name:' + registration_filter_text(person_display_name(player) || index)
-			)
-			.sort()
-			.join('|');
-	}
-
-	function registration_player_values(events, field) {
-		const values = [];
-		events.forEach((event) => {
-			sorted_registration_stages(event).forEach((stage) => {
-				(stage.entries || []).forEach((entry) => {
-					(entry?.team?.players || []).forEach((player) => {
-						if (player && player[field]) {
-							values.push(player[field]);
-						}
-					});
-				});
-			});
-		});
-		return values;
-	}
-
-	function registration_filter_text(value) {
-		return String(value || '')
-			.toLowerCase()
-			.normalize('NFD')
-			.replace(/[\u0300-\u036f]/g, '');
-	}
 
 	function registration_entry_search_text(event, stage, entry) {
 		return registration_filter_text([
@@ -9228,375 +8995,6 @@ function update_officials() {
 		].join(' '));
 	}
 
-	function registration_player_search_text(event, stage, entry, player) {
-		const player_index = (entry?.team?.players || []).indexOf(player);
-		const control_comment = player_index >= 0 ? get_registration_player_comment(entry, player, player_index, 'control_to_check') : null;
-		const check_comment = player_index >= 0 ? get_registration_player_comment(entry, player, player_index, 'check_to_control') : null;
-		return registration_filter_text([
-			event.name,
-			registration_stage_label(stage),
-			person_display_name(player),
-			registration_entry_name(entry),
-			registration_partner_label(entry, player_index),
-			player?.club,
-			player?.state,
-			control_comment?.comment,
-			check_comment?.comment,
-		].join(' '));
-	}
-
-	function collect_registration_filter_counts(events, field) {
-		const counts = new Map();
-		registration_player_values(events, field).forEach((value) => {
-			counts.set(value, (counts.get(value) || 0) + 1);
-		});
-		return [...counts.entries()]
-			.sort((a, b) => a[0].localeCompare(b[0], 'de', { sensitivity: 'base' }))
-			.slice(0, 12);
-	}
-
-	function collect_registration_event_filter_counts(events) {
-		return events
-			.map((event) => [
-				event.name || registration_event_key(event),
-				sorted_registration_stages(event).reduce((sum, stage) =>
-					sum + (stage.entries || []).reduce((entry_sum, entry) =>
-						entry_sum + (entry?.team?.players || []).length, 0), 0),
-			])
-			.filter(([label]) => !!label)
-			.sort((a, b) => a[0].localeCompare(b[0], 'de', { sensitivity: 'base' }));
-	}
-
-	function registration_stage_label(stage) {
-		if (is_registration_stage_main(stage)) return 'Hauptfeld';
-		if (is_registration_stage_reserve(stage)) return 'Reserve';
-		return stage.name || 'Liste';
-	}
-
-	function is_registration_event_drawn(event) {
-		// The imported status refers to the first competition stage. Existing
-		// playoff games must not override an explicitly undrawn first stage.
-		if (typeof event?.is_drawn === 'boolean') {
-			return event.is_drawn;
-		}
-		if (Number(event?.match_count || 0) > 0) {
-			return true;
-		}
-		const event_name = String(event?.name || '');
-		if (!event_name || !Array.isArray(curt?.matches)) {
-			return false;
-		}
-		return curt.matches.some((match) => {
-			const match_event_name = String(match?.setup?.event_name || '');
-			return match_event_name === event_name || match_event_name.startsWith(event_name + ' - ');
-		});
-	}
-
-	function registration_stage_name_text(stage) {
-		return registration_filter_text([stage?.name, stage?.stage_name].filter(Boolean).join(' '));
-	}
-
-	function is_registration_stage_main(stage) {
-		const type = Number(stage?.stage_type);
-		const name = registration_stage_name_text(stage);
-		return type === 1 || name.includes('hauptfeld') || name.includes('main');
-	}
-
-	function is_registration_stage_reserve(stage) {
-		const type = Number(stage?.stage_type);
-		const name = registration_stage_name_text(stage);
-		return type === 9998 || name.includes('reserve');
-	}
-
-	function is_registration_stage_excluded(stage) {
-		const type = Number(stage?.stage_type);
-		const name = registration_stage_name_text(stage);
-		return type === 9999 || name.includes('aussch') || name.includes('exclud');
-	}
-
-	function is_registration_stage_secondary_reserve(stage) {
-		return !is_registration_stage_main(stage) &&
-			!is_registration_stage_excluded(stage) &&
-			!is_registration_stage_reserve(stage);
-	}
-
-	function registration_player_status_key(entry, player, player_index) {
-		const player_id = player?.btp_id != null ? player.btp_id : player_index;
-		return String(entry?.stage_entry_id || entry?.entry_id || 'entry') + ':' + String(player_id);
-	}
-
-	let registration_status_events_source, registration_status_members = new Map();
-	function current_registration_status_member(key) {
-		const source=curt?.events?.events;
-		if(source!==registration_status_events_source) {
-			registration_status_events_source=source;registration_status_members=new Map();
-			for(const event of source || []) for(const stage of event.stages || []) for(const entry of stage.entries || []) {
-				(entry.team?.players || []).forEach((player,index)=>registration_status_members.set(registration_player_status_key(entry,player,index),{event,entry,player}));
-			}
-		}
-		return registration_status_members.get(key);
-	}
-
-	function registration_other_present_events(event, entry, player, player_index) {
-		const current_key = registration_player_status_key(entry, player, player_index);
-		const current_event_name = String(event?.name || '');
-		const labels = new Set();
-		Object.entries(curt?.registration_player_statuses || {}).forEach(([key, status]) => {
-			if (!status || status.status !== 'present' || key === current_key) {
-				return;
-			}
-			const member=current_registration_status_member(key);
-			if (!member || !btsRegistrationStatusIdentity(status,curt,member.entry,member.player,member.event.name) || !btsRegistrationStatusIdentity(status,curt,member.entry,player,member.event.name)) {
-				return;
-			}
-			const event_name = String(status.event_name || '');
-			if (!event_name || event_name === current_event_name) {
-				return;
-			}
-			labels.add(event_name);
-		});
-		return [...labels].sort((a, b) => a.localeCompare(b, 'de'));
-	}
-
-	function update_registration_other_present_badge(row) {
-		const badge = row.querySelector('.registration_entry_other_present');
-		if (!badge || !row._registration_event || !row._registration_entry || !row._registration_player) {
-			return;
-		}
-		const labels = registration_other_present_events(
-			row._registration_event,
-			row._registration_entry,
-			row._registration_player,
-			Number(row.getAttribute('data-player-index') || 0)
-		);
-		badge.hidden = labels.length === 0;
-		uiu.text(badge, labels.length === 0 ? '' : 'Bereits angemeldet: ' + labels.join(', '));
-	}
-
-	function update_registration_other_present_badges(scope) {
-		(scope || document).querySelectorAll('.registration_player_check').forEach(update_registration_other_present_badge);
-	}
-
-	function registration_stage_comment_key(event, stage) {
-		const event_key = registration_event_key(event);
-		if (!stage) {
-			return (event_key || 'event') + ':discipline';
-		}
-		const stage_key = registration_key_part(stage?.id ?? stage?.stage_id ?? stage?.name ?? stage?.stage_name ?? stage?.stage_type);
-		return (event_key || 'event') + ':stage_' + (stage_key || 'stage');
-	}
-
-	function get_registration_player_status(entry, player, player_index) {
-		const key = registration_player_status_key(entry, player, player_index);
-		const saved = curt?.registration_player_statuses?.[key];
-		const member=current_registration_status_member(key);
-		const status = member && btsRegistrationStatusIdentity(saved,curt,entry,player,member.event.name) ? saved.status : '';
-		return ['present', 'absent'].includes(status) ? status : '';
-	}
-
-	function registration_player_status_payload(event, stage, entry, player, player_index, status) {
-		const player_id = player?.btp_id != null ? player.btp_id : player_index;
-		return {
-			tournament_guid: curt?.tguid || null,
-			stage_entry_id: entry?.stage_entry_id || null,
-			entry_id: entry?.entry_id || null,
-			entry_name: registration_entry_name(entry),
-			player_id,
-			player_index,
-			player_name: person_display_name(player),
-			event_name: event?.name || '',
-			stage_id: stage?.id || null,
-			stage_name: stage?.name || '',
-			stage_type: Number(stage?.stage_type),
-			club: player?.club || '',
-			state: player?.state || '',
-			partner: registration_partner_label(entry, player_index),
-			status,
-		};
-	}
-
-	function get_registration_player_comment(entry, player, player_index, direction) {
-		const key = registration_player_status_key(entry, player, player_index);
-		const comment = curt?.registration_player_comments?.[key]?.[direction];
-		if (!comment || !comment.comment) {
-			return null;
-		}
-		return comment;
-	}
-
-	function get_registration_stage_comment(event, stage, direction) {
-		const key = registration_stage_comment_key(event, stage);
-		const comment = curt?.registration_stage_comments?.[key]?.[direction];
-		if (!comment || !comment.comment) {
-			return null;
-		}
-		return comment;
-	}
-
-	function registration_player_comment_payload(event, stage, entry, player, player_index, comment) {
-		const player_id = player?.btp_id != null ? player.btp_id : player_index;
-		return {
-			stage_entry_id: entry?.stage_entry_id || null,
-			entry_id: entry?.entry_id || null,
-			entry_name: registration_entry_name(entry),
-			player_id,
-			player_index,
-			player_name: person_display_name(player),
-			event_name: event?.name || '',
-			stage_id: stage?.id || null,
-			stage_name: stage?.name || '',
-			stage_type: Number(stage?.stage_type),
-			club: player?.club || '',
-			state: player?.state || '',
-			partner: registration_partner_label(entry, player_index),
-			comment,
-		};
-	}
-
-	function registration_stage_comment_payload(event, stage, comment) {
-		return {
-			event_id: event?.id || null,
-			event_name: event?.name || '',
-			stage_id: stage?.id || null,
-			stage_name: stage?.name || '',
-			stage_type: Number(stage?.stage_type),
-			stage_label: stage ? registration_stage_label(stage) : 'Disziplin',
-			comment,
-		};
-	}
-
-	function set_registration_player_comment(event, stage, entry, player, player_index, direction, comment) {
-		const key = registration_player_status_key(entry, player, player_index);
-		const normalized_comment = String(comment || '').trim();
-		if (!curt.registration_player_comments) {
-			curt.registration_player_comments = {};
-		}
-		if (!curt.registration_player_comments[key]) {
-			curt.registration_player_comments[key] = {};
-		}
-		if (normalized_comment) {
-			curt.registration_player_comments[key][direction] = {
-				key,
-				comment: normalized_comment,
-				read: false,
-				read_at: null,
-				...registration_player_comment_payload(event, stage, entry, player, player_index, normalized_comment),
-			};
-		} else {
-			delete curt.registration_player_comments[key][direction];
-			if (Object.keys(curt.registration_player_comments[key]).length === 0) {
-				delete curt.registration_player_comments[key];
-			}
-		}
-		send({
-			type: 'registration_player_comment',
-			tournament_key: curt.key,
-			key,
-			direction,
-			comment: normalized_comment,
-			registration_comment: registration_player_comment_payload(event, stage, entry, player, player_index, normalized_comment),
-		}, function(err) {
-			if (err) {
-				cerror.net(err);
-			}
-		});
-	}
-
-	function mark_registration_player_comment_read(key, direction) {
-		if (curt.registration_player_comments?.[key]?.[direction]) {
-			curt.registration_player_comments[key][direction].read = true;
-		}
-		send({
-			type: 'registration_player_comment_read',
-			tournament_key: curt.key,
-			key,
-			direction,
-		}, function(err) {
-			if (err) {
-				cerror.net(err);
-			}
-		});
-	}
-
-	function set_registration_stage_comment(event, stage, direction, comment) {
-		const key = registration_stage_comment_key(event, stage);
-		const normalized_comment = String(comment || '').trim();
-		if (!curt.registration_stage_comments) {
-			curt.registration_stage_comments = {};
-		}
-		if (!curt.registration_stage_comments[key]) {
-			curt.registration_stage_comments[key] = {};
-		}
-		if (normalized_comment) {
-			curt.registration_stage_comments[key][direction] = {
-				key,
-				comment: normalized_comment,
-				read: false,
-				read_at: null,
-				...registration_stage_comment_payload(event, stage, normalized_comment),
-			};
-		} else {
-			delete curt.registration_stage_comments[key][direction];
-			if (Object.keys(curt.registration_stage_comments[key]).length === 0) {
-				delete curt.registration_stage_comments[key];
-			}
-		}
-		send({
-			type: 'registration_stage_comment',
-			tournament_key: curt.key,
-			key,
-			direction,
-			comment: normalized_comment,
-			registration_comment: registration_stage_comment_payload(event, stage, normalized_comment),
-		}, function(err) {
-			if (err) {
-				cerror.net(err);
-			}
-		});
-	}
-
-	function mark_registration_stage_comment_read(key, direction) {
-		if (curt.registration_stage_comments?.[key]?.[direction]) {
-			curt.registration_stage_comments[key][direction].read = true;
-		}
-		send({
-			type: 'registration_stage_comment_read',
-			tournament_key: curt.key,
-			key,
-			direction,
-		}, function(err) {
-			if (err) {
-				cerror.net(err);
-			}
-		});
-	}
-
-	function set_registration_player_status(event, stage, entry, player, player_index, status) {
-		const key = registration_player_status_key(entry, player, player_index);
-		if (!curt.registration_player_statuses) {
-			curt.registration_player_statuses = {};
-		}
-		if (status) {
-			curt.registration_player_statuses[key] = {
-				key,
-				status,
-				...registration_player_status_payload(event, stage, entry, player, player_index, status),
-			};
-		} else {
-			delete curt.registration_player_statuses[key];
-		}
-		send({
-			type: 'registration_player_status',
-			tournament_key: curt.key,
-			key,
-			status,
-			registration_status: registration_player_status_payload(event, stage, entry, player, player_index, status),
-		}, function(err) {
-			if (err) {
-				cerror.net(err);
-			}
-		});
-	}
 
 	function reset_registration_player_statuses() {
 		curt.registration_player_statuses = {};
@@ -9613,20 +9011,6 @@ function update_officials() {
 		}
 	}
 
-	function registration_player_detail(player) {
-		return [player?.club, player?.state].filter(Boolean).join(', ');
-	}
-
-	function registration_partner_label(entry, player_index) {
-		const players = entry?.team?.players || [];
-		if (players.length < 2) {
-			return '';
-		}
-		return 'Doppel: ' + players
-			.map((player, index) => index === player_index ? null : person_display_name(player))
-			.filter(Boolean)
-			.join(' / ');
-	}
 
 	function registration_accounting_player_id(player, fallback) {
 		if (player?.btp_id !== undefined && player?.btp_id !== null && String(player.btp_id) !== '') {
@@ -9965,7 +9349,7 @@ function update_officials() {
 			.slice(0, 16);
 	}
 
-	function set_accounting_document_code(input) {
+	async function set_accounting_document_code(input) {
 		const previous_code = String(curt?.accounting_document_code || '');
 		const next_code = normalize_accounting_document_code(input.value);
 		if (next_code === previous_code) {
@@ -9974,7 +9358,7 @@ function update_officials() {
 		}
 		if (
 			registration_accounting_documents().length > 0 &&
-			!confirm('Rechnungskürzel ändern? Bereits erstellte Dokumentnummern bleiben unverändert. Neue Rechnungen und Quittungen verwenden das neue Kürzel.')
+			!await btsUI.dialog.confirm({owner:input, title:'Rechnungskürzel ändern?', message:'Neue Rechnungen und Quittungen verwenden das neue Kürzel. Bereits erstellte Dokumente behalten ihre Nummer.', confirmLabel:'Kürzel ändern', cancelLabel:'Abbrechen'})
 		) {
 			input.value = previous_code;
 			return;
@@ -10743,15 +10127,6 @@ function update_officials() {
 				ui_accounting();
 			}
 		});
-	}
-
-	function prompt_registration_money(message, default_value) {
-		const raw = prompt(message, String(default_value ?? '').replace('.', ','));
-		if (raw === null) {
-			return null;
-		}
-		const value = Number(String(raw).replace(',', '.'));
-		return Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : null;
 	}
 
 	function registration_datetime_display_value(value) {
@@ -11699,8 +11074,9 @@ function update_officials() {
 
 	function create_registration_payment_dialog(background, title) {
 		const dialog = btsUI.dialog.panel(background, {className:'registration_payment_box', label:title});
+		btsUI.dialog.centerPanel(dialog, 'compact');
 		dialog.setAttribute('aria-labelledby', 'registration-payment-title');
-		const heading = uiu.el(dialog, 'div', 'registration-payment-heading');
+		const heading = uiu.el(dialog, 'div', 'registration-payment-heading bts-ui-dialog-heading');
 		uiu.el(heading, 'h3', {id: 'registration-payment-title'}, title);
 		const close = btsUI.button.append(heading, {label:'Dialog schließen', icon:'close', iconOnly:true, variant:'header'});
 		close.addEventListener('click', close_registration_payment_dialog);
@@ -11958,8 +11334,8 @@ function update_officials() {
 					const selected = payment_buyer_select(form, {account_type:entry.buyer_type,account_id:entry.buyer_id,display_name:entry.buyer_name,club:entry.club,state:entry.state});
 					uiu.el(form, 'span', {}, 'Betrag und Zahlungszuordnung bleiben bestehen. Bereits ausgestellte Belege werden nicht geändert.');
 					const save = btsAdminButton(form, {type:'button'}, 'Kunde speichern');
-					save.addEventListener('click', () => {
-						const reason = prompt('Grund für die Korrektur des Kunden:');
+					save.addEventListener('click', async () => {
+						const reason = await btsUI.dialog.reason({owner:save,title:'Kunde korrigieren',message:'Der gespeicherte Zahler wird geändert.',confirmLabel:'Korrektur speichern'});
 						if (!reason?.trim()) return;
 						save.disabled = true;
 						const tournament_key = curt.key;
@@ -11973,8 +11349,8 @@ function update_officials() {
 					});
 				});
 			}
-			button.addEventListener('click', () => {
-				const reason = prompt(shared_note + (account.account_type === 'club' && !shared ? 'Gesamte Zahlung für ' + accounting_account_label(account) + ' über ' : 'Zahlung über ') + registration_money_label(entry.amount) + ' stornieren? Bitte den Grund angeben. Alle dieser Zahlung zugeordneten Beträge werden wieder offen. Zugehörige Quittungen werden ebenfalls durch Stornobelege aufgehoben.');
+			button.addEventListener('click', async () => {
+				const reason = await btsUI.dialog.reason({owner:button,title:'Zahlung stornieren',confirmLabel:'Zahlung stornieren',danger:true,message:shared_note + (account.account_type === 'club' && !shared ? 'Gesamte Zahlung für ' + accounting_account_label(account) + ' über ' : 'Zahlung über ') + registration_money_label(entry.amount) + ' stornieren? Bitte den Grund angeben. Alle dieser Zahlung zugeordneten Beträge werden wieder offen. Zugehörige Quittungen werden ebenfalls durch Stornobelege aufgehoben.'});
 				if (!reason?.trim()) return;
 				button.disabled = true;
 				const tournament_key = curt.key;
@@ -12141,13 +11517,10 @@ function update_officials() {
 			print_btn.disabled = pending || amount <= 0 || !method_select.value;
 		}
 		function render_payment_node(parent_el, node, level, checked, on_change) {
-			const row = uiu.el(parent_el, 'div', 'accounting_document_selection_row accounting_document_selection_level_' + level);
+			const row = btsUI.toolbar(parent_el, 'accounting_document_selection_row', 'selection-row');
+			row.dataset.level = level;
 			const has_children = (node.children || []).length > 0;
-			const toggle = btsAdminButton(row, {
-				type: 'button',
-				'class': 'accounting_document_selection_toggle' + (has_children ? '' : ' accounting_document_selection_toggle_empty'),
-			}, has_children ? (node.expanded ? '-' : '+') : '');
-			const checkbox_attrs = { type: 'checkbox' };
+			const checkbox_attrs = { type: 'checkbox', 'aria-label': node.label };
 			const node_checked = typeof node.checked === 'boolean' ? node.checked : checked;
 			if (node_checked) {
 				checkbox_attrs.checked = 'checked';
@@ -12162,13 +11535,7 @@ function update_officials() {
 				update_parent_state(checkbox, node.children);
 				on_change();
 			}));
-			toggle.addEventListener('click', () => {
-				if (!has_children) {
-					return;
-				}
-				child_wrap.hidden = !child_wrap.hidden;
-				uiu.text(toggle, child_wrap.hidden ? '+' : '-');
-			});
+			btsUI.disclosureControl(row, has_children ? child_wrap : null, {label:node.label, className:'accounting_document_selection_toggle'});
 			checkbox.addEventListener('change', () => {
 				checkbox.indeterminate = false;
 				(node.children || []).forEach((child) => set_node_checked(child, checkbox.checked));
@@ -12177,9 +11544,8 @@ function update_officials() {
 		}
 		if (invoice_nodes.length > 0) {
 			const group = uiu.el(target_rows, 'section', 'accounting_document_selection_group');
-			const header = uiu.el(group, 'div', 'accounting_document_selection_group_header');
-			const toggle = btsAdminButton(header, { type: 'button', 'class': 'accounting_document_selection_toggle' }, '+');
-			const checkbox = uiu.el(header, 'input', { type: 'checkbox', checked: 'checked' });
+			const header = btsUI.toolbar(group, 'accounting_document_selection_group_header', 'selection-heading');
+			const checkbox = uiu.el(header, 'input', { type: 'checkbox', checked: 'checked', 'aria-label':'Offene Rechnungen' });
 			uiu.el(header, 'span', {}, 'Offene Rechnungen');
 			uiu.el(header, 'strong', {}, registration_money_label(invoice_nodes.reduce((sum, node) => sum + node.amount, 0)));
 			const rows = uiu.el(group, 'div', 'accounting_document_selection_group_rows');
@@ -12188,10 +11554,7 @@ function update_officials() {
 				update_parent_state(checkbox, invoice_nodes);
 				update_amount();
 			}));
-			toggle.addEventListener('click', () => {
-				rows.hidden = !rows.hidden;
-				uiu.text(toggle, rows.hidden ? '+' : '-');
-			});
+			btsUI.disclosureControl(header, rows, {label:'Offene Rechnungen', className:'accounting_document_selection_toggle'});
 			checkbox.addEventListener('change', () => {
 				checkbox.indeterminate = false;
 				invoice_nodes.forEach((node) => set_node_checked(node, checkbox.checked));
@@ -12202,13 +11565,9 @@ function update_officials() {
 		open_position_groups.forEach((group) => {
 			group.checked = invoice_nodes.length === 0;
 			const group_el = uiu.el(target_rows, 'section', 'accounting_document_selection_group');
-			const group_header = uiu.el(group_el, 'div', 'accounting_document_selection_group_header');
+			const group_header = btsUI.toolbar(group_el, 'accounting_document_selection_group_header', 'selection-heading');
 			const has_children = group.nodes.length > 0;
-			const toggle = btsAdminButton(group_header, {
-				type: 'button',
-				'class': 'accounting_document_selection_toggle' + (has_children ? '' : ' accounting_document_selection_toggle_empty'),
-			}, has_children ? '+' : '');
-			const checkbox_attrs = { type: 'checkbox' };
+			const checkbox_attrs = { type: 'checkbox', 'aria-label': group.label };
 			if (group.checked) {
 				checkbox_attrs.checked = 'checked';
 			}
@@ -12222,13 +11581,7 @@ function update_officials() {
 				update_parent_state(checkbox, group.nodes);
 				update_amount();
 			}));
-			toggle.addEventListener('click', () => {
-				if (!has_children) {
-					return;
-				}
-				group_rows.hidden = !group_rows.hidden;
-				uiu.text(toggle, group_rows.hidden ? '+' : '-');
-			});
+			btsUI.disclosureControl(group_header, has_children ? group_rows : null, {label:group.label, className:'accounting_document_selection_toggle'});
 			checkbox.addEventListener('change', () => {
 				checkbox.indeterminate = false;
 				group.nodes.forEach((node) => set_node_checked(node, checkbox.checked));
@@ -12237,7 +11590,7 @@ function update_officials() {
 			update_parent_state(checkbox, group.nodes);
 		});
 		const free_row = uiu.el(target_rows, 'div', 'accounting_document_selection_group');
-		const free_label = uiu.el(free_row, 'label', 'accounting_document_selection_group_header');
+		const free_label = uiu.el(free_row, 'label', {class:'accounting_document_selection_group_header', 'data-bts-ui':'toolbar', 'data-variant':'selection-heading'});
 		const free_income = uiu.el(free_label, 'input', {type: 'checkbox', 'class': 'accounting_free_income_toggle', 'aria-controls': 'accounting-free-fields', 'aria-expanded': 'false'});
 		uiu.el(free_label, 'span', {}, 'Freie Einnahme');
 		const free_fields = uiu.el(free_row, 'div', {id: 'accounting-free-fields', 'class': 'accounting-free-fields', hidden: 'hidden'});
@@ -13117,7 +12470,7 @@ function update_officials() {
 		const lines = accounting_document_merge_lines((summaries || []).map(accounting_document_line_from_summary))
 			.filter((line) => registration_money_number(line.amount) > 0);
 		if (lines.length === 0) {
-			alert('Keine freien Rechnungspositionen ausgewählt.');
+			btsUI.dialog.alert({owner:document.body,title:'Hinweis',message:'Keine freien Rechnungspositionen ausgewählt.'});
 			return;
 		}
 		const total = registration_money_number(lines.reduce((sum, line) => sum + registration_money_number(line.amount), 0));
@@ -13146,7 +12499,7 @@ function update_officials() {
 			(summaries || []).map(accounting_document_line_from_summary), true))
 			.filter((line) => registration_money_number(line.amount) > 0);
 		if (lines.length === 0) {
-			alert('Keine freien Zahlungspositionen ausgewählt.');
+			btsUI.dialog.alert({owner:document.body,title:'Hinweis',message:'Keine freien Zahlungspositionen ausgewählt.'});
 			return;
 		}
 		const amount = registration_money_number(lines.reduce((sum, line) => sum + registration_money_number(line.amount), 0));
@@ -13257,13 +12610,10 @@ function update_officials() {
 			parent_checkbox.indeterminate = selected_count > 0 && !parent_checkbox.checked;
 		}
 		function render_node(parent_el, node, level, checked, on_change) {
-			const row = uiu.el(parent_el, 'div', 'accounting_document_selection_row accounting_document_selection_level_' + level);
+			const row = btsUI.toolbar(parent_el, 'accounting_document_selection_row', 'selection-row');
+			row.dataset.level = level;
 			const has_children = (node.children || []).length > 0;
-			const toggle = btsAdminButton(row, {
-				type: 'button',
-				'class': 'accounting_document_selection_toggle' + (has_children ? '' : ' accounting_document_selection_toggle_empty'),
-			}, has_children ? (node.expanded ? '-' : '+') : '');
-			const checkbox_attrs = { type: 'checkbox' };
+			const checkbox_attrs = { type: 'checkbox', 'aria-label': node.label };
 			const node_checked = typeof node.checked === 'boolean' ? node.checked : checked;
 			if (node_checked) {
 				checkbox_attrs.checked = 'checked';
@@ -13278,13 +12628,7 @@ function update_officials() {
 				update_parent_state(checkbox, node.children);
 				on_change();
 			}));
-			toggle.addEventListener('click', () => {
-				if (!has_children) {
-					return;
-				}
-				child_wrap.hidden = !child_wrap.hidden;
-				uiu.text(toggle, child_wrap.hidden ? '+' : '-');
-			});
+			btsUI.disclosureControl(row, has_children ? child_wrap : null, {label:node.label, className:'accounting_document_selection_toggle'});
 			checkbox.addEventListener('change', () => {
 				checkbox.indeterminate = false;
 				(node.children || []).forEach((child) => set_node_checked(child, checkbox.checked));
@@ -13305,14 +12649,10 @@ function update_officials() {
 			if (!Array.isArray(group.nodes) || group.nodes.length === 0) {
 				group.nodes = group.summaries.map((summary) => accounting_document_selection_node(accounting_summary_label(summary), [summary]));
 			}
-			const group_header = uiu.el(group_el, 'div', 'accounting_document_selection_group_header');
+			const group_header = btsUI.toolbar(group_el, 'accounting_document_selection_group_header', 'selection-heading');
 			const has_children = group.nodes.length > 0;
-			const toggle = btsAdminButton(group_header, {
-				type: 'button',
-				'class': 'accounting_document_selection_toggle' + (has_children ? '' : ' accounting_document_selection_toggle_empty'),
-			}, has_children ? '+' : '');
 			const group_checkbox_attrs = {
-				type: 'checkbox',
+				type: 'checkbox', 'aria-label': group.label,
 			};
 			if (group.checked) {
 				group_checkbox_attrs.checked = 'checked';
@@ -13327,13 +12667,7 @@ function update_officials() {
 				update_parent_state(group_checkbox, group.nodes);
 				update_total();
 			}));
-			toggle.addEventListener('click', () => {
-				if (!has_children) {
-					return;
-				}
-				group_rows.hidden = !group_rows.hidden;
-				uiu.text(toggle, group_rows.hidden ? '+' : '-');
-			});
+			btsUI.disclosureControl(group_header, has_children ? group_rows : null, {label:group.label, className:'accounting_document_selection_toggle'});
 			group_checkbox.addEventListener('change', () => {
 				group_checkbox.indeterminate = false;
 				group.nodes.forEach((node) => set_node_checked(node, group_checkbox.checked));
@@ -13931,8 +13265,8 @@ function update_officials() {
 			'class': 'accounting_entry_remove',
 			title: 'Lokale Buchung entfernen',
 		}, 'Entfernen');
-		remove_btn.addEventListener('click', () => {
-			if (confirm('Lokale Buchung entfernen?')) {
+		remove_btn.addEventListener('click', async () => {
+			if (await btsUI.dialog.confirm({owner:remove_btn, title:'Lokale Buchung entfernen?', message:entry.description || 'Die lokale Buchung wird entfernt.', confirmLabel:'Entfernen', cancelLabel:'Abbrechen', danger:true})) {
 				remove_registration_accounting_entry(entry.id);
 			}
 		});
@@ -13942,8 +13276,7 @@ function update_officials() {
 		close_registration_receipt_dialog();
 		cbts_utils.esc_stack_push(close_registration_receipt_dialog);
 		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'registration_receipt_dialog', dismiss:close_registration_receipt_dialog});
-		const dialog = btsUI.dialog.panel(dialog_bg, {className:'registration_receipt_box', label:'Belege und Rechnungen'});
-		uiu.el(dialog, 'h3', {}, 'Belege und Rechnungen');
+		const dialog = btsUI.dialog.documentPanel(dialog_bg, {className:'registration_receipt_box', title:'Belege und Rechnungen', size:'wide', dismiss:close_registration_receipt_dialog});
 		uiu.el(dialog, 'p', 'registration_receipt_player', accounting_account_label(account) || person_display_name(player));
 		const document_actions = uiu.el(dialog, 'div', 'accounting_document_actions');
 		const invoice_btn = btsAdminButton(document_actions, { type: 'button' }, 'Rechnung erstellen');
@@ -14033,7 +13366,7 @@ function update_officials() {
 				await action(active_document);
 			} catch (err) {
 				cerror.net(err);
-				alert('PDF konnte nicht erstellt werden: ' + (err?.message || err));
+				btsUI.dialog.alert({owner:document.body,title:'Hinweis',message:'PDF konnte nicht erstellt werden: ' + (err?.message || err)});
 			} finally {
 				button.disabled = false;
 				update_selected_document();
@@ -14045,15 +13378,16 @@ function update_officials() {
 		pdf_btn.addEventListener('click', () => run_document_action(pdf_btn, open_accounting_document_pdf));
 		download_btn.addEventListener('click', () => run_document_action(download_btn, download_accounting_document_pdf));
 		print_btn.addEventListener('click', () => run_document_action(print_btn, print_accounting_document_pdf));
-		cancel_btn.addEventListener('click', () => {
+		cancel_btn.addEventListener('click', async () => {
 			if (cancel_btn.disabled) return;
-			const reason = prompt(accounting_document_type_label(active_document.document_type) + ' ' + active_document.document_number +
-				' stornieren? Der ursprüngliche Beleg bleibt erhalten. Leistungen und Zahlungen bleiben unverändert; es erfolgt keine Rückzahlung. Bitte Stornogrund angeben:');
+			const documentId = active_document.id;
+			const reason = await btsUI.dialog.reason({owner:cancel_btn,title:'Beleg stornieren',confirmLabel:'Beleg stornieren',danger:true,message:accounting_document_type_label(active_document.document_type) + ' ' + active_document.document_number +
+				' stornieren? Der ursprüngliche Beleg bleibt erhalten. Leistungen und Zahlungen bleiben unverändert; es erfolgt keine Rückzahlung. Bitte Stornogrund angeben.'});
 			if (!reason?.trim()) return;
 			cancelling = true;
 			update_selected_document();
 			const tournament_key = curt.key;
-			send({type:'registration_accounting_document_cancel', tournament_key, document_id:active_document.id, reason}, (err,response) => {
+			send({type:'registration_accounting_document_cancel', tournament_key, document_id:documentId, reason}, (err,response) => {
 				if (curt.key !== tournament_key) return;
 				cancelling = false;
 				if (err) { update_selected_document(); return cerror.net(err); }
@@ -14153,8 +13487,7 @@ function update_officials() {
 		const account_key = accounting_account_key(account?.account_type || 'player', account?.account_id || account?.player_id || '');
 		const items = registration_optional_accounting_items();
 		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'registration_item_bookings_dialog', dismiss:close_registration_item_bookings_dialog});
-		const dialog = btsUI.dialog.panel(dialog_bg, {className:'registration_item_bookings_box', label:'Artikelkäufe'});
-		uiu.el(dialog, 'h3', {}, 'Artikelkäufe');
+		const dialog = btsUI.dialog.documentPanel(dialog_bg, {className:'registration_item_bookings_box', title:'Artikelkäufe', size:'large', dismiss:close_registration_item_bookings_dialog});
 		uiu.el(dialog, 'p', 'registration_receipt_player', accounting_account_label(account));
 		const new_section = uiu.el(dialog, 'section', 'registration_item_booking_section');
 		uiu.el(new_section, 'h4', {}, 'Neuer Kauf');
@@ -14310,8 +13643,8 @@ function update_officials() {
 			if (entry.is_cancellation || voided_entry_ids.has(String(entry.id))) {
 				cancel_btn.disabled = true;
 			} else {
-				cancel_btn.addEventListener('click', () => {
-					if (confirm('Artikelbuchung stornieren?')) {
+				cancel_btn.addEventListener('click', async () => {
+					if (await btsUI.dialog.confirm({owner:cancel_btn, title:'Artikelbuchung stornieren?', message:entry.description || 'Für diese Artikelbuchung wird eine Gegenbuchung erstellt.', confirmLabel:'Stornieren', cancelLabel:'Abbrechen', danger:true})) {
 						const quantity = -Math.abs(registration_money_number(entry.quantity || 1));
 						const unit_price = registration_money_number(entry.unit_price || 0);
 						const amount = -Math.abs(registration_money_number(entry.amount || quantity * unit_price));
@@ -15083,22 +14416,18 @@ function update_officials() {
 		const rows = accounting_position_list_rows();
 		cbts_utils.esc_stack_push(close_accounting_position_list_dialog);
 		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'accounting_position_list_dialog', dismiss:close_accounting_position_list_dialog});
-		const dialog = btsUI.dialog.panel(dialog_bg, {className:'accounting_position_list_box', label:'Postenliste'});
-		const header = uiu.el(dialog, 'div', 'accounting_position_list_header');
-		const title = uiu.el(header, 'div');
-		uiu.el(title, 'h3', {}, 'Postenliste');
+		const dialog = btsUI.dialog.documentPanel(dialog_bg, {className:'accounting_position_list_box', title:'Postenliste', size:'workspace', dismiss:close_accounting_position_list_dialog});
+		const header = btsUI.toolbar(dialog, 'accounting_position_list_header', 'document');
 		const total = rows.reduce((sum, row) => registration_money_number(sum + row.amount), 0);
-		uiu.el(title, 'p', {}, rows.length + ' Posten | Summe ' + registration_money_label(total));
-		const actions = uiu.el(header, 'div', 'accounting_position_list_actions');
-		const pdf_btn = btsAdminButton(actions, { type: 'button' }, 'PDF herunterladen');
-		const csv_btn = btsAdminButton(actions, { type: 'button' }, 'CSV herunterladen');
-		const close_btn = btsAdminButton(actions, { type: 'button' }, 'Schließen');
-		const table_wrap = uiu.el(dialog, 'div', 'accounting_position_list_table_wrap');
-		const table = btsUI.table(table_wrap, 'accounting_position_list_table');
+		uiu.el(header, 'strong', {}, rows.length + ' Posten | Summe ' + registration_money_label(total));
+		const actions = btsUI.toolbar(header, 'accounting_position_list_actions', 'compact');
+		const pdf_btn = btsUI.button.append(actions, {icon:'download', label:'PDF herunterladen'});
+		const csv_btn = btsUI.button.append(actions, {icon:'download', label:'CSV herunterladen'});
+		const table = btsUI.table(dialog, 'accounting_position_list_table', {variant:'ledger'});
 		const thead = uiu.el(table, 'thead');
 		const head_row = uiu.el(thead, 'tr');
-		['LV', 'Verein', 'Name', 'Posten / Details', 'Betrag', 'Rechnung / Ziel', 'Gezahlt']
-			.forEach((label) => uiu.el(head_row, 'th', {}, label));
+		const labels = ['LV', 'Verein', 'Name', 'Posten / Details', 'Betrag', 'Rechnung / Ziel', 'Gezahlt'];
+		labels.forEach(label => uiu.el(head_row, 'th', {scope:'col'}, label));
 		const tbody = uiu.el(table, 'tbody');
 		if (rows.length === 0) {
 			const empty_row = uiu.el(tbody, 'tr');
@@ -15121,7 +14450,10 @@ function update_officials() {
 			if (accounting_position_list_is_paid(row)) {
 				paid_attrs.checked = 'checked';
 			}
-			uiu.el(paid_cell, 'input', paid_attrs);
+			const paid = uiu.el(paid_cell, 'input', paid_attrs);
+			btsUI.native.sync(paid);
+			labels.forEach((label, index) => { tr.cells[index].dataset.mobileLabel = label; });
+			tr.dataset.tone = row.open_amount > 0 ? 'warning' : 'success';
 		});
 		pdf_btn.addEventListener('click', async () => {
 			pdf_btn.disabled = true;
@@ -15129,7 +14461,7 @@ function update_officials() {
 				await download_accounting_position_list_pdf(rows);
 			} catch (err) {
 				cerror.net(err);
-				alert('PDF konnte nicht erstellt werden: ' + (err?.message || err));
+				btsUI.dialog.alert({owner:document.body,title:'Hinweis',message:'PDF konnte nicht erstellt werden: ' + (err?.message || err)});
 			} finally {
 				pdf_btn.disabled = false;
 			}
@@ -15137,15 +14469,12 @@ function update_officials() {
 		csv_btn.addEventListener('click', () => {
 			save_file(new Blob([accounting_position_list_csv(rows)], { type: 'text/csv;charset=utf-8' }), accounting_position_list_filename('csv'));
 		});
-		close_btn.addEventListener('click', close_accounting_position_list_dialog);
-		close_btn.focus();
+		dialog.parentElement.querySelector('header button').focus();
 	}
 
 	function render_accounting_item_admin(container, accounts = []) {
 		let edit_item_id = null;
-		const section = uiu.el(container, 'section', 'accounting_items');
-		const header = uiu.el(section, 'div', 'accounting_items_header');
-		uiu.el(header, 'h2', {}, 'Artikel');
+		const {body:section} = btsUI.card(container, {title:'Artikel', className:'accounting_items'});
 		const form = uiu.el(section, 'form', 'accounting_item_form');
 		const name_input = uiu.el(form, 'input', {
 			type: 'text',
@@ -15268,8 +14597,8 @@ function update_officials() {
 				type: 'button',
 				'class': 'accounting_entry_remove',
 			}, 'Entfernen');
-			remove_btn.addEventListener('click', () => {
-				if (confirm('Artikel entfernen? Bestehende Buchungen bleiben erhalten.')) {
+			remove_btn.addEventListener('click', async () => {
+				if (await btsUI.dialog.confirm({owner:remove_btn, title:'Artikel entfernen?', message:'Bestehende Buchungen bleiben erhalten.', confirmLabel:'Entfernen', cancelLabel:'Abbrechen', danger:true})) {
 					remove_registration_accounting_item(item.id);
 				}
 			});
@@ -15353,14 +14682,14 @@ function update_officials() {
 			return;
 		}
 		if (file.type && file.type !== 'application/pdf' && !/\.pdf$/i.test(file.name || '')) {
-			alert('Bitte eine PDF-Datei auswählen.');
+			btsUI.dialog.alert({owner:document.body,title:'Hinweis',message:'Bitte eine PDF-Datei auswählen.'});
 			return;
 		}
 		const reader = new FileReader();
 		reader.onload = () => {
 			const value = String(reader.result || '');
 			if (!/^data:application\/pdf;base64,/.test(value)) {
-				alert('Die Datei konnte nicht als PDF gelesen werden.');
+				btsUI.dialog.alert({owner:document.body,title:'Hinweis',message:'Die Datei konnte nicht als PDF gelesen werden.'});
 				return;
 			}
 			set_accounting_letterhead_pdf(field, value, status_el, preview_el);
@@ -15392,7 +14721,7 @@ function update_officials() {
 			if (err) {
 				curt.accounting_letterhead_layout = previous;
 				cerror.net(err);
-				alert('Briefpapier-Layout konnte nicht gespeichert werden: ' + (err.message || err));
+				btsUI.dialog.alert({owner:document.body,title:'Hinweis',message:'Briefpapier-Layout konnte nicht gespeichert werden: ' + (err.message || err)});
 				if (typeof callback === 'function') {
 					callback(err);
 				}
@@ -15541,7 +14870,7 @@ function update_officials() {
 		})
 			.catch((err) => {
 				cerror.net(err);
-				alert('Muster-PDF konnte nicht erstellt werden: ' + (err?.message || err));
+				btsUI.dialog.alert({owner:document.body,title:'Hinweis',message:'Muster-PDF konnte nicht erstellt werden: ' + (err?.message || err)});
 			})
 			.finally(() => {
 				button.disabled = false;
@@ -15553,8 +14882,7 @@ function update_officials() {
 		cbts_utils.esc_stack_push(close_accounting_letterhead_layout_dialog);
 		const layout = clone_accounting_letterhead_layout(accounting_letterhead_layout());
 		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'accounting_letterhead_layout_dialog', dismiss:close_accounting_letterhead_layout_dialog});
-		const dialog = btsUI.dialog.panel(dialog_bg, {className:'accounting_letterhead_layout_box', label:'Briefpapier-Layout'});
-		uiu.el(dialog, 'h3', {}, 'Briefpapier-Layout');
+		const dialog = btsUI.dialog.documentPanel(dialog_bg, {className:'accounting_letterhead_layout_box', title:'Briefpapier-Layout', size:'workspace', dismiss:close_accounting_letterhead_layout_dialog});
 		uiu.el(dialog, 'p', 'accounting_letterhead_layout_hint', 'Alle Werte in mm von oben links auf A4.');
 		const form = uiu.el(dialog, 'form', 'accounting_letterhead_layout_form');
 		const body = uiu.el(form, 'div', 'accounting_letterhead_layout_body');
@@ -15718,10 +15046,10 @@ function update_officials() {
 	}
 
 	function render_accounting_letterhead_admin(container) {
-		const section = uiu.el(container, 'section', 'accounting_letterhead');
-		const header = uiu.el(section, 'div', 'accounting_letterhead_header');
-		uiu.el(header, 'h2', {}, 'Briefpapier');
-		uiu.el(header, 'span', {}, 'PDF-Hintergrund für Rechnungen und Quittungen');
+		const {body:section, heading:header} = btsUI.card(container, {
+			title:'Briefpapier', description:'PDF-Hintergrund für Rechnungen und Quittungen',
+			className:'accounting_letterhead',
+		});
 		const layout_btn = btsAdminButton(header, { type: 'button', 'class': 'accounting_letterhead_layout_open' }, 'Layout bearbeiten');
 		layout_btn.addEventListener('click', show_accounting_letterhead_layout_dialog);
 		const rows = uiu.el(section, 'div', 'accounting_letterhead_rows');
@@ -15742,8 +15070,8 @@ function update_officials() {
 			update_accounting_letterhead_preview(field, preview, status);
 			pick_btn.addEventListener('click', () => input.click());
 			input.addEventListener('change', () => read_accounting_letterhead_pdf(field, input.files && input.files[0], status, preview));
-			remove_btn.addEventListener('click', () => {
-				if (!accounting_letterhead_has_pdf(field) || confirm(accounting_letterhead_label(field) + ' entfernen?')) {
+			remove_btn.addEventListener('click', async () => {
+				if (!accounting_letterhead_has_pdf(field) || await btsUI.dialog.confirm({owner:remove_btn, title:'Briefpapier entfernen?', message:accounting_letterhead_label(field), confirmLabel:'Entfernen', cancelLabel:'Abbrechen', danger:true})) {
 					set_accounting_letterhead_pdf(field, '', status, preview);
 					input.value = '';
 				}
@@ -15807,9 +15135,9 @@ function update_officials() {
 			const expanded = search_active || accounting_tree_is_expanded(toggle_key, default_expanded);
 			const toggle = row.querySelector('.accounting_tree_toggle');
 			row.classList.toggle('accounting_tree_expanded', expanded);
+			row.dataset.expanded = String(expanded);
 			if (toggle) {
-				toggle.textContent = expanded ? '-' : '+';
-				toggle.title = expanded ? 'Einklappen' : 'Ausklappen';
+				btsUI.button.setLabel(toggle, expanded ? 'Einklappen' : 'Ausklappen');
 				toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
 			}
 		});
@@ -16059,6 +15387,7 @@ function update_officials() {
 		}
 			const tr = uiu.el(tbody, 'tr', {
 				'class': row_classes.join(' '),
+				'data-tone': display_open_total > 0 ? 'warning' : 'success',
 				'data-accounting-search': options.search_text || registration_filter_text([
 					accounting_account_label(account),
 					account.club,
@@ -16066,22 +15395,23 @@ function update_officials() {
 				].join(' ')),
 				'data-accounting-due': String(registration_money_number(account.due_total || 0)),
 				'data-accounting-open': String(display_open_total),
+				'data-depth':level, 'data-expanded':String(!!options.expanded),
 				'data-accounting-tree-key': options.toggle_key || options.tree_key || '',
 				'data-accounting-parent-keys': JSON.stringify(options.parent_keys || []),
 				'data-accounting-default-expanded': options.default_expanded ? 'true' : 'false',
 			});
-		const name_cell = uiu.el(tr, 'td', 'accounting_col_player accounting_tree_cell accounting_tree_level_' + level);
-		const label_line = uiu.el(name_cell, 'span', 'accounting_tree_label');
+		const name_cell = uiu.el(tr, 'td', {class:'accounting_col_player accounting_tree_cell accounting_tree_level_' + level, 'data-part':'tree-cell','data-depth':level});
+		const label_line = uiu.el(name_cell, 'span', {class:'accounting_tree_label','data-part':'tree-label'});
 		if (options.toggle_key) {
-			const toggle = btsAdminButton(label_line, {
-				type: 'button',
-				'class': 'accounting_tree_toggle',
-				title: options.expanded ? 'Einklappen' : 'Ausklappen',
-				'aria-expanded': options.expanded ? 'true' : 'false',
-			}, options.expanded ? '-' : '+');
+			const toggle = btsUI.button.append(label_line, {
+				label: options.expanded ? 'Einklappen' : 'Ausklappen',
+				icon: 'chevron', iconOnly: true, variant: 'disclosure', size: 'inline',
+			});
+			toggle.classList.add('accounting_tree_toggle');
+			toggle.setAttribute('aria-expanded', String(!!options.expanded));
 			toggle.addEventListener('click', () => accounting_tree_toggle(options.toggle_key, options.default_expanded, tbody, options.search, options.balance_filter));
 		} else {
-			uiu.el(label_line, 'span', 'accounting_tree_toggle_placeholder');
+			uiu.el(label_line, 'span', {class:'accounting_tree_toggle_placeholder','data-part':'spacer'});
 		}
 		uiu.el(label_line, 'strong', {}, accounting_account_label(account) || account.account_id);
 		const type_label = {
@@ -16096,32 +15426,33 @@ function update_officials() {
 			.filter(Boolean)
 			.join(', ');
 		if (detail) {
-			uiu.el(name_cell, 'span', 'accounting_tree_detail', detail);
+			uiu.el(name_cell, 'span', {class:'accounting_tree_detail','data-part':'detail'}, detail);
 		}
 		if (account.accounting_rollup) {
 			const parts = ['inkl. Unterkonten'];
 			if (options.child_count) {
 				parts.push(String(options.child_count));
 			}
-			uiu.el(name_cell, 'span', 'accounting_tree_detail', parts.join(' | '));
+			uiu.el(name_cell, 'span', {class:'accounting_tree_detail','data-part':'detail'}, parts.join(' | '));
 		}
 		const action_cell = uiu.el(tr, 'td', 'accounting_col_actions');
 
 		if (account.accounting_group_only) {
-			uiu.el(action_cell, 'span', 'accounting_tree_group_hint', '-');
+			uiu.el(action_cell, 'span', {class:'accounting_tree_group_hint','data-part':'hint'}, '-');
 		} else {
-			const pay_btn = btsAdminButton(action_cell, {
+			const actions = btsUI.toolbar(action_cell, '');
+			const pay_btn = btsAdminButton(actions, {
 				type: 'button',
 				'class': 'registration_accounting_button',
 			}, 'Zahlung');
 			pay_btn.addEventListener('click', () => add_registration_payment(null, account));
 
-			const item_btn = btsAdminButton(action_cell, {
+			const item_btn = btsAdminButton(actions, {
 				type: 'button',
 				'class': 'registration_accounting_button',
 			}, 'Artikel');
 			item_btn.addEventListener('click', () => add_registration_catalog_item(null, account));
-			const receipt_btn = btsAdminButton(action_cell, {
+			const receipt_btn = btsAdminButton(actions, {
 				type: 'button',
 				'class': 'registration_accounting_button',
 			}, 'Beleg');
@@ -16163,7 +15494,7 @@ function update_officials() {
 			exportButton.disabled=!entries.length;list.replaceChildren();
 			if(!entries.length) uiu.el(list,'p',{},'Noch keine privaten Einlagen erfasst.');
 			for(const entry of [...entries].reverse()) {
-				const row=uiu.el(list,'article','accounting-expense-row');
+				const row=uiu.el(list,'article',{class:'accounting-expense-row','data-bts-ui':'record'});
 				uiu.el(row,'h3',{},entry.person+' · '+registration_money_label(entry.amount_cents/100));
 				uiu.el(row,'p',{},entry.date.split('-').reverse().join('.')+(entry.note?' · '+entry.note:''));
 				if(entry.cancelled_at) {uiu.el(row,'p',{},'Storniert: '+entry.cancel_reason);continue;}
@@ -16181,7 +15512,7 @@ function update_officials() {
 				}
 				const cancel=btsAdminButton(row, {type:'button'},'Stornieren');
 				cancel.addEventListener('click',async()=>{
-					const reason=prompt('Grund für die Stornierung der Einlage (keine Rückzahlung):');if(!reason?.trim()) return;
+					const reason=await btsUI.dialog.reason({owner:cancel,title:'Einlage stornieren',message:'Die Einlage wird storniert. Es erfolgt keine Rückzahlung.',confirmLabel:'Stornieren',danger:true});if(!reason?.trim()) return;
 					cancel.disabled=true;
 					try {await request(endpoint+'/'+entry.id+'/cancel',{reason});status.textContent='Einlage storniert.';}
 					catch(error) {status.textContent=error.message;cancel.disabled=false;}
@@ -16268,7 +15599,7 @@ function update_officials() {
 			exportButton.disabled=!entries.length;
 			if(!entries.length) uiu.el(list,'p',{},'Noch keine Ausgaben erfasst.');
 			for(const entry of [...entries].reverse()) {
-				const row=uiu.el(list,'article','accounting-expense-row');
+				const row=uiu.el(list,'article',{class:'accounting-expense-row','data-bts-ui':'record'});
 				uiu.el(row,'h3',{},entry.description+' · '+registration_money_label(entry.amount_cents/100));
 				uiu.el(row,'p',{},entry.date.split('-').reverse().join('.')+' · '+entry.category+(entry.person?' · '+entry.person:''));
 				const state=entry.cancelled_at?'Storniert: '+entry.cancel_reason:entry.funding==='club'?'Vom Verein bezahlt':entry.funding==='cash'?'Aus Barkasse ausgezahlt':entry.funding==='private_cash'?'Privat ausgelegt – aus Kasse entnommen am '+entry.reimbursed_date.split('-').reverse().join('.'):entry.reimbursed_date?'Erstattet am '+entry.reimbursed_date.split('-').reverse().join('.'):'Erstattung offen';
@@ -16298,7 +15629,7 @@ function update_officials() {
 				}
 				const cancel=btsAdminButton(controls, {type:'button'},'Stornieren');
 				cancel.addEventListener('click',async()=>{
-					const reason=prompt('Grund für die Stornierung (Buchung und Belege bleiben erhalten):');
+					const reason=await btsUI.dialog.reason({owner:cancel,title:'Ausgabe stornieren',message:'Buchung und Belege bleiben erhalten.',confirmLabel:'Stornieren',danger:true});
 					if(!reason?.trim()) return;cancel.disabled=true;
 					try {accept(await post(endpoint+'/'+entry.id+'/status',{action:'cancel',reason}));status.textContent='Ausgabe storniert.';}
 					catch(error) {status.textContent=error.message;cancel.disabled=false;}
@@ -16379,7 +15710,7 @@ function update_officials() {
 		const open_total = accounts.reduce((sum, account) => sum + accounting_display_open_total(account, accounting_invoiced_total(account)), 0);
 		const summary = uiu.el(title, 'div', 'accounting_summary');
 		for (const [label, amount] of [['Soll', due_total], ['In Rechnung gestellt', invoiced_total], ['Gezahlt', paid_total], ['Offen', open_total]]) {
-			const item = uiu.el(summary, 'span', 'accounting_summary_item', '');
+			const item = uiu.el(summary, 'div', {class:'accounting_summary_item','data-bts-ui':'metric'});
 			uiu.el(item, 'span', 'accounting-summary-label', label);
 			uiu.el(item, 'span', 'accounting_summary_value', registration_money_label(amount));
 		}
@@ -16391,9 +15722,7 @@ function update_officials() {
 		const accounts_body = card('Konten & Zahlungen', 'Konten nach Landesverband, Verein und Käufer. Offene Beträge sind farblich markiert.', 'accounting-accounts', 'income');
 		btsAdminButton(accounts_body, {type:'button',class:'accounting_checkout_start'}, 'Kassiervorgang starten').addEventListener('click', () => open_accounting_checkout());
 		const settings_body = card('Rechnungen & Zahlungsangaben', 'Meldegelder, Rechnungsnummern und Zahlungsinformationen für dieses Turnier.', 'accounting-configuration', 'layout');
-		const mode_control = uiu.el(settings_body, 'label', 'accounting_fee_mode');
-		uiu.el(mode_control, 'span', {}, 'Meldegeldmodus');
-		const mode_select = uiu.el(mode_control, 'select');
+		const mode_select = btsUI.field(settings_body, {label:'Meldegeldmodus',tag:'select',className:'settings-row accounting_fee_mode'});
 		Object.entries(accounting_entry_fee_modes).forEach(([value, config]) => {
 			const attrs = { value };
 			if (value === accounting_entry_fee_mode()) {
@@ -16402,9 +15731,7 @@ function update_officials() {
 			uiu.el(mode_select, 'option', attrs, config.label);
 		});
 		mode_select.addEventListener('change', () => set_accounting_entry_fee_mode(mode_select.value));
-		const invoice_treatment_control = uiu.el(settings_body, 'label', 'accounting_invoice_treatment');
-		uiu.el(invoice_treatment_control, 'span', {}, 'In Rechnung gestellt wie');
-		const invoice_treatment_select = uiu.el(invoice_treatment_control, 'select');
+		const invoice_treatment_select = btsUI.field(settings_body, {label:'In Rechnung gestellt wie',tag:'select',className:'settings-row accounting_invoice_treatment'});
 		Object.entries(accounting_invoice_treatment_modes).forEach(([value, label]) => {
 			const attrs = { value };
 			if (value === accounting_invoice_treatment_mode()) {
@@ -16413,7 +15740,7 @@ function update_officials() {
 			uiu.el(invoice_treatment_select, 'option', attrs, label);
 		});
 		invoice_treatment_select.addEventListener('change', () => set_accounting_invoice_treatment_mode(invoice_treatment_select.value));
-		const code_control = uiu.el(settings_body, 'form', 'accounting_document_code_control');
+		const code_control = uiu.el(settings_body, 'form', {class:'accounting_document_code_control','data-bts-ui':'toolbar'});
 		uiu.el(code_control, 'label', { for: 'accounting-document-code' }, 'Rechnungskürzel');
 		const code_input = uiu.el(code_control, 'input', {
 			type: 'text',
@@ -16465,7 +15792,7 @@ function update_officials() {
 		render_accounting_item_admin(panels.get('items'), accounts);
 		const expenseSummary = uiu.el(title,'div','accounting_summary');
 		const expenseValues = ['Ausgaben','Offene Auszahlungen','Einnahmen − Ausgaben','Private Kasseneinlagen'].map(label=>{
-			const item=uiu.el(expenseSummary,'span','accounting_summary_item');
+			const item=uiu.el(expenseSummary,'div',{class:'accounting_summary_item','data-bts-ui':'metric'});
 			uiu.el(item,'span','accounting-summary-label',label);
 			return uiu.el(item,'span','accounting_summary_value','…');
 		});
@@ -16497,7 +15824,7 @@ function update_officials() {
 		}
 
 		const table_wrap = uiu.el(accounts_body, 'div', 'accounting_table_wrap');
-		const table = btsUI.table(table_wrap, 'accounting_table');
+		const table = btsUI.table(table_wrap, 'accounting_table', {variant:'ledger'});
 		const thead = uiu.el(table, 'thead');
 		const header_row = uiu.el(thead, 'tr');
 		['Käufer', 'Aktionen', 'Zahlungen', 'Positionen', 'Meldegeld', 'Artikel']
@@ -16566,376 +15893,14 @@ function update_officials() {
 		}
 	}
 
-	function render_registration_comment_notice(parent, key, direction, comment, label, mark_read) {
-		if (!comment || !comment.comment) {
-			return;
-		}
-		mark_read = mark_read || mark_registration_player_comment_read;
-		parent.hidden = false;
-		const wrap = uiu.el(parent, 'span', {
-			'class': 'registration_comment_notice' + (comment.read ? ' registration_comment_read' : ' registration_comment_unread'),
-		});
-		uiu.el(wrap, 'span', 'registration_comment_label', label);
-		uiu.el(wrap, 'span', 'registration_comment_text', comment.comment);
-		if (!comment.read) {
-			const read_btn = btsAdminButton(wrap, {
-				type: 'button',
-				'class': 'registration_comment_read_button',
-			}, 'Gelesen');
-			read_btn.addEventListener('click', () => {
-				mark_read(key, direction);
-				comment.read = true;
-				wrap.classList.remove('registration_comment_unread');
-				wrap.classList.add('registration_comment_read');
-				read_btn.remove();
-			});
-		}
-	}
-
-	function render_registration_comment_editor(action_parent, content_parent, event, stage, entry, player, player_index, direction, label) {
-		const current_comment = get_registration_player_comment(entry, player, player_index, direction);
-		if (current_comment) {
-			render_registration_comment_notice(content_parent, null, null, {...current_comment, read: true}, label);
-		}
-		const toggle_btn = btsAdminButton(action_parent, {
-			type: 'button',
-			'class': 'registration_comment_toggle' + (current_comment ? ' registration_comment_toggle_active' : ''),
-			title: current_comment ? 'Kommentar bearbeiten' : 'Kommentar',
-			'aria-label': current_comment ? 'Kommentar bearbeiten' : 'Kommentar',
-		});
-		const editor = uiu.el(content_parent, 'span', {
-			'class': 'registration_comment_editor',
-			hidden: 'hidden',
-		});
-		const textarea = uiu.el(editor, 'textarea', {
-			'class': 'registration_comment_input',
-			rows: '2',
-			placeholder: label,
-		});
-		textarea.value = current_comment?.comment || '';
-		const save_btn = btsAdminButton(editor, {
-			type: 'button',
-			'class': 'registration_comment_save',
-		}, textarea.value ? 'Speichern' : 'Hinzufügen');
-		const cancel_btn = btsAdminButton(editor, {
-			type: 'button',
-			'class': 'registration_comment_cancel',
-		}, 'Abbrechen');
-		toggle_btn.addEventListener('click', () => {
-			content_parent.hidden = false;
-			editor.hidden = false;
-			toggle_btn.hidden = true;
-			textarea.focus();
-		});
-		textarea.addEventListener('input', () => {
-			uiu.text(save_btn, textarea.value.trim() ? 'Speichern' : 'Entfernen');
-		});
-		save_btn.addEventListener('click', () => {
-			set_registration_player_comment(event, stage, entry, player, player_index, direction, textarea.value);
-			uiu.text(save_btn, textarea.value.trim() ? 'Gespeichert' : 'Entfernt');
-			editor.hidden = true;
-			toggle_btn.hidden = false;
-			toggle_btn.classList.toggle('registration_comment_toggle_active', !!textarea.value.trim());
-			toggle_btn.setAttribute('title', textarea.value.trim() ? 'Kommentar bearbeiten' : 'Kommentar');
-			toggle_btn.setAttribute('aria-label', textarea.value.trim() ? 'Kommentar bearbeiten' : 'Kommentar');
-		});
-		cancel_btn.addEventListener('click', () => {
-			textarea.value = current_comment?.comment || '';
-			editor.hidden = true;
-			toggle_btn.hidden = false;
-		});
-	}
-
-	function render_registration_stage_comment(parent, event, stage, outgoing_direction, incoming_direction, outgoing_label, incoming_label) {
-		const key = registration_stage_comment_key(event, stage);
-		const incoming_comment = get_registration_stage_comment(event, stage, incoming_direction);
-		const current_comment = get_registration_stage_comment(event, stage, outgoing_direction);
-		const wrap = uiu.el(parent, 'div', 'registration_stage_comment');
-		const notices = uiu.el(wrap, 'div', {
-			'class': 'registration_stage_comment_notices',
-			hidden: 'hidden',
-		});
-		render_registration_comment_notice(notices, key, incoming_direction, incoming_comment, incoming_label, mark_registration_stage_comment_read);
-		const editor = uiu.el(wrap, 'div', 'registration_stage_comment_editor');
-		uiu.el(editor, 'span', 'registration_stage_comment_label', 'Allgemeiner Kommentar');
-		const textarea = uiu.el(editor, 'textarea', {
-			'class': 'registration_stage_comment_input',
-			rows: '2',
-			placeholder: outgoing_label,
-		});
-		textarea.value = current_comment?.comment || '';
-		const save_btn = btsAdminButton(editor, {
-			type: 'button',
-			'class': 'registration_stage_comment_save',
-		}, textarea.value ? 'Speichern' : 'Hinzufügen');
-		textarea.addEventListener('input', () => {
-			uiu.text(save_btn, textarea.value.trim() ? 'Speichern' : 'Entfernen');
-		});
-		save_btn.addEventListener('click', () => {
-			set_registration_stage_comment(event, stage, outgoing_direction, textarea.value);
-			uiu.text(save_btn, textarea.value.trim() ? 'Gespeichert' : 'Entfernt');
-		});
-	}
 
 	function render_registration_empty(container) {
-		const empty = uiu.el(container, 'div', 'registration_empty', 'Keine BTP-Meldelisten gefunden.');
-		uiu.el(empty, 'p', {}, curt.btp_enabled
+		const card = btsUI.card(container, {title:'Keine BTP-Meldelisten gefunden', description:curt.btp_enabled
 			? 'Lade die Turnierdaten aus BTP, damit hier die Meldungen erscheinen.'
-			: 'Die BTP-Anbindung ist ausgeschaltet. Aktiviere sie in den Turniereinstellungen und lade anschließend die Turnierdaten aus BTP.');
-		btsUI.link(empty,{href:'/admin/t/' + encodeURIComponent(curt.key) + '/edit',label:'Turniereinstellungen öffnen'});
+			: 'Aktiviere die BTP-Anbindung in den Turniereinstellungen und lade anschließend die Turnierdaten.'});
+		btsUI.link(card.body,{href:'/admin/t/' + encodeURIComponent(curt.key) + '/edit',label:'Turniereinstellungen öffnen'});
 	}
 
-	function render_registration_check(container) {
-		const header = uiu.el(container, 'div', 'registration_check_header');
-		const title = uiu.el(header, 'div', 'registration_check_title');
-		uiu.el(title, 'h1', {}, 'Anmeldung');
-		const all_events = get_registration_events({ include_reserve: true });
-		const events = get_registration_events({ include_reserve: true, only_open: true });
-		if (events.length === 0) {
-			if (all_events.length === 0) {
-				render_registration_empty(container);
-			} else {
-				const empty = uiu.el(container, 'div', 'registration_empty', 'Aktuell sind keine Meldungen freigegeben.');
-				uiu.el(empty, 'p', {}, 'Die Disziplinen werden in der Hauptfeld-Kontrolle für die Anmeldung geöffnet.');
-				btsUI.link(empty, {href:'/admin/t/' + encodeURIComponent(curt.key) + '/registration_control', label:'Hauptfeld-Kontrolle öffnen'});
-			}
-			return;
-		}
-
-		const summary = uiu.el(title, 'div', 'registration_summary');
-
-		const filters = uiu.el(header, 'div', 'registration_filters');
-		const search_row = btsUI.toolbar(filters,'registration_search_row');
-		const search = uiu.el(search_row, 'input', {
-			type: 'search',
-			'class': 'registration_search',
-			placeholder: 'Name, Verein, Landesverband, Disziplin',
-			autocomplete: 'off',
-		});
-		const clear_filter_btn = btsAdminButton(search_row, {
-			type: 'button',
-			'class': 'registration_filter_clear',
-			title: 'Filter löschen',
-			'aria-label': 'Filter löschen',
-		}, 'Löschen');
-		const event_filter_counts = collect_registration_event_filter_counts(events);
-		const club_filter_counts = collect_registration_filter_counts(events, 'club');
-		const state_filter_counts = collect_registration_filter_counts(events, 'state');
-		const quick_filters = uiu.el(filters, 'div', 'registration_quick_filters');
-		const quick_filter_top = uiu.el(quick_filters, 'div', 'registration_quick_filter_top');
-		function add_quick_filter_group(parent, label) {
-			const group = uiu.el(parent, 'div', 'registration_quick_filter_group');
-			uiu.el(group, 'span', 'registration_quick_filter_label', label);
-			return group;
-		}
-		const event_filters = event_filter_counts.length > 1
-			? add_quick_filter_group(quick_filter_top, 'Disziplin')
-			: null;
-		const state_filters = state_filter_counts.length > 1
-			? add_quick_filter_group(quick_filter_top, 'Landesverband')
-			: null;
-		const club_filters = club_filter_counts.length > 1
-			? add_quick_filter_group(quick_filters, 'Verein')
-			: null;
-		if (club_filters) {
-			club_filters.classList.add('registration_quick_filter_full');
-		}
-		function promote_wrapped_filter_groups() {
-			const top_groups = Array.from(quick_filter_top.children)
-				.filter((child) => child.classList && child.classList.contains('registration_quick_filter_group'));
-			if (top_groups.length === 0) {
-				return;
-			}
-			const promote_group = (group) => {
-				group.classList.add('registration_quick_filter_full');
-				quick_filters.insertBefore(group, club_filters || null);
-			};
-			if (top_groups.length > 1) {
-				const first_top = top_groups[0].offsetTop;
-				const wrapped_groups = top_groups.filter((group) => Math.abs(group.offsetTop - first_top) > 1);
-				if (wrapped_groups.length > 0) {
-					wrapped_groups.forEach(promote_group);
-					window.requestAnimationFrame(promote_wrapped_filter_groups);
-					return;
-				}
-			}
-			const overflowing_groups = top_groups.filter((group) => group.scrollWidth > group.clientWidth + 1);
-			if (overflowing_groups.length === 0) {
-				return;
-			}
-			const longest_group = overflowing_groups.sort((a, b) => b.scrollWidth - a.scrollWidth)[0];
-			promote_group(longest_group);
-			window.requestAnimationFrame(promote_wrapped_filter_groups);
-		}
-
-		const list = uiu.el(container, 'div', 'registration_check_list');
-		const counters = {
-			total: 0,
-			done: 0,
-			visible: 0,
-		};
-
-		function update_summary() {
-			const filter_suffix = counters.visible === counters.total ? '' : ' | ' + counters.visible + ' sichtbar';
-			uiu.text(summary, counters.done + ' / ' + counters.total + ' bearbeitet' + filter_suffix);
-		}
-
-		function update_filter() {
-			const needle = registration_filter_text(search.value);
-			let visible = 0;
-			list.querySelectorAll('.registration_player_check').forEach((row) => {
-				const matches = !needle || registration_filter_text(row.getAttribute('data-registration-search')).includes(needle);
-				row.hidden = !matches;
-				if (matches) visible++;
-			});
-			list.querySelectorAll('.registration_stage').forEach((stage) => {
-				const has_visible_entries = !!stage.querySelector('.registration_player_check:not([hidden])');
-				stage.hidden = !has_visible_entries;
-			});
-			list.querySelectorAll('.registration_event').forEach((event) => {
-				const has_visible_stages = !!event.querySelector('.registration_stage:not([hidden])');
-				event.hidden = !has_visible_stages;
-			});
-			counters.visible = visible;
-			update_summary();
-		}
-
-		function add_quick_filter(parent, label, count) {
-			const button = btsAdminButton(parent, {
-				type: 'button',
-				'class': 'registration_filter_chip',
-			}, label + ' (' + count + ')');
-			button.addEventListener('click', () => {
-				search.value = label;
-				update_filter();
-				search.focus();
-			});
-		}
-
-		event_filter_counts.forEach(([label, count]) => {
-			if (event_filters) add_quick_filter(event_filters, label, count);
-		});
-		state_filter_counts.forEach(([label, count]) => {
-			if (state_filters) add_quick_filter(state_filters, label, count);
-		});
-		club_filter_counts.forEach(([label, count]) => {
-			if (club_filters) add_quick_filter(club_filters, label, count);
-		});
-		if (!event_filters && !state_filters && !club_filters) {
-			quick_filters.hidden = true;
-		}
-		window.requestAnimationFrame(promote_wrapped_filter_groups);
-		clear_filter_btn.addEventListener('click', () => {
-			search.value = '';
-			update_filter();
-			search.focus();
-		});
-
-		events.forEach((event) => {
-			const event_section = uiu.el(list, 'section', 'registration_event');
-			sorted_registration_stages(event).forEach((stage) => {
-				const entries = stage.entries || [];
-				if (entries.length === 0) {
-					return;
-				}
-				const stage_section = uiu.el(event_section, 'section', 'registration_stage registration_stage_' + registration_stage_kind(stage));
-				uiu.el(stage_section, 'h3', {}, event.name + ' - ' + registration_stage_label(stage) + ' (' + entries.length + ')');
-				entries.forEach((entry) => {
-					const players = entry?.team?.players || [];
-					const group_class = players.length > 1 ? ' registration_pair_row' : ' registration_single_row';
-					players.forEach((player, player_index) => {
-						counters.total++;
-						const status = get_registration_player_status(entry, player, player_index);
-						const comment_key = registration_player_status_key(entry, player, player_index);
-						const control_comment = get_registration_player_comment(entry, player, player_index, 'control_to_check');
-						if (status) counters.done++;
-						const pair_position_class = players.length > 1
-							? (player_index === 0
-								? ' registration_pair_first'
-								: player_index === players.length - 1 ? ' registration_pair_last' : ' registration_pair_middle')
-							: '';
-						const row = uiu.el(stage_section, 'div', {
-							'class': 'registration_entry registration_player_check' + group_class + pair_position_class + (status ? ' registration_player_' + status : ''),
-							'data-registration-row-id': entry.stage_entry_id + '_' + player_index,
-							'data-registration-status-key': comment_key,
-							'data-player-index': player_index,
-							'data-registration-search': registration_player_search_text(event, stage, entry, player),
-						});
-						row._registration_entry = entry;
-						row._registration_player = player;
-						row._registration_event = event;
-						row._registration_stage = stage;
-
-						const text = uiu.el(row, 'span', 'registration_entry_text');
-						uiu.el(text, 'span', 'registration_entry_name', person_display_name(player));
-						const detail = registration_player_detail(player);
-						if (detail) {
-							uiu.el(text, 'span', 'registration_entry_detail', detail);
-						}
-						const partner = registration_partner_label(entry, player_index);
-						if (partner) {
-							uiu.el(text, 'span', 'registration_entry_partner', partner);
-						}
-						const other_present = uiu.el(text, 'span', {
-							'class': 'registration_entry_other_present',
-							hidden: 'hidden',
-						});
-						uiu.text(other_present, '');
-						update_registration_other_present_badge(row);
-						const comments = uiu.el(row, 'span', {
-							'class': 'registration_comment_column',
-							hidden: 'hidden',
-						});
-						render_registration_comment_notice(comments, comment_key, 'control_to_check', control_comment, 'Turnierleitung');
-
-						const actions = uiu.el(row, 'span', 'registration_status_actions');
-						render_registration_comment_editor(actions, comments, event, stage, entry, player, player_index, 'check_to_control', 'An Turnierleitung');
-						const present_btn = btsAdminButton(actions, {
-							type: 'button',
-							'class': 'registration_status_button registration_status_present',
-							'aria-pressed': status === 'present' ? 'true' : 'false',
-							title: 'Anwesend',
-							'aria-label': 'Anwesend',
-						});
-						const absent_btn = btsAdminButton(actions, {
-							type: 'button',
-							'class': 'registration_status_button registration_status_absent',
-							'aria-pressed': status === 'absent' ? 'true' : 'false',
-							title: 'Abwesend',
-							'aria-label': 'Abwesend',
-						});
-
-						function apply_status(next_status) {
-							const old_status = get_registration_player_status(entry, player, player_index);
-							const final_status = old_status === next_status ? '' : next_status;
-							set_registration_player_status(event, stage, entry, player, player_index, final_status);
-							row.classList.remove('registration_player_present', 'registration_player_absent');
-							if (final_status) {
-								row.classList.add('registration_player_' + final_status);
-							}
-							present_btn.setAttribute('aria-pressed', final_status === 'present' ? 'true' : 'false');
-							absent_btn.setAttribute('aria-pressed', final_status === 'absent' ? 'true' : 'false');
-							if (!old_status && final_status) {
-								counters.done++;
-							} else if (old_status && !final_status) {
-								counters.done--;
-							}
-							update_registration_other_present_badges(list);
-							update_summary();
-						}
-
-						present_btn.addEventListener('click', () => apply_status('present'));
-						absent_btn.addEventListener('click', () => apply_status('absent'));
-					});
-				});
-			});
-			render_registration_stage_comment(event_section, event, null, 'check_to_control', 'control_to_check', 'An Turnierleitung', 'Turnierleitung');
-		});
-
-		search.addEventListener('input', update_filter);
-		counters.visible = counters.total;
-		update_summary();
-	}
 
 	function registration_control_player_rows(event) {
 		const rows = [];
@@ -17233,40 +16198,54 @@ function update_officials() {
 	function add_registration_control_resize_handle(th, table_wrap, column) {
 		const control_container = table_wrap.closest('.registration_control_container') || table_wrap;
 		const handle = uiu.el(th, 'span', {
-			'class': 'registration_control_resize_handle',
+			'class': 'registration_control_resize_handle', 'data-bts-ui':'handle', 'data-variant':'column',
 			title: 'Spaltenbreite anpassen',
 		});
 		handle.addEventListener('pointerdown', (e) => resize_registration_control_column(e, control_container, column, th));
 	}
 
+	const registration_number_format = new Intl.NumberFormat('de-DE', {maximumFractionDigits:20});
+
+	/**
+	 * Format a numeric registration value while preserving imported decimal precision and seed ranges.
+	 * @param {number|string|null|undefined} value - Raw value from the registration or ranking.
+	 * @returns {string} German display text, or an empty string for a missing value.
+	 */
+	function registration_number_text(value) {
+		if (typeof value === 'number') return registration_number_format.format(value);
+		const text = String(value ?? '').trim();
+		return text.replace(/^([+-]?)(\d+)(,\d+)?$/, (_, sign, digits, fraction = '') =>
+			sign + digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + fraction);
+	}
+
 	function registration_control_table_columns(rows) {
 		return [
-			{ key: 'nr', label: 'Nr.', class_name: 'registration_control_col_nr', min_width: 26 },
+			{ key: 'nr', align: 'center', label: 'Nr.', class_name: 'registration_control_col_nr', min_width: 26 },
 			{ key: 'name', label: 'Name', class_name: 'registration_control_col_name', min_width: 90 },
-			{ key: 'seed', label: 'Setz.', class_name: 'registration_control_col_seed', min_width: 34 },
-			{ key: 'gender', label: 'G.', class_name: 'registration_control_col_gender', min_width: 26 },
+			{ key: 'seed', align: 'center', label: 'Setz.', class_name: 'registration_control_col_seed', min_width: 34 },
+			{ key: 'gender', align: 'center', label: 'G.', class_name: 'registration_control_col_gender', min_width: 26 },
 			...(registration_control_has_xlsx_value(rows, 'strength')
-				? [{ key: 'strength', label: 'Stärke', class_name: 'registration_control_col_strength', min_width: 42 }]
+				? [{ key: 'strength', align: 'center', label: 'Stärke', class_name: 'registration_control_col_strength', min_width: 42 }]
 				: []),
 			...(registration_control_has_xlsx_value(rows, 'performance_points')
-				? [{ key: 'performance_points', label: 'Leist.', class_name: 'registration_control_col_performance_points', min_width: 42 }]
+				? [{ key: 'performance_points', align: 'center', label: 'Leist.', class_name: 'registration_control_col_performance_points', min_width: 42 }]
 				: []),
 			...(registration_control_has_xlsx_value(rows, 'ranking_place')
-				? [{ key: 'ranking_place', label: 'Rang', class_name: 'registration_control_col_rank', min_width: 42 }]
+				? [{ key: 'ranking_place', align: 'center', label: 'Rang', class_name: 'registration_control_col_rank', min_width: 42 }]
 				: []),
 			...(registration_control_has_xlsx_value(rows, 'points')
-				? [{ key: 'points', label: 'Punkte', class_name: 'registration_control_col_points', min_width: 48 }]
+				? [{ key: 'points', align: 'center', label: 'Punkte', class_name: 'registration_control_col_points', min_width: 48 }]
 				: []),
 			...(rows.some(row => row.players.length > 1) && registration_control_has_xlsx_value(rows, 'points')
-				? [{ key: 'pair_points', label: 'Paarungspunkte', class_name: 'registration_control_col_pair_points', min_width: 80 }]
+				? [{ key: 'pair_points', align: 'center', label: 'Paarungspunkte', class_name: 'registration_control_col_pair_points', min_width: 80 }]
 				: []),
-			{ key: 'birth', label: 'Geb.', class_name: 'registration_control_col_birth', min_width: 60 },
+			{ key: 'birth', align: 'center', label: 'Geb.', class_name: 'registration_control_col_birth', min_width: 60 },
 			{ key: 'club', label: 'Verein', class_name: 'registration_control_col_club', min_width: 80 },
 			{ key: 'association', label: 'Verband', class_name: 'registration_control_col_association', min_width: 80 },
 			{ key: 'state', label: 'LV', class_name: 'registration_control_col_state', min_width: 58 },
-			{ key: 'country', label: 'Land', class_name: 'registration_control_col_country', min_width: 32 },
+			{ key: 'country', align: 'center', label: 'Land', class_name: 'registration_control_col_country', min_width: 32 },
 			...(registration_control_has_xlsx_value(rows, 'entered_at')
-				? [{ key: 'date', label: 'Datum', class_name: 'registration_control_col_date', min_width: 72 }]
+				? [{ key: 'date', align: 'center', label: 'Datum', class_name: 'registration_control_col_date', min_width: 72 }]
 				: []),
 		];
 	}
@@ -17382,8 +16361,8 @@ function update_officials() {
 		const dialog_bg = btsUI.dialog.overlay(document.body, {className:'registration_call_dialog', dismiss:close_registration_call_dialog});
 		const dialog = btsUI.dialog.panel(dialog_bg, {className:'registration_call_dialog_box', label:'Durchsage'});
 		uiu.el(dialog, 'h3', {}, 'Durchsage');
-		uiu.el(dialog, 'p', 'registration_call_dialog_target', label || announcement_label);
-		const actions = uiu.el(dialog, 'div', 'registration_call_dialog_actions');
+		btsUI.notice(dialog, {text:label || announcement_label,inline:true});
+		const actions = btsUI.toolbar(dialog);
 		function add_choice(text, destination) {
 			const button = btsAdminButton(actions, {
 				type: 'button',
@@ -17414,44 +16393,23 @@ function update_officials() {
 		if (!text) {
 			return null;
 		}
-		const button = btsAdminButton(parent, {
-			type: 'button',
-			'class': 'registration_control_call_button ' + (class_name || ''),
-			title: 'Durchsage auswählen',
-		}, text);
+		const pair = call_context.kind === 'pair';
+		const action = (pair ? 'Paarung aufrufen: ' : 'Aufrufen: ') + text;
+		const button = btsUI.button.append(parent, {
+			label:action,
+			icon:'speaker',
+			iconOnly:true,
+		});
+		button.classList.add(class_name);
 		button.addEventListener('click', (e) => {
 			e.preventDefault();
 			e.stopPropagation();
 			show_registration_call_dialog({
 				...(call_context || {}),
-				display_label: text,
+				display_label: call_context?.label || text,
 			}, button);
 		});
 		return button;
-	}
-
-	function render_registration_control_stack_cell(row_el, class_name, values, options) {
-		options = options || {};
-		const cell = uiu.el(row_el, 'td', class_name);
-		values.forEach((value) => {
-			const text = value === undefined || value === null ? '' : String(value);
-			const line = uiu.el(cell, 'div', { title: text });
-			if (options.announcement_type && text) {
-				render_registration_control_call_button(
-					line,
-					text,
-					{
-						kind: options.announcement_type,
-						event: options.event,
-						label: text,
-					},
-					'registration_control_call_' + options.announcement_type
-				);
-			} else {
-				uiu.text(line, text);
-			}
-		});
-		return cell;
 	}
 
 	function format_registration_birth_date(value) {
@@ -17484,36 +16442,37 @@ function update_officials() {
 		button.setAttribute('aria-label', button.title);
 		button.setAttribute('data-sort-direction', active ? sort_direction : 'none');
 		button.closest('th').setAttribute('aria-sort', active ? (sort_direction === 'asc' ? 'ascending' : 'descending') : 'none');
-		uiu.empty(button);
-		uiu.el(button, 'span', 'registration_control_sort_label', label);
-		if (!active) return;
-		const icon = uiu.el(button, 'span', { 'class': 'registration_control_sort_icon', 'aria-hidden': 'true' });
-		if (text_column) {
-			const letters = uiu.el(icon, 'span', 'registration_control_sort_letters');
-			uiu.el(letters, 'span', {}, sort_direction === 'asc' ? 'A' : 'Z');
-			uiu.el(letters, 'span', {}, sort_direction === 'asc' ? 'Z' : 'A');
-		} else {
-			const bars = uiu.el(icon, 'span', 'registration_control_sort_bars');
-			for (let i = 0; i < 3; i++) uiu.el(bars, 'span');
-		}
-		uiu.el(icon, 'span', 'registration_control_sort_arrow', '↓');
+
 	}
 
 	function render_registration_control_table(container, event, rows, options) {
 		options = options || {};
-		const table_wrap = uiu.el(container, 'div', 'registration_control_table_wrap');
-		const table = btsUI.table(table_wrap, 'registration_control_table');
+		const table_wrap = uiu.el(container, 'div', {class:'registration_control_table_wrap','data-bts-ui':'table-scroll', 'data-variant':'wide'});
+		const table = btsUI.table(table_wrap, 'registration_control_table', {variant:'grouped', fixed:true, label:'Meldeliste '+event.name});
+		const pickers = new Set();
+		const owner = table.closest('.main');
+		const observer = new MutationObserver(() => {
+			if (table.isConnected) return;
+			for (const picker of pickers) picker.destroy();
+			pickers.clear();
+			observer.disconnect();
+		});
+		observer.observe(owner, {childList:true});
 		const thead = uiu.el(table, 'thead');
 		const header_row = uiu.el(thead, 'tr');
-		const columns = options.columns || registration_control_table_columns(rows);
+		const shared_columns = options.columns || registration_control_table_columns(rows);
+		const has_pairs = rows.some(row => row.players.length > 1);
+		const columns = has_pairs ? shared_columns : shared_columns.filter(column => column.key !== 'pair_points');
 		const has_column = (key) => columns.some((column) => column.key === key);
-		let sort_key = has_column('pair_points') && rows.some(row => row.players.length > 1) ? 'pair_points' : has_column('points') ? 'points' : 'nr';
+		let sort_key = has_column('pair_points') ? 'pair_points' : has_column('points') ? 'points' : 'nr';
 		let sort_direction = sort_key === 'nr' ? 'asc' : 'desc';
 		columns.forEach((column) => {
 			const th = uiu.el(header_row, 'th', column.class_name);
+			if (column.align) th.dataset.align = column.align;
 			const button = btsAdminButton(th, {
 				type: 'button',
 				'class': 'registration_control_sort_button',
+				'data-variant': 'sort',
 				'data-sort-key': column.key,
 				'data-label': column.label,
 				title: 'Sortieren nach ' + column.label,
@@ -17532,135 +16491,104 @@ function update_officials() {
 			});
 			add_registration_control_resize_handle(th, table_wrap, column);
 		});
-		if (options.editable) {
-			const comment_column = {
-				key: 'comment',
-				label: 'Kommentar',
-				class_name: 'registration_control_col_comment',
-				min_width: 90,
-			};
-			const comment_th = uiu.el(header_row, 'th', comment_column.class_name, comment_column.label);
-			add_registration_control_resize_handle(comment_th, table_wrap, comment_column);
-			uiu.el(header_row, 'th', 'registration_control_col_action', '');
-		}
-		const tbody = uiu.el(table, 'tbody');
-		const column_count = columns.length + (options.editable ? 2 : 0);
 		function render_stage_heading(stage, stage_rows) {
-			const heading_row = uiu.el(tbody, 'tr',
+			const heading_row = uiu.el(uiu.el(table, 'tbody'), 'tr',
 				'registration_control_stage_heading registration_stage_' + registration_stage_kind(stage));
-			uiu.el(heading_row, 'th', { colspan: column_count },
-				registration_stage_label(stage) + ' (' + stage_rows.length + ')');
+			uiu.el(heading_row, 'th', { colspan: columns.length },
+				registration_stage_label(stage) + ' (' + registration_number_text(stage_rows.length) + ')');
 		}
 		function render_entry_row(row, display_number) {
 			const players = row.players.length > 0 ? row.players : [null];
-			const statuses = players.map((player, player_index) =>
-				player ? (get_registration_player_status(row.entry, player, player_index) || 'open') : 'open');
-			const row_status = statuses.includes('absent')
-				? 'absent'
-				: statuses.includes('open') ? 'open' : 'present';
-			const tr = uiu.el(tbody, 'tr',
-				'registration_control_table_row registration_drawn_' + row_status + ' registration_stage_' + registration_stage_kind(row.stage));
-			uiu.el(tr, 'td', 'registration_control_col_nr', display_number || '');
-			const name_cell = uiu.el(tr, 'td', 'registration_control_col_name');
+			const group = uiu.el(table, 'tbody');
+			const statuses = players.map((player, index) => player && get_registration_player_status(row.entry, player, index));
+			group.dataset.tone = statuses.includes('absent') ? 'error'
+				: statuses.every(status => status === 'present') ? 'success' : 'warning';
+			const pair_name = players.length > 1 ? players.map(person_display_name).join(' und ') : '';
 			players.forEach((player, player_index) => {
-				const player_line = uiu.el(name_cell, 'div', 'registration_control_table_player');
-				const name = player ? person_display_name(player) : registration_entry_name(row.entry);
-				render_registration_control_call_button(
-					player_line,
-					name,
-					{
-						kind: 'player',
-						event,
-						label: name,
-					},
-					'registration_control_call_player'
-				);
-				if (player) {
-					const other_present_events = registration_other_present_events(event, row.entry, player, player_index);
-					if (other_present_events.length > 0) {
-						uiu.el(player_line, 'span', 'registration_entry_other_present',
-							'Bereits angemeldet: ' + other_present_events.join(', '));
+				const tr = uiu.el(group, 'tr', 'registration_control_table_row');
+				const metadata = player ? registration_xlsx_metadata_for_player(row.entry, player, player_index) : null;
+				const values = {
+					gender:player?.gender || metadata?.gender, strength:registration_number_text(metadata?.strength),
+					performance_points:registration_number_text(metadata?.performance_points), ranking_place:registration_number_text(metadata?.ranking_place),
+					points:registration_number_text(metadata?.points), birth:format_registration_birth_date(player?.date_of_birth),
+					club:player?.club, association:player?.association, state:player?.state,
+					country:player?.nationality, date:metadata?.entered_at,
+				};
+				for (const column of columns) {
+					const key = column.key;
+					if (key === 'nr' || key === 'seed' || key === 'pair_points') {
+						if (player_index) continue;
+						const value = key === 'nr' ? display_number : key === 'seed' ? registration_control_entry_seed(row)
+							: pair_name ? registration_control_entry_points(row) : '';
+						const cell = uiu.el(tr, 'td', column.class_name, registration_number_text(value));
+						cell.rowSpan = players.length;
+						cell.dataset.align = column.align;
+						continue;
+					}
+					if (key === 'name' && player_index) continue;
+					const cell = uiu.el(tr, 'td', column.class_name);
+					if (column.align) cell.dataset.align = column.align;
+					if (key === 'name') {
+						cell.rowSpan = players.length;
+						const controls = pair_name ? btsUI.toolbar(cell, '', 'grouped-actions') : cell;
+						if (pair_name) {
+							render_registration_control_call_button(controls, pair_name, {kind:'pair', event, label:pair_name}, 'registration_control_call_pair');
+						}
+						players.forEach((member, index) => {
+							const label = member ? person_display_name(member) : registration_entry_name(row.entry);
+							const individual = btsUI.toolbar(controls, '', 'labelled-action');
+							const call = render_registration_control_call_button(individual, label, {kind:'player', event, label}, 'registration_control_call_player');
+							const status = statuses[index];
+							const [tone, description] = status === 'present' ? ['success', 'Angemeldet']
+								: status === 'absent' ? ['error', 'Gestrichen'] : ['warning', 'Status unbekannt'];
+							if (!member) {
+								btsUI.badge(individual, label, {variant:'status-label', tone});
+								return;
+							}
+							const key = registration_player_status_key(row.entry, member, index);
+							const select = uiu.el(individual, 'select', {'aria-label':'Meldestatus'});
+							for (const [value, caption] of [['present','Angemeldet'],['','Unbekannt'],['absent','Abgemeldet']]) {
+								uiu.el(select, 'option', {value}, caption);
+							}
+							select.value = status || '';
+							const picker = new btsUI.Dropdown(select, {libraryButton:true, showSymbol:false, selectedText:() => label});
+							pickers.add(picker);
+							const trigger = select.parentElement.querySelector('[role=combobox]');
+							trigger.dataset.tone = tone;
+							trigger.dataset.registrationStatusKey = key;
+							trigger.setAttribute('aria-description', select.selectedOptions[0].textContent);
+							call?.setAttribute('aria-description', description);
+							if (options.editable) {
+								const comment = document.createElement('div');
+								comment.className = 'registration_control_table_comment_line';
+								comment.hidden = true;
+								render_registration_comment_editor(individual, comment, event, row.stage, row.entry, member, index, 'control_to_check');
+								individual.append(comment);
+							}
+							select.addEventListener('change', () => {
+								set_registration_player_status(event, row.stage, row.entry, member, index, select.value);
+								ui_registration_control();
+								document.querySelector('[data-registration-status-key="'+CSS.escape(key)+'"][role=combobox]')?.focus({preventScroll:true});
+							});
+						});
+					} else if (values[key] && (key === 'club' || key === 'state')) {
+						const controls = btsUI.toolbar(cell, '', 'labelled-action');
+						render_registration_control_call_button(controls, values[key], {kind:key, event, label:values[key]}, 'registration_control_call_' + key);
+						uiu.el(controls, 'span', {}, values[key]);
+					} else {
+						cell.textContent = values[key] ?? '';
 					}
 				}
+
 			});
-			if (players.length > 1) {
-				const pair_label = players.map(person_display_name).filter(Boolean).join(' / ');
-				const pair_announcement = players.map(person_display_name).filter(Boolean).join(' und ');
-				const pair_line = uiu.el(name_cell, 'div', 'registration_control_table_pair');
-				uiu.el(pair_line, 'span', 'registration_control_table_pair_label', 'Paarung');
-				render_registration_control_call_button(
-					pair_line,
-					pair_label,
-					{
-						kind: 'pair',
-						event,
-						label: pair_announcement,
-						announcement_label: pair_announcement,
-					},
-					'registration_control_call_pair'
-				);
-			}
-			uiu.el(tr, 'td', 'registration_control_col_seed', registration_control_entry_seed(row));
-			render_registration_control_stack_cell(tr, 'registration_control_col_gender', players.map((player, player_index) =>
-				player?.gender || registration_xlsx_metadata_for_player(row.entry, player, player_index)?.gender || ''));
-			if (has_column('strength')) {
-				render_registration_control_stack_cell(tr, 'registration_control_col_strength', players.map((player, player_index) =>
-					registration_xlsx_metadata_for_player(row.entry, player, player_index)?.strength || ''));
-			}
-			if (has_column('performance_points')) {
-				render_registration_control_stack_cell(tr, 'registration_control_col_performance_points', players.map((player, player_index) =>
-					registration_xlsx_metadata_for_player(row.entry, player, player_index)?.performance_points || ''));
-			}
-			if (has_column('ranking_place')) {
-				render_registration_control_stack_cell(tr, 'registration_control_col_rank', players.map((player, player_index) =>
-					registration_xlsx_metadata_for_player(row.entry, player, player_index)?.ranking_place || ''));
-			}
-			if (has_column('points')) {
-				render_registration_control_stack_cell(tr, 'registration_control_col_points', players.map((player, player_index) =>
-					registration_xlsx_metadata_for_player(row.entry, player, player_index)?.points ?? ''));
-			}
-			if (has_column('pair_points')) {
-				const pair_points = row.players.length > 1 ? registration_control_entry_points(row) : null;
-				uiu.el(tr, 'td', 'registration_control_col_pair_points', pair_points ?? '');
-			}
-			render_registration_control_stack_cell(tr, 'registration_control_col_birth',
-				players.map((player) => format_registration_birth_date(player?.date_of_birth || '')));
-			render_registration_control_stack_cell(tr, 'registration_control_col_club', players.map((player) => player?.club || ''), {
-				event,
-				announcement_type: 'club',
-			});
-			render_registration_control_stack_cell(tr, 'registration_control_col_association', players.map((player) => player?.association || ''));
-			render_registration_control_stack_cell(tr, 'registration_control_col_state', players.map((player) => player?.state || ''), {
-				event,
-				announcement_type: 'state',
-			});
-			render_registration_control_stack_cell(tr, 'registration_control_col_country', players.map((player) => player?.nationality || ''));
-			if (has_column('date')) {
-				render_registration_control_stack_cell(tr, 'registration_control_col_date', players.map((player, player_index) =>
-					registration_xlsx_metadata_for_player(row.entry, player, player_index)?.entered_at || ''));
-			}
-			if (options.editable) {
-				const comment_cell = uiu.el(tr, 'td', 'registration_control_col_comment');
-				const action_cell = uiu.el(tr, 'td', 'registration_control_col_action');
-				players.forEach((player, player_index) => {
-					if (!player) return;
-					const comment_key = registration_player_status_key(row.entry, player, player_index);
-					const check_comment = get_registration_player_comment(row.entry, player, player_index, 'check_to_control');
-					const comment_line = uiu.el(comment_cell, 'div', {
-						'class': 'registration_comment_column registration_control_table_comment_line',
-						hidden: 'hidden',
-					});
-					render_registration_comment_notice(comment_line, comment_key, 'check_to_control', check_comment, 'Anmeldung');
-					const action_line = uiu.el(action_cell, 'div', 'registration_control_table_action_line');
-					render_registration_comment_editor(action_line, comment_line, event, row.stage, row.entry, player, player_index, 'control_to_check', 'An Anmeldung');
-				});
-			}
 		}
 		function render_body() {
+			for (const picker of pickers) picker.destroy();
+			pickers.clear();
 			table.querySelectorAll('.registration_control_sort_button').forEach((button) => {
 				render_registration_control_sort_header(button, sort_key, sort_direction);
 			});
-			uiu.empty(tbody);
+			while (table.tBodies.length) table.tBodies[0].remove();
 			const sorted_rows = sort_registration_control_rows(rows, sort_key, sort_direction);
 			sorted_registration_stages(event).forEach((stage) => {
 				const stage_rows = sorted_rows.filter((row) => row.stage === stage);
@@ -17732,15 +16660,12 @@ function update_officials() {
 	function registration_control_unread_check_comment_count(event) {
 		let count = 0;
 		registration_control_main_player_rows(event).forEach((row) => {
-			const comment = get_registration_player_comment(row.entry, row.player, row.player_index, 'check_to_control');
-			if (comment && !comment.read) {
-				count++;
-			}
+			const key = registration_player_status_key(row.entry, row.player, row.player_index);
+			count += registration_comment_history(curt?.registration_player_comments, key).filter(([slot, message]) => slot.split(':')[0] === 'check_to_control' && !message.read).length;
 		});
-		const stage_comment = get_registration_stage_comment(event, null, 'check_to_control');
-		if (stage_comment && !stage_comment.read) {
-			count++;
-		}
+		const key = registration_stage_comment_key(event, null);
+		count += registration_comment_history(curt.registration_stage_comments, key)
+			.filter(([slot, message]) => slot.split(':')[0] === 'check_to_control' && !message.read).length;
 		return count;
 	}
 
@@ -17841,30 +16766,30 @@ function update_officials() {
 	}
 
 	function render_registration_control_status_counts(container, counts) {
-		uiu.el(container, 'span', 'registration_drawn_counts',
+		btsUI.badge(container,
 			'Da: ' + counts.present + ' | Fehlt: ' + counts.absent + ' | Offen: ' + counts.open);
 	}
 
 	function render_registration_event_open_control(parent, event) {
-		const is_open = is_registration_event_open(event);
-		const label = uiu.el(parent, 'label',
-			'registration_event_open_toggle' + (is_open ? ' registration_event_open_toggle_active' : ''));
-		const checkbox = uiu.el(label, 'input', {
-			type: 'checkbox',
+		const checkbox = btsUI.field(parent, {
+			label: 'Meldung freigeben',
+			variant: 'inline',
+			attributes: {type: 'checkbox', role: 'switch', 'aria-label': 'Meldung freigeben – ' + event.name},
 		});
-		checkbox.checked = is_open;
-		uiu.el(label, 'span', 'registration_event_open_toggle_indicator');
-		const text = uiu.el(label, 'span', 'registration_event_open_toggle_text',
-			is_open ? 'Meldung freigegeben' : 'Meldung gesperrt');
+		checkbox.checked = is_registration_event_open(event);
+		if (checkbox.checked) {
+			const params = new URLSearchParams({tournament:curt.key,discipline:registration_event_key(event)});
+			const link = btsUI.link(parent,{href:'/bup/registration.html?' + params,label:'BUP-Anmeldung öffnen'});
+			link.target = '_blank';
+			link.rel = 'noopener';
+		}
 		checkbox.addEventListener('change', () => {
 			set_registration_event_open(event, checkbox.checked);
-			label.classList.toggle('registration_event_open_toggle_active', checkbox.checked);
-			uiu.text(text, checkbox.checked ? 'Meldung freigegeben' : 'Meldung gesperrt');
 			ui_registration_control();
 		});
 	}
 
-	function close_registration_event_with_absent_players(event) {
+	async function close_registration_event_with_absent_players(event, owner) {
 		if (!is_registration_event_open(event)) {
 			return;
 		}
@@ -17873,10 +16798,10 @@ function update_officials() {
 		if (open_rows.length === 0) {
 			return;
 		}
-		if (!confirm('Alle noch offenen Hauptfeldspieler in ' + event.name + ' als abwesend markieren?')) {
+		if (!await btsUI.dialog.confirm({owner,title:'Meldung abschließen?',message:'Alle noch offenen Hauptfeldspieler in ' + event.name + ' als abwesend markieren?',confirmLabel:'Als abwesend markieren',cancelLabel:'Abbrechen',warning:true})) {
 			return;
 		}
-		open_rows.forEach((row) => {
+		registration_control_main_player_rows(event).filter(row => row.status === 'open').forEach((row) => {
 			set_registration_player_status(event, row.stage, row.entry, row.player, row.player_index, 'absent');
 		});
 		ui_registration_control();
@@ -17892,18 +16817,15 @@ function update_officials() {
 		if (open_count === 0) {
 			return;
 		}
-		const button = btsAdminButton(parent, {
-			type: 'button',
-			'class': 'registration_event_close_button',
-			title: 'Alle offenen Hauptfeldspieler als abwesend markieren',
-		}, 'Meldung abschließen');
-		button.addEventListener('click', () => close_registration_event_with_absent_players(event));
+		const button = btsUI.button.append(parent, {label:'Meldung abschließen', icon:'check', variant:'warning'});
+		button.title = 'Alle offenen Hauptfeldspieler als abwesend markieren';
+		button.addEventListener('click', () => close_registration_event_with_absent_players(event, button));
 	}
 
 	function render_registration_control_event_header(parent, heading_tag, event, title) {
-		const head = uiu.el(parent, 'div', 'registration_control_event_header');
+		const head = btsUI.toolbar(parent, '', 'split');
 		uiu.el(head, heading_tag, {}, title || event.name);
-		const controls = uiu.el(head, 'div', 'registration_control_event_header_controls');
+		const controls = btsUI.toolbar(head);
 		render_registration_control_status_counts(controls, registration_control_event_status_counts(event));
 		render_registration_event_open_control(controls, event);
 		render_registration_event_close_control(controls, event);
@@ -17912,33 +16834,14 @@ function update_officials() {
 
 	function render_registration_draw_todos(parent, event) {
 		const todos = registration_control_draw_todos(event);
-		const box = uiu.el(parent, 'div',
-			'registration_draw_todos ' + (todos.length === 0 ? 'registration_draw_todos_ready' : 'registration_draw_todos_warn'));
-		uiu.el(box, 'strong', {}, todos.length === 0 ? 'Bereit zur Auslosung' : 'ToDos vor der Auslosung');
-		if (todos.length === 0) {
-			uiu.el(box, 'span', {}, 'Hauptfeld vollständig gemeldet, keine abwesenden Hauptfeldspieler mehr in der Liste, Setzplätze nach Punkten plausibel, keine ungelesenen Kommentare.');
+		const box = btsUI.card(parent, {title:todos.length ? 'Offene Aufgaben vor der Auslosung' : 'Bereit zur Auslosung',
+			compact:true});
+		if (!todos.length) {
+			btsUI.notice(box.body,{tone:'success',inline:true,text:'Hauptfeld vollständig gemeldet, Setzplätze plausibel und alle Kommentare gelesen.'});
 			return;
 		}
-		const list = uiu.el(box, 'ul');
+		const list = uiu.el(box.body, 'ul');
 		todos.forEach((todo) => uiu.el(list, 'li', {}, todo));
-	}
-
-	function render_registration_completed_overview(container, completed_events, table_columns) {
-		if (completed_events.length === 0) {
-			return;
-		}
-		const panel = uiu.el(container, 'section', 'registration_completed_panel');
-		uiu.el(panel, 'h2', {}, 'Meldung abgeschlossen');
-		completed_events.forEach((event) => {
-			const event_box = uiu.el(panel, 'section', 'registration_drawn_event');
-			render_registration_control_event_header(event_box, 'h3', event);
-			render_registration_draw_todos(event_box, event);
-			render_registration_control_table(event_box, event, registration_control_entry_rows(event), {
-				editable: true,
-				columns: table_columns,
-			});
-			render_registration_stage_comment(event_box, event, null, 'control_to_check', 'check_to_control', 'An Anmeldung', 'Anmeldung');
-		});
 	}
 
 	function registration_control_event_state(event) {
@@ -17971,7 +16874,7 @@ function update_officials() {
 
 	function render_registration_control_event_box(container, event, table_columns, options) {
 		options = options || {};
-		const event_section = uiu.el(container, 'section', 'registration_control_event');
+		const event_section = uiu.el(container, 'section', 'registration_discipline');
 		render_registration_control_event_header(event_section, options.heading_tag || 'h3', event);
 		if (options.show_todos !== false) {
 			render_registration_draw_todos(event_section, event);
@@ -17980,96 +16883,102 @@ function update_officials() {
 			editable: true,
 			columns: table_columns,
 		});
-		render_registration_stage_comment(event_section, event, null, 'control_to_check', 'check_to_control', 'An Anmeldung', 'Anmeldung');
+		render_registration_stage_comment(event_section, event, null, 'control_to_check');
 	}
 
 	function render_registration_control_event_group(container, title, events, table_columns, class_name) {
 		if (events.length === 0) {
 			return;
 		}
-		const panel = uiu.el(container, 'section', 'registration_event_group_panel ' + (class_name || ''));
-		uiu.el(panel, 'h2', {}, title);
+		const panel = btsUI.card(container, {title, className:'registration_event_group_panel ' + (class_name || '')}).body;
 		events.forEach((event) => render_registration_control_event_box(panel, event, table_columns, {
 			heading_tag: 'h3',
 			show_todos: class_name !== 'registration_event_group_opened' && class_name !== 'registration_event_group_closed',
 		}));
 	}
 
-	function render_registration_closed_overview(container, closed_events, table_columns) {
-		if (closed_events.length === 0) {
-			return;
-		}
-		const panel = uiu.el(container, 'section', 'registration_event_group_panel registration_event_group_closed');
-		uiu.el(panel, 'h2', {}, 'Meldung geschlossen');
-		closed_events.forEach((event) => {
-			const counts = registration_control_event_status_counts(event);
-			const event_key = registration_event_key(event);
-			const is_open = registration_drawn_open_event_key === event_key;
-			const event_box = uiu.el(panel, 'section', 'registration_drawn_event');
-			const head = uiu.el(event_box, 'div', 'registration_drawn_event_head');
-			const toggle = btsAdminButton(head, {
-				type: 'button',
-				'class': 'registration_drawn_toggle',
-				'aria-expanded': is_open ? 'true' : 'false',
-			});
-			uiu.el(toggle, 'span', 'registration_drawn_toggle_icon', is_open ? String.fromCharCode(9662) : String.fromCharCode(9656));
-			uiu.el(toggle, 'span', 'registration_drawn_toggle_label', event.name);
-			const controls = uiu.el(head, 'div', 'registration_control_event_header_controls');
-			render_registration_control_status_counts(controls, counts);
-			render_registration_event_open_control(controls, event);
-			render_registration_event_close_control(controls, event);
-			const table_holder = uiu.el(event_box, 'div', 'registration_drawn_table_holder');
-			if (!is_open) {
-				table_holder.hidden = true;
+	/**
+	 * Render collapsible discipline tables for closed entries or completed draws.
+	 * @param {HTMLElement} container - Parent in the registration workspace.
+	 * @param {Array} events - Disciplines to list in their existing order.
+	 * @param {Array} table_columns - Shared column definitions and sizing.
+	 * @param {boolean} drawn - Whether these disciplines have already been drawn.
+	 * @returns {void}
+	 */
+	function render_registration_collapsed_events(container, events, table_columns, drawn) {
+		if (!events.length) return;
+		const panel = btsUI.card(container, {
+			title:drawn ? 'Bereits gelost' : 'Meldung geschlossen',
+			className:drawn ? 'registration_drawn_panel' : 'registration_event_group_closed',
+		});
+		for (const event of events) {
+			const key = registration_event_key(event);
+			const expanded = registration_drawn_open_event_key === key;
+			const section = uiu.el(panel.body, 'section', 'registration_drawn_event');
+			const head = btsUI.toolbar(section, '', 'split');
+			const toggle = btsUI.button.append(head, {label:event.name, icon:expanded ? 'down' : 'chevron'});
+			toggle.setAttribute('aria-expanded', String(expanded));
+			const controls = btsUI.toolbar(head);
+			render_registration_control_status_counts(controls, registration_control_event_status_counts(event));
+			if (!drawn) {
+				render_registration_event_open_control(controls, event);
+				render_registration_event_close_control(controls, event);
 			}
-			if (is_open) {
-				render_registration_control_table(table_holder, event, registration_control_entry_rows(event), {
-					editable: true,
-					columns: table_columns,
-				});
-				render_registration_stage_comment(table_holder, event, null, 'control_to_check', 'check_to_control', 'An Anmeldung', 'Anmeldung');
+			if (expanded) {
+				render_registration_control_table(section, event, registration_control_entry_rows(event), {editable:!drawn, columns:table_columns});
+				if (!drawn) render_registration_stage_comment(section, event, null, 'control_to_check');
 			}
 			toggle.addEventListener('click', () => {
-				registration_drawn_open_event_key = is_open ? '' : event_key;
+				registration_drawn_open_event_key = expanded ? '' : key;
 				ui_registration_control();
 			});
+		}
+	}
+
+	/**
+	 * Open an import workflow and keep it available during updates to the registration table.
+	 * @param {HTMLElement} parent - Toolbar hosting the opener.
+	 * @param {string} title - Button label and accessible dialog title.
+	 * @param {string} icon - Library icon for the workflow.
+	 * @param {Function} render - Populate the dialog content and footer.
+	 * @returns {void}
+	 */
+	function registration_import_action(parent, title, icon, render) {
+		const opener = btsUI.button.append(parent, {label:title, icon});
+		opener.dataset.registrationImport = icon;
+		opener.setAttribute('aria-haspopup', 'dialog');
+		opener.addEventListener('click', () => {
+			const key = curt.key;
+			const main = opener.closest('.main');
+			const {dialog, close, content, footer} = btsUI.dialog.frame(main, {title, icon, withForm:false});
+			const observer = new MutationObserver(() => {
+				if (!main.querySelector('.registration_control_container') || curt?.key !== key) dialog.close();
+			});
+			observer.observe(main, {childList:true});
+			close.addEventListener('click', () => dialog.close());
+			dialog.addEventListener('close', () => {
+				observer.disconnect();
+				dialog.remove();
+				if (curt?.key === key) main.querySelector('[data-registration-import="'+icon+'"]')?.focus({preventScroll:true});
+			}, {once:true});
+			render(content, footer);
+			dialog.showModal();
 		});
 	}
 
-	function render_registration_drawn_overview(container, drawn_events, table_columns) {
-		if (drawn_events.length === 0) {
-			return;
-		}
-		const panel = uiu.el(container, 'section', 'registration_drawn_panel');
-		uiu.el(panel, 'h2', {}, 'Bereits gelost');
-		drawn_events.forEach((event) => {
-			const counts = registration_control_event_status_counts(event);
-			const event_key = registration_event_key(event);
-			const is_open = registration_drawn_open_event_key === event_key;
-			const event_box = uiu.el(panel, 'section', 'registration_drawn_event');
-			const head = uiu.el(event_box, 'div', 'registration_drawn_event_head');
-			const toggle = btsAdminButton(head, {
-				type: 'button',
-				'class': 'registration_drawn_toggle',
-				'aria-expanded': is_open ? 'true' : 'false',
-			});
-			uiu.el(toggle, 'span', 'registration_drawn_toggle_icon', is_open ? String.fromCharCode(9662) : String.fromCharCode(9656));
-			uiu.el(toggle, 'span', 'registration_drawn_toggle_label', event.name);
-			render_registration_control_status_counts(head, counts);
-			const table_holder = uiu.el(event_box, 'div', 'registration_drawn_table_holder');
-			if (!is_open) {
-				table_holder.hidden = true;
-			}
-			if (is_open) {
-				render_registration_control_table(table_holder, event, registration_control_entry_rows(event), {
-					editable: false,
-					columns: table_columns,
-				});
-			}
-			toggle.addEventListener('click', () => {
-				registration_drawn_open_event_key = is_open ? '' : event_key;
-				ui_registration_control();
-			});
+	function render_registration_xlsx_import(content, footer) {
+		const fields = btsUI.toolbar(content, '', 'stacked');
+		btsUI.notice(fields, {role:'note', text:'Öffne in BTP „Bericht → Meldungen“. Wähle bei Konkurrenzen und Feldern jeweils „Alle“ und klicke auf „Excel“. Wähle anschließend die exportierte Datei hier aus.'});
+		const input = btsUI.field(fields, {label:'Excel-Datei aus BTP',variant:'stacked',
+			description:'Ergänzt Rang, Punkte, Setzplatz, Vereins- und Verbandsdaten, Land und Meldedatum.',
+			attributes:{type:'file', accept:'.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}});
+		const status = uiu.el(fields, 'div', {class:'registration_xlsx_status',role:'status'});
+		render_registration_xlsx_import_status(status, curt.registration_xlsx_metadata);
+		const submit = btsUI.button.append(footer, {label:'Datei importieren',icon:'upload',variant:'primary',disabled:true});
+		input.addEventListener('change', () => { submit.disabled = !input.files.length; });
+		submit.addEventListener('click', () => {
+			submit.disabled = true;
+			upload_registration_xlsx(input, status);
 		});
 	}
 
@@ -18092,17 +17001,21 @@ function update_officials() {
 			return;
 		}
 		const file = input.files[0];
+		const tournament_key = curt.key;
+		input.disabled = true;
 		const reader = new FileReader();
 		uiu.text(status_el, 'Importiere ' + file.name + '...');
 		reader.readAsDataURL(file);
 		reader.onload = () => {
 			send_with_live_status({
 				type: 'registration_xlsx_upload',
-				tournament_key: curt.key,
+				tournament_key,
 				name: file.name,
 				data_url: reader.result,
 			}, (err, response) => {
 				input.value = '';
+				input.disabled = false;
+				if (curt?.key !== tournament_key) return;
 				if (err) {
 					uiu.text(status_el, 'XLSX konnte nicht importiert werden');
 					return cerror.net(err);
@@ -18116,12 +17029,13 @@ function update_officials() {
 				} else {
 					uiu.text(status_el, 'XLSX importiert');
 				}
-				ui_registration_control();
+				if (current_view === 'registration_control') ui_registration_control();
 			});
 		};
-		reader.onerror = (e) => {
-			uiu.text(status_el, 'XLSX konnte nicht gelesen werden');
-			alert('Failed to upload XLSX: ' + e);
+		reader.onerror = () => {
+			input.value = '';
+			input.disabled = false;
+			uiu.text(status_el, 'Die Datei konnte nicht gelesen werden. Bitte erneut auswählen.');
 		};
 	}
 
@@ -18134,42 +17048,38 @@ function update_officials() {
 		}).map(event => String(event.id ?? event.name));
 	}
 
-	function render_registration_dbv_import(parent) {
+	function render_registration_dbv_import(parent, footer) {
 		const tournament_key = curt.key;
 		if (!registration_dbv_import_states.has(tournament_key)) {
 			const family = registration_dbv_default_event_keys('u19').length ? 'u19' : 'o19';
 			registration_dbv_import_states.set(tournament_key, {
 				family, event_keys: registration_dbv_default_event_keys(family),
-				version: 'current', versions: [], open: false, busy: false, error: '',
+				version: 'current', versions: [], busy: false, error: '',
 			});
 		}
 		const state = registration_dbv_import_states.get(tournament_key);
-		const panel = btsUI.disclosure(parent, 'registration_dbv_import');
-		panel.open = state.open;
-		panel.addEventListener('toggle', () => { state.open = panel.open; });
-		uiu.el(panel, 'summary', {}, 'Punkte aus DBV-Rangliste beziehen');
-		const content = uiu.el(panel, 'div', 'registration_dbv_content');
-		uiu.el(content, 'p', {}, 'Standard: U19 für Jugendkonkurrenzen bis U19, O19 ab U22 und für die Altersklassen. Die Auswahl kann angepasst werden. Übernommen werden Rang und Punkte der jeweiligen Disziplin. Spieler ohne Ranglisteneintrag erhalten 0 Punkte; bei Paarungen werden die Spielerpunkte addiert.');
-		const controls = uiu.el(content, 'div', 'registration_dbv_controls');
-		const family_label = uiu.el(controls, 'label', {}, 'Rangliste ');
-		const family = uiu.el(family_label, 'select', { 'aria-label': 'DBV-Rangliste' });
+		uiu.empty(parent);
+		uiu.empty(footer);
+		const content = btsUI.toolbar(parent, '', 'stacked');
+		const controls = btsUI.toolbar(content);
+		const family = btsUI.field(controls,{label:'DBV-Rangliste', tag:'select', variant:'stacked'});
 		uiu.el(family, 'option', { value: 'u19' }, 'DBV U19');
 		uiu.el(family, 'option', { value: 'o19' }, 'DBV O19');
 		family.value = state.family;
-		const version_label = uiu.el(controls, 'label', {}, 'Stand ');
-		const version = uiu.el(version_label, 'select', { 'aria-label': 'Ranglistenstand' });
+		const version = btsUI.field(controls,{label:'Ranglistenstand', tag:'select', variant:'stacked'});
 		uiu.el(version, 'option', { value: 'current' }, 'Aktuelle Rangliste');
 		state.versions.filter(item => item.id !== 'current').forEach(item => uiu.el(version, 'option', { value: item.id }, item.label));
 		version.value = state.version;
 		const archive = btsAdminButton(controls, { type: 'button' }, 'Archiv laden');
-		const import_button = btsAdminButton(controls, { type: 'button' }, state.busy ? 'Lade Rangliste…' : 'Punkte übernehmen');
+		const import_button = btsUI.button.append(footer, {label:state.busy ? 'Rangliste wird geladen…' : 'Punkte übernehmen', icon:'download', variant:'primary'});
 		[family, version, archive, import_button].forEach(el => { el.disabled = state.busy; });
 		const refresh = () => {
-			if (curt.key === tournament_key && current_view === 'registration_control') ui_registration_control();
+			if (parent.isConnected && curt?.key === tournament_key) render_registration_dbv_import(parent, footer);
 		};
-		const scope = btsUI.fieldset(content,{className:'registration_dbv_scope',title:'Gilt für Disziplinen / Altersklassen'});
+		const scope = btsUI.fieldset(content,{className:'registration_dbv_scope',title:'Disziplinen und Altersklassen'});
 		scope.disabled = state.busy;
-		const shortcuts = uiu.el(scope, 'div', 'registration_dbv_controls');
+		uiu.el(scope, 'p', {}, 'Die Standardauswahl ordnet Jugendkonkurrenzen bis U19 der U19-Rangliste zu, alle übrigen der O19-Rangliste.');
+		const shortcuts = btsUI.toolbar(scope);
 		for (const [label, selected] of [
 			['Standardauswahl', () => registration_dbv_default_event_keys(state.family)],
 			['Alle', () => (curt.events?.events || []).map(event => String(event.id ?? event.name))],
@@ -18180,10 +17090,8 @@ function update_officials() {
 		const event_list = uiu.el(scope, 'div', 'registration_dbv_event_list');
 		for (const event of curt.events?.events || []) {
 			const key = String(event.id ?? event.name);
-			const label = uiu.el(event_list, 'label');
-			const checkbox = uiu.el(label, 'input', { type: 'checkbox', value: key });
-			checkbox.checked = state.event_keys.includes(key);
-			uiu.el(label, 'span', {}, event.name);
+			const checkbox = btsUI.native.checkbox(event_list,{label:event.name,checked:state.event_keys.includes(key)});
+			checkbox.value = key;
 			checkbox.addEventListener('change', () => {
 				state.event_keys = state.event_keys.filter(id => id !== key);
 				if (checkbox.checked) state.event_keys.push(key);
@@ -18220,11 +17128,14 @@ function update_officials() {
 				if (err) state.error = 'Import fehlgeschlagen: ' + err.message;
 				else if (curt.key === tournament_key) {
 					curt.registration_dbv_rankings = { ...curt.registration_dbv_rankings, ...response.rankings };
+					if (current_view === 'registration_control') ui_registration_control();
 				}
 				refresh();
 			});
 		});
-		const status = uiu.el(content, 'div', { 'class': 'registration_dbv_status', role: 'status', 'aria-live': 'polite' }, state.error);
+		btsUI.notice(content, {text:'Übernommen werden Rang und Punkte der gewählten Disziplinen. Ohne Ranglisteneintrag erhält ein Spieler 0 Punkte. Im Doppel zählt die Summe beider Spieler.'});
+		const status = uiu.el(content, 'div', {role:'status'});
+		if (state.error) btsUI.notice(status, {text:state.error,tone:'error'});
 		for (const source of Object.values(curt.registration_dbv_rankings || {})) {
 			uiu.el(status, 'p', {}, source.event_name + ' · ' + source.label + ': ' + source.matched_count + ' / ' + source.candidate_count +
 				' Spielermeldungen zugeordnet · abgerufen: ' + format_certificate_export_timestamp(source.imported_at));
@@ -18259,45 +17170,25 @@ function update_officials() {
 
 		const total_entries = open_draw_events.reduce((sum, event) => sum + sorted_registration_stages(event)
 			.reduce((stage_sum, stage) => stage_sum + (stage.entries || []).length, 0), 0);
-		const header = uiu.el(container, 'div', 'registration_control_header');
-		uiu.el(header, 'div', 'registration_summary registration_summary_ok',
-			total_entries + ' Meldungen vor Auslosung');
-		const header_actions = uiu.el(header, 'div', 'registration_control_actions');
+		const header = btsUI.card(container,{title:'Hauptfeld-Kontrolle', badgeText:total_entries + ' Meldungen vor Auslosung'});
+		const header_bar = btsUI.toolbar(header.body, '', 'split');
+		const header_actions = btsUI.toolbar(header_bar);
 		if (curt.btp_enabled) {
 			const fetch_btn = btsAdminButton(header_actions, {
 				type: 'button',
 			}, ci18n('update from BTP'));
 			fetch_btn.addEventListener('click', ui_btp_fetch);
 		}
-		const xlsx_group = uiu.el(header_actions, 'div', 'registration_xlsx_import');
-		const xlsx_label = uiu.el(xlsx_group, 'label', 'registration_xlsx_upload_button', 'Spielerdetails aus BTP importieren');
-		const xlsx_input = uiu.el(xlsx_label, 'input', {
-			type: 'file',
-			accept: '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-		});
-		const xlsx_help = uiu.el(xlsx_group, 'span', 'registration_xlsx_help');
-		btsAdminButton(xlsx_help, {
-			type: 'button',
-			'class': 'registration_xlsx_help_button',
-			'aria-label': 'Hinweis zum BTP-Import',
-		}, '?');
-		uiu.el(xlsx_help, 'span', 'registration_xlsx_help_text',
-			'In BTP: Bericht -> Meldungen. Im Dialog "Meldungen drucken" links bei den Konkurrenzen "Alle" und rechts bei den Feldern "Alle" auswaehlen. Dann unten auf Excel klicken und die gespeicherte .XLSX hier importieren. Der Import ergaenzt Rang, Punkte, Setzplatzdaten, Verein/Verband/Landesverband/Land und Meldedatum.');
-		const xlsx_status = uiu.el(xlsx_group, 'span', 'registration_xlsx_status');
-		render_registration_xlsx_import_status(xlsx_status, curt.registration_xlsx_metadata);
-		xlsx_input.addEventListener('change', () => upload_registration_xlsx(xlsx_input, xlsx_status));
-		render_registration_dbv_import(header_actions);
-		const reset_btn = btsAdminButton(header_actions, {
-			type: 'button',
-			'class': 'registration_clear_button',
-		}, 'Status zurücksetzen');
+		registration_import_action(header_actions, 'BTP-Import', 'upload', render_registration_xlsx_import);
+		registration_import_action(header_actions, 'DBV-Rangliste', 'sheet', render_registration_dbv_import);
+		const reset_btn = btsUI.button.append(header_bar, {label:'Status zurücksetzen',icon:'history',variant:'danger'});
 		reset_btn.addEventListener('click', reset_registration_player_statuses);
 
-		render_registration_drawn_overview(container, drawn_events, table_columns);
+		render_registration_collapsed_events(container, drawn_events, table_columns, true);
 		render_registration_control_event_group(container, 'Bereit zum Losen', ready_registration_events, table_columns, 'registration_event_group_ready');
 		render_registration_control_event_group(container, 'Meldung abgeschlossen', completed_registration_events, table_columns, 'registration_event_group_completed');
 		render_registration_control_event_group(container, 'Meldung geöffnet', opened_registration_events, table_columns, 'registration_event_group_opened');
-		render_registration_closed_overview(container, closed_registration_events, table_columns);
+		render_registration_collapsed_events(container, closed_registration_events, table_columns, false);
 	}
 
 	function expand_events_change(c) {
@@ -18360,24 +17251,6 @@ function update_officials() {
 		}
 	}
 
-	function update_registration_check_summary_from_dom() {
-		const container = uiu.qs('.registration_check_container');
-		if (!container) {
-			return;
-		}
-		const summary = container.querySelector('.registration_summary');
-		const rows = [...container.querySelectorAll('.registration_player_check')];
-		if (!summary) {
-			return;
-		}
-		const done = rows.filter((row) =>
-			row.classList.contains('registration_player_present') ||
-			row.classList.contains('registration_player_absent')
-		).length;
-		const visible = rows.filter((row) => !row.hidden).length;
-		const filter_suffix = visible === rows.length ? '' : ' | ' + visible + ' sichtbar';
-		uiu.text(summary, done + ' / ' + rows.length + ' bearbeitet' + filter_suffix);
-	}
 
 	function update_registration_player_status(c) {
 		apply_registration_player_status_to_tournament(c);
@@ -18394,23 +17267,7 @@ function update_officials() {
 		}
 		const key = c?.val?.key;
 		const status = c?.val?.status?.status || '';
-		uiu.qsEach('.registration_player_check', (row) => {
-			if (row.getAttribute('data-registration-status-key') !== key) {
-				return;
-			}
-			row.classList.remove('registration_player_present', 'registration_player_absent');
-			if (status) {
-				row.classList.add('registration_player_' + status);
-			}
-			row.querySelectorAll('.registration_status_button').forEach((button) => {
-				const is_active =
-					(status === 'present' && button.classList.contains('registration_status_present')) ||
-					(status === 'absent' && button.classList.contains('registration_status_absent'));
-				button.setAttribute('aria-pressed', is_active ? 'true' : 'false');
-			});
-		});
-		update_registration_other_present_badges();
-		update_registration_check_summary_from_dom();
+		updateAttendance(new Map([[key,status]]));
 	}
 
 	function update_registration_player_status_reset() {
@@ -18498,31 +17355,10 @@ function update_officials() {
 		}
 	}
 
-	function apply_registration_player_comment_change(c) {
-		if (!curt.registration_player_comments) {
-			curt.registration_player_comments = {};
-		}
-		const key = c?.val?.key;
-		const direction = c?.val?.direction;
-		if (!key || !direction) {
-			return;
-		}
-		if (!curt.registration_player_comments[key]) {
-			curt.registration_player_comments[key] = {};
-		}
-		if (c.val.comment) {
-			curt.registration_player_comments[key][direction] = c.val.comment;
-		} else {
-			delete curt.registration_player_comments[key][direction];
-			if (Object.keys(curt.registration_player_comments[key]).length === 0) {
-				delete curt.registration_player_comments[key];
-			}
-		}
-	}
 
 	function apply_registration_player_comment_read_change(c) {
 		const key = c?.val?.key;
-		const direction = c?.val?.direction;
+		const direction = c?.val?.slot || c?.val?.direction;
 		const comment = curt?.registration_player_comments?.[key]?.[direction];
 		if (!comment) {
 			return;
@@ -18553,31 +17389,10 @@ function update_officials() {
 		}
 	}
 
-	function apply_registration_stage_comment_change(c) {
-		if (!curt.registration_stage_comments) {
-			curt.registration_stage_comments = {};
-		}
-		const key = c?.val?.key;
-		const direction = c?.val?.direction;
-		if (!key || !direction) {
-			return;
-		}
-		if (!curt.registration_stage_comments[key]) {
-			curt.registration_stage_comments[key] = {};
-		}
-		if (c.val.comment) {
-			curt.registration_stage_comments[key][direction] = c.val.comment;
-		} else {
-			delete curt.registration_stage_comments[key][direction];
-			if (Object.keys(curt.registration_stage_comments[key]).length === 0) {
-				delete curt.registration_stage_comments[key];
-			}
-		}
-	}
 
 	function apply_registration_stage_comment_read_change(c) {
 		const key = c?.val?.key;
-		const direction = c?.val?.direction;
+		const direction = c?.val?.slot || c?.val?.direction;
 		const comment = curt?.registration_stage_comments?.[key]?.[direction];
 		if (!comment) {
 			return;
@@ -18626,16 +17441,6 @@ function update_officials() {
 		return loc.name === param_location;
 	}
 
-	function person_display_name(person) {
-		if (!person) {
-			return '';
-		}
-		if (person.name) {
-			return person.name;
-		}
-		const surname = person.lastname || person.surname || '';
-		return [person.firstname, surname].filter(Boolean).join(' ');
-	}
 
 	function split_person_name_parts(person) {
 		const firstname = (person && person.firstname ? person.firstname : '').trim();
@@ -18760,6 +17565,7 @@ function update_officials() {
 				return;
 			}
 			const check_in_locked = is_self_check_in_participant_locked(participant);
+			chip.setAttribute('aria-pressed',String(!!participant.checked_in));
 			chip.classList.toggle('self_check_in_chip_ready', !!participant.checked_in);
 			chip.classList.toggle('self_check_in_chip_waiting', !participant.checked_in);
 			chip.classList.toggle('self_check_in_chip_locked', check_in_locked);
@@ -18894,7 +17700,8 @@ function update_officials() {
 		const attrs = {
 			type: 'button',
 			'class': 'self_check_in_chip self_check_in_chip_' + (participant.checked_in ? 'ready' : 'waiting') + (participant.role_label ? ' self_check_in_chip_with_role' : '') + (check_in_locked ? ' self_check_in_chip_locked' : ''),
-			'data-role': participant.role,
+			'data-role': participant.role, 'data-bts-ui':'action-tile', 'data-variant':'attendance',
+			'aria-pressed':String(!!participant.checked_in),
 			'data-match_id': participant.match_id,
 			'data-participant_id': participant.participant_id,
 			'data-participant-key': participant.key,
@@ -18909,11 +17716,11 @@ function update_officials() {
 			chip.title = ci18n('match:player:entry_blocked', { event_name: match?.setup?.event_name || '', status: participant.entry_status });
 		}
 		if (participant.role_label) {
-			uiu.el(chip, 'span', 'self_check_in_chip_role', participant.role_label);
+			uiu.el(chip, 'span', {class:'self_check_in_chip_role','data-part':'role'}, participant.role_label);
 		}
 		const cached_fit = self_check_in_chip_fit_cache[participant.key];
 		const initial_label = cached_fit ? cached_fit.label : participant.label;
-		const name_el = uiu.el(chip, 'span', 'self_check_in_chip_name', initial_label);
+		const name_el = uiu.el(chip, 'span', {class:'self_check_in_chip_name','data-part':'name'}, initial_label);
 		chip._name_el = name_el;
 		chip._label_variants = participant.label_variants || [participant.label];
 		chip._participant_key = participant.key;
@@ -19010,12 +17817,7 @@ function update_officials() {
 		const measure_text_width = (text, font_size_px) => {
 			if (!self_check_in_measure_probe) {
 				self_check_in_measure_probe = document.createElement('span');
-				self_check_in_measure_probe.style.position = 'absolute';
-				self_check_in_measure_probe.style.visibility = 'hidden';
-				self_check_in_measure_probe.style.pointerEvents = 'none';
-				self_check_in_measure_probe.style.whiteSpace = 'nowrap';
-				self_check_in_measure_probe.style.left = '-99999px';
-				self_check_in_measure_probe.style.top = '0';
+				self_check_in_measure_probe.className = 'bts-ui-measure-probe';
 				document.body.appendChild(self_check_in_measure_probe);
 			}
 			const probe = self_check_in_measure_probe;
@@ -19189,16 +17991,6 @@ function update_officials() {
 		chips.setAttribute('data-columns', String(columns));
 		chips.setAttribute('data-rows', String(rows));
 		chips.setAttribute('data-has-officials', has_officials ? '1' : '0');
-		if (rows === 3) {
-			chips.style.setProperty('--self-check-in-chip-name-scale-row', '1.12');
-			chips.style.setProperty('--self-check-in-chip-box-scale-row', '1.04');
-		} else if (rows === 2) {
-			chips.style.setProperty('--self-check-in-chip-name-scale-row', '0.80');
-			chips.style.setProperty('--self-check-in-chip-box-scale-row', '0.98');
-		} else {
-			chips.style.setProperty('--self-check-in-chip-name-scale-row', '1');
-			chips.style.setProperty('--self-check-in-chip-box-scale-row', '1');
-		}
 		participants.forEach((participant) => render_self_check_in_chip(chips, participant, readOnly));
 		if (do_fit) {
 			schedule_fit_self_check_in_cards(card);
@@ -19356,6 +18148,7 @@ function update_officials() {
 	}
 
 	function ui_registration_control() {
+		cleitstand.unmount();
 		current_view = 'registration_control';
 		crouting.set('t/:key/registration_control', { key: curt.key });
 		render_show_toprow();
@@ -19364,8 +18157,8 @@ function update_officials() {
 		uiu.empty(main);
 		main.classList.remove('main_upcoming', 'main_self_check_in', 'main_registration', 'main_registration_control', 'main_accounting');
 		main.classList.add('main_registration', 'main_registration_control');
-		const container = uiu.el(main, 'div', 'registration_container registration_control_container');
-		uiu.el(container, 'h1', {}, 'Hauptfeld-Kontrolle');
+		cleitstand.navigation(document.querySelector('.toprow'), curt, '/registration_control', {syncBtp: ui_btp_fetch});
+		const container = uiu.el(main, 'div', 'registration_container registration_control_container page-registration-control');
 		render_registration_control(container);
 	}
 

@@ -33,7 +33,7 @@ var btsSpeechInfrastructure = (() => {
  const states = {ready:'Bereit',busy:'Beschäftigt',error:'Gestört',starting:'Modelle werden geladen',disabled:'Deaktiviert',missing_credentials:'Zugang fehlt',connecting:'Verbindung wird aufgebaut',apply_pending:'Übernahme ausstehend',unauthorized:'Zugang abgewiesen',unavailable:'Nicht erreichbar',timeout:'Zeitüberschreitung',invalid:'Antwort nicht unterstützt',unknown:'Status noch unbekannt'};
  const connectionState=view=>!view?'unknown':view.apply_pending?'apply_pending':!view.enabled?'disabled':view.status?.state||'unknown';
  const reachable=view=>!!view?.enabled&&!view.apply_pending&&['ready','busy','starting'].includes(connectionState(view));
- const tone=state=>state==='ready'?'connected':['error','missing_credentials','unauthorized','unavailable','timeout','invalid'].includes(state)?'error':state==='disabled'?'inactive':'waiting';
+ const tone=state=>state==='ready'?'success':['error','missing_credentials','unauthorized','unavailable','timeout','invalid'].includes(state)?'error':state==='disabled'?'neutral':'warning';
  function helperEndpoint(address,pageUrl) {
   try {
    const endpoint=new URL(address),page=new URL(pageUrl);
@@ -72,18 +72,18 @@ var btsSpeechInfrastructure = (() => {
  }
  function mount(root,{request,onPending=()=>{},onResult=()=>{},onDraft=()=>{}}) {
   root.classList.add('speech-infrastructure');
-  el(root,'p','speech-infrastructure-scope','Serverweit – diese Einstellungen und die Sprachhelfer gelten für alle Turniere dieses BTS.');
+  btsUI.notice(root,{className:'speech-infrastructure-scope',text:'Serverweit – diese Einstellungen und die Sprachhelfer gelten für alle Turniere dieses BTS.'});
   const connection=btsSettingsWorkspace.card(root,{title:'Hauptsprachserver',description:'Technische Verbindung zum Sprachserver',badge:'Serverweit'});
-  const state=el(connection,'p','speech-connection-state');state.setAttribute('role','status');
+  const state=btsUI.notice(connection,{className:'speech-connection-state'});
   const form=el(connection,'form','speech-connection-form');
   const enabled=btsSettingsWorkspace.field(form,{label:'Sprachserver verwenden',description:'Aktiviert die serverseitige Spracherzeugung für diese BTS-Instanz.',attributes:{name:'speech_connection_enabled',type:'checkbox',role:'switch'}});
   const url=btsSettingsWorkspace.field(form,{label:'Serveradresse',description:'Adresse aus Sicht des BTS-Rechners, zum Beispiel http://127.0.0.1:8077.',attributes:{name:'speech_connection_url',type:'url',required:'required',spellcheck:'false'}});
-  const hint=el(form,'p','speech-connection-hint','Die Konfiguration wird geladen …');
+  const hint=btsUI.notice(form,{className:'speech-connection-hint',inline:true,role:null,text:'Die Konfiguration wird geladen …'});
   const actions=el(form,'div','settings-card-actions');
   const save=btsUI.button.append(actions,{label:'Verbindung speichern',variant:'primary',type:'submit'});save.name='speech_connection_save';
   const test=btsUI.button.append(actions,{label:'Verbindung prüfen'});test.name='speech_connection_test';
   const reload=btsUI.button.append(actions,{label:'Einstellungen neu laden'});reload.name='speech_connection_reload';
-  const feedback=el(connection,'p','speech-connection-feedback');feedback.setAttribute('role','status');
+  const feedback=btsUI.notice(connection,{className:'speech-connection-feedback',inline:true,role:null});feedback.setAttribute('role','status');
   function message(value,status) {text(feedback,value);if(status)feedback.dataset.tone=tone(status);else feedback.removeAttribute('data-tone');}
   const helperBody=btsSettingsWorkspace.card(root,{title:'Sprachhelfer',description:'Weitere Rechner verbinden und gemeinsam mit dem Hauptsprachserver verwalten',badge:'Serverweit'});
   const helpers=mountHelpers(helperBody,{request});
@@ -148,34 +148,35 @@ var btsSpeechInfrastructure = (() => {
  function mountHelpers(root,{request}) {
   root.classList.add('speech-helper-settings');root.id='speech-helpers';
   const card=root.closest('.settings-card');
-  const availability=el(root,'p','speech-helper-availability');availability.id='speech-helper-availability';availability.setAttribute('role','status');
+  const availability=btsUI.notice(root,{className:'speech-helper-availability'});availability.id='speech-helper-availability';
   const controls=btsUI.fieldset(root,{className:'speech-helper-controls',variant:'plain'});controls.disabled=true;controls.setAttribute('aria-describedby',availability.id);
   root=controls;
-  el(root,'p','settings-speech-help','Sprachhelfer verbinden sich direkt mit dem Hauptsprachserver. Er verwaltet Aufträge, Vergabe und Wiederholungen sowie Qualitätsprüfung, Zuschnitt und Aufbereitung. Bestehende Helfer benötigen nach der Umstellung einen neuen Starter.');
+  btsUI.notice(root,{className:'settings-speech-help',inline:true,role:null,text:'Sprachhelfer verbinden sich direkt mit dem Hauptsprachserver. Er verwaltet Aufträge, Vergabe und Wiederholungen sowie Qualitätsprüfung, Zuschnitt und Aufbereitung. Bestehende Helfer benötigen nach der Umstellung einen neuen Starter.'});
   const instructions=btsUI.disclosure(root,'speech-helper-instructions');el(instructions,'summary','','Installation und Voraussetzungen');
   el(instructions,'p','','Windows 11: Die einzelne EXE herunterladen und öffnen. Das Helferfenster erklärt Änderungen, Speicherbedarf und Datenaustausch. CPU-Kerne und Modell-RAM-Abbruchgrenze werden dort gewählt; der Nutzer startet ausdrücklich. Downloadfortschritt, Status, Stoppen und Entfernen bleiben im Fenster erreichbar. Eine gesondert angebotene WSL-Einrichtung kann einen Windows-Neustart erfordern; BTP vorher speichern und beenden. Die EXE ist derzeit nicht digital signiert; Windows kann eine Herausgeberwarnung anzeigen.');
   el(instructions,'p','','Linux x86_64: Die SH-Datei herunterladen und mit bash BTS-Sprachhelfer-Linux.sh starten. Benötigt werden Python 3.8+ und Bubblewrap. Ein fehlendes Bubblewrap-Paket wird nach gesonderter Zustimmung über den Paketmanager installiert. Die Laufzeit verwendet mitgelieferte Bibliotheken; ARM wird noch nicht unterstützt. Das Menü bietet Ressourcenwahl, lokale Lastmessung, Starten und Entfernen. Strg+C stoppt die Arbeit.');
-  el(root,'p','settings-speech-help','Die Serveradresse wird automatisch übernommen. Der persönliche Starter erhält einen vom Sprachserver ausgestellten Helferzugang.');
+  btsUI.notice(root,{className:'settings-speech-help',inline:true,role:null,text:'Die Serveradresse wird automatisch übernommen. Der persönliche Starter erhält einen vom Sprachserver ausgestellten Helferzugang.'});
   const downloads=el(root,'div','settings-card-actions');
   const windows=btsUI.button.append(downloads,{label:'Windows-EXE herunterladen'}),linux=btsUI.button.append(downloads,{label:'Linux-SH herunterladen'});
   windows.name='speech_helper_windows';linux.name='speech_helper_linux';
-  const runtime=el(root,'p','settings-speech-help'),connection=el(root,'p','speech-helper-state');connection.setAttribute('role','status');
-  const tools=el(root,'div','speech-helper-tools');
-  const voiceLabel=el(tools,'label','','Teststimme '),voice=el(voiceLabel,'select');voice.name='speech_helper_voice';
+  const runtime=btsUI.notice(root,{className:'settings-speech-help',inline:true,role:null}),connection=btsUI.notice(root,{className:'speech-helper-state',inline:true,role:null});connection.setAttribute('role','status');
+  const tools=btsUI.toolbar(root,'speech-helper-tools');
+  const voice=btsUI.field(tools,{tag:'select',variant:'stacked',label:'Teststimme',attributes:{name:'speech_helper_voice'}});
   for(const [value,label] of [['hallensprecherin','Hallensprecherin'],['hallensprecher','Hallensprecher']]){const option=el(voice,'option','',label);option.value=value;}
+  const voicePicker=new btsUI.Dropdown(voice,{libraryButton:true,showSymbol:false});
   const test=btsUI.button.append(tools,{label:'Test an nächsten freien Helfer'});test.name='speech_helper_test';
-  el(root,'p','settings-speech-help','Das aktuelle Paket nutzt die CPU. Die lokale Lastmessung empfiehlt Ressourcen; der Nutzer übernimmt den Vorschlag ausdrücklich. „Pause“ beendet zuerst den laufenden Auftrag. „Trennen“ entzieht den Zugang und gibt einen offenen Auftrag wieder frei.');
-  const table=btsUI.table(root,'speech-helper-table',{fixed:true}),header=el(el(table,'thead'),'tr');
+  btsUI.notice(root,{className:'settings-speech-help',inline:true,role:null,text:'Das aktuelle Paket nutzt die CPU. Die lokale Lastmessung empfiehlt Ressourcen; der Nutzer übernimmt den Vorschlag ausdrücklich. „Pause“ beendet zuerst den laufenden Auftrag. „Trennen“ entzieht den Zugang und gibt einen offenen Auftrag wieder frei.'});
+  const table=btsUI.table(root,'speech-helper-table',{fixed:true,variant:'responsive'}),header=el(el(table,'thead'),'tr');
   for(const label of ['Rechner','Status','Auftrag','Erledigt','Aktionen'])el(header,'th','',label).scope='col';
   const body=el(table,'tbody'),empty=btsUI.empty(root,'','Noch kein Helfer angemeldet.');
   const details=btsUI.disclosure(root,'speech-helper-jobs');el(details,'summary','','Aufträge und Testaufnahmen');
-  el(details,'p','settings-speech-help','Testaufnahmen können hier angehört werden und werden nicht als reguläre Durchsage verwendet. Kontextaufnahmen sind erst nach der zentralen Qualitätsprüfung bereit.');
-  const jobRoot=el(details,'div'),feedback=el(root,'p','speech-helper-feedback');feedback.setAttribute('role','status');
+  btsUI.notice(details,{className:'settings-speech-help',inline:true,role:null,text:'Testaufnahmen können hier angehört werden und werden nicht als reguläre Durchsage verwendet. Kontextaufnahmen sind erst nach der zentralen Qualitätsprüfung bereit.'});
+  const jobRoot=el(details,'ul','bts-ui-task-list'),feedback=btsUI.notice(root,{className:'speech-helper-feedback',inline:true,role:null});feedback.setAttribute('role','status');
   const rows=new Map(),jobs=new Map(),pendingWorkers=new Set();let snapshot=null,origin='',disposed=false,busy=false,downloading=false,actionPending=false,lastAction=0,stale=true,serverAvailable=false,serverIdentity='',accessRevision=0;
   const capable=worker=>worker.online&&!worker.paused&&!worker.revoked&&!worker.update_required;
   function buttons() {
    const unavailable=!serverAvailable||stale;
-   card.classList.toggle('is-unavailable',unavailable);disabled(controls,unavailable);disabled(voice,unavailable);
+   card.classList.toggle('is-unavailable',unavailable);disabled(controls,unavailable);disabled(voice,unavailable);voicePicker.refresh();
    disabled(windows,unavailable||downloading||!snapshot?.runtime||!origin);disabled(linux,unavailable||downloading||!snapshot?.runtime||!origin);
    const reason=!serverAvailable?availability.textContent:stale?'Der Helferstatus ist noch nicht bestätigt.':!snapshot?.runtime?(errors[snapshot?.error]||'Das Laufzeitpaket fehlt auf dem Sprachserver.'):!origin?'Die Sprachserver-Adresse konnte nicht ermittelt werden.':downloading?'Der persönliche Starter wird heruntergeladen.':'';
    for(const button of [windows,linux])if(button.title!==reason)button.title=reason;
@@ -192,7 +193,7 @@ var btsSpeechInfrastructure = (() => {
    const address=snapshot.endpoint;
    origin=helperEndpoint(address,window.location.href);
    text(runtime,snapshot.runtime?'Laufzeit: '+(snapshot.runtime.size_bytes/1024**3).toFixed(1)+' GiB, einmaliger Download':errors[snapshot.error]||'Laufzeit derzeit nicht verfügbar.');
-   runtime.dataset.state=snapshot.runtime?'ready':'missing';
+   runtime.dataset.state=snapshot.runtime?'ready':'missing';runtime.dataset.tone=snapshot.runtime?'info':'warning';
    text(connection,snapshot.generation?.ready?'Verbunden · reguläre Aufträge werden automatisch verteilt':snapshot.generation?.reason==='helper_profile_mismatch'?'Helferpaket passt nicht zum Sprachserver. Paket auf dem Sprachserver neu erstellen und Starter erneut herunterladen.':'Wartet auf einen bereiten Hauptsprachserver für reguläre Aufträge.');
    hidden(empty,!!snapshot.workers.length);hidden(table,!snapshot.workers.length);
    const keep=new Set();
@@ -200,7 +201,8 @@ var btsSpeechInfrastructure = (() => {
     keep.add(worker.id);let row=rows.get(worker.id);
     if(!row){
      const node=el(body,'tr'),cells=['Rechner','Status','Auftrag','Erledigt','Aktionen'].map(label=>{const cell=el(node,'td');cell.dataset.label=label;return cell;});
-     const name=el(cells[0],'strong'),meta=el(cells[0],'small'),state=el(cells[1],'span','speech-helper-badge');
+     const name=el(cells[0],'strong'),meta=el(cells[0],'small'),state=btsUI.badge(cells[1],'',{className:'speech-helper-badge'});
+     cells[4].dataset.span='full';
      const controls=el(cells[4],'div','speech-helper-actions');
      const probe=btsUI.button.append(controls,{label:'Testaufnahme'}),pause=btsUI.button.append(controls,{label:'Pause'}),revoke=btsUI.button.append(controls,{label:'Trennen'});
      row={node,cells,name,meta,state,test:probe,pause,revoke};rows.set(worker.id,row);node.dataset.helperId=worker.id;
@@ -209,6 +211,7 @@ var btsSpeechInfrastructure = (() => {
      revoke.onclick=()=>act('speech_helper_control',{worker_id:worker.id,action:'revoke'},worker.id);
     }
     row.worker=worker;text(row.name,worker.name);text(row.meta,(worker.platform||'')+' · '+worker.threads+' CPU-Kerne · '+((worker.memory_limit_mib??3584)/1024).toLocaleString('de-DE')+' GiB Modell-RAM-Abbruchgrenze');
+    row.state.dataset.tone = worker.revoked || !worker.online ? 'neutral' : worker.update_required || worker.paused ? 'warning' : 'success';
     text(row.state,worker.revoked?'Zugang entzogen':!worker.online?'Nicht verbunden':worker.update_required?'Neuen Starter herunterladen':worker.job_id?'Arbeitet':worker.paused?'Pausiert':'Bereit');
     text(row.cells[2],worker.job_id?worker.text||worker.job_id.slice(0,8):'–');text(row.cells[3],String(worker.completed??0));btsUI.button.setLabel(row.pause,worker.paused?'Fortsetzen':'Pause');
     for(const button of [row.test,row.pause,row.revoke])hidden(button,!!worker.revoked);
@@ -218,11 +221,20 @@ var btsSpeechInfrastructure = (() => {
    const live=new Set(),labels={queued:'Wartet auf Helfer',processing:'Wird erzeugt',completed:'Bereit',failed:'Fehlgeschlagen',validating:'Zentrale Prüfung'};
    for(const job of snapshot.jobs||[]) {
     live.add(job.id);let row=jobs.get(job.id);
-    if(!row){const node=el(jobRoot,'article','speech-helper-job');row={node,title:el(node,'strong'),meta:el(node,'small'),text:el(node,'p'),error:el(node,'p'),audio:el(node,'audio')};row.audio.controls=true;row.audio.preload='none';jobs.set(job.id,row);}
+    if(!row){
+     row=btsUI.taskCard(jobRoot);
+     row.node.classList.add('speech-helper-job');
+     row.rank.hidden=true;
+     row.audio=el(row.node,'audio');
+     row.audio.controls=true;
+     row.audio.preload='none';
+     jobs.set(job.id,row);
+    }
     const worker=snapshot.workers.find(item=>item.id===job.worker_id);
     const label=job.kind==='source'&&job.state==='completed'?{ready:'Bereit',failed:'Nicht übernommen',checking:'Zentrale Prüfung eingeplant'}[job.publication]||'Wartet auf zentrale Prüfung':labels[job.state]||job.state;
-    text(row.title,label+' · '+(job.kind==='source'?'Kontextaufnahme':'Testaufnahme')+' · '+job.voice+(worker?' · '+worker.name:''));
-    text(row.meta,new Date(job.created_at).toLocaleString('de-DE')+' · Versuch '+(job.attempt||0)+(job.elapsed_ms?' · '+(job.elapsed_ms/1000).toFixed(1)+' Sekunden':''));text(row.text,job.text||'');text(row.error,job.error?errors[job.error]||'Der Auftrag ist fehlgeschlagen.':'');hidden(row.error,!job.error);
+    row.node.dataset.tone = job.error || job.state==='failed' ? 'error' : 'neutral';
+    text(row.status,label+' · '+(job.kind==='source'?'Kontextaufnahme':'Testaufnahme')+' · '+job.voice+(worker?' · '+worker.name:''));
+    text(row.meta,new Date(job.created_at).toLocaleString('de-DE')+' · Versuch '+(job.attempt||0)+(job.elapsed_ms?' · '+(job.elapsed_ms/1000).toFixed(1)+' Sekunden':''));text(row.text,job.text||'');text(row.reason,job.error?errors[job.error]||'Der Auftrag ist fehlgeschlagen.':'');hidden(row.reason,!job.error);
     hidden(row.audio,!job.audio_path);
     if(job.audio_path&&origin&&row.audio.paused&&(!row.audio.src||Number(row.audio.dataset.expires)<Date.now()/1000+30)){row.audio.src=origin+job.audio_path;row.audio.dataset.expires=new URL(row.audio.src).searchParams.get('expires');}
    }
@@ -263,7 +275,7 @@ var btsSpeechInfrastructure = (() => {
    hidden(connection,!available);buttons();if(changed&&available)void refresh();
   }
   const timer=setInterval(refresh,3000);buttons();
-  return {refresh,setConnection,dispose(){disposed=true;clearInterval(timer);for(const row of jobs.values())row.audio.pause();}};
+  return {refresh,setConnection,dispose(){disposed=true;clearInterval(timer);voicePicker.destroy();for(const row of jobs.values())row.audio.pause();}};
  }
  return {mount,monitor,statusText,helperEndpoint};
 })();

@@ -45,7 +45,7 @@
         for (const row of value.items) {
             let node = logRows.get(row.id);
             if (!node) { node = document.createElement('li'); logRows.set(row.id, node); }
-            const content = `<details data-bts-ui="disclosure"><summary><span data-bts-ui="badge" data-tone="${row.level === 'error' ? 'error' : row.level === 'warn' ? 'warning' : 'neutral'}">${esc(levels[row.level] || row.level)}</span><time>${esc(time(row.updated_at))}</time><span class="source">${esc(sources[row.source] || row.source)}${row.count > 1 ? ' · ' + row.count + '×' : ''}</span><strong>${esc(row.message.split('\n')[0].slice(0, 230))}</strong></summary><div class="log-body"><pre>${esc(row.message)}</pre><p>${esc([row.path, row.device_id ? 'Gerät ' + row.device_id : '', row.tournament_key, row.match_id ? 'Spiel-ID ' + row.match_id : '', row.court_id ? 'Feld ' + row.court_id : '', row.trace_id ? 'Vorgang ' + row.trace_id : '', row.version ? 'Version ' + row.version : ''].filter(Boolean).join(' · '))}</p>${row.client_ts ? `<p>Clientzeit: ${esc(time(row.client_ts))} · erstmals empfangen: ${esc(time(row.ts))}</p>` : ''}</div></details>`;
+            const content = `<details data-bts-ui="disclosure" data-variant="log"><summary><span data-bts-ui="badge" data-tone="${row.level === 'error' ? 'error' : row.level === 'warn' ? 'warning' : 'neutral'}">${esc(levels[row.level] || row.level)}</span><time>${esc(time(row.updated_at))}</time><span class="source">${esc(sources[row.source] || row.source)}${row.count > 1 ? ' · ' + row.count + '×' : ''}</span><strong>${esc(row.message.split('\n')[0].slice(0, 230))}</strong></summary><div class="log-body"><pre>${esc(row.message)}</pre><p>${esc([row.path, row.device_id ? 'Gerät ' + row.device_id : '', row.tournament_key, row.match_id ? 'Spiel-ID ' + row.match_id : '', row.court_id ? 'Feld ' + row.court_id : '', row.trace_id ? 'Vorgang ' + row.trace_id : '', row.version ? 'Version ' + row.version : ''].filter(Boolean).join(' · '))}</p>${row.client_ts ? `<p>Clientzeit: ${esc(time(row.client_ts))} · erstmals empfangen: ${esc(time(row.ts))}</p>` : ''}</div></details>`;
             const open = node.querySelector('details')?.open;
             if (node.dataset.revision !== String(row.revision)) { node.innerHTML = content; node.dataset.revision = row.revision; node.querySelector('details').open = !!open; }
             node.dataset.order = row.revision;
@@ -68,14 +68,70 @@
             live.add(page.id);
             let row = pageRows.get(page.id);
             if (!row) { row = document.createElement('tr'); pageRows.set(page.id, row); $('devices').appendChild(row); }
-            const content = `<td><strong>${esc(page.label)}</strong><small>${esc(page.device_id)}</small><small>${esc(page.address)} · Seite ${esc(page.id.slice(0, 8))}</small></td><td>${esc(roles[page.role] || page.role)}<small>${esc(page.path)}</small></td><td>${esc(page.tournament_key || '–')}<small>${esc([page.match_id ? 'Spiel-ID ' + page.match_id : '', page.court_id ? 'Feld ' + page.court_id : ''].filter(Boolean).join(' · '))}</small></td><td><span data-bts-ui="badge" data-tone="${page.online ? 'success' : 'error'}">${page.online ? 'Verbunden' : 'Getrennt'}</span><small>${esc(page.version)}</small><small>Letzter Kontakt: ${esc(time(page.last_seen))}</small></td><td><button data-reload="page" data-value="${esc(page.id)}">Seite neu laden</button><button data-reload="device" data-value="${esc(page.device_id)}">Gerät neu laden</button><button data-logs="${esc(page.id)}">Logs dieser Seite</button></td>`;
-            if (row._content !== content) { row.innerHTML = content; enhanceButtons(row); row._content = content; }
+            const content = `<td><strong>${esc(page.label)}</strong><small>${esc(page.device_id)}</small><small>${esc(page.address)} · Seite ${esc(page.id.slice(0, 8))}</small></td><td>${esc(roles[page.role] || page.role)}<small>${esc(page.path)}</small></td><td>${esc(page.tournament_key || '–')}<small>${esc([page.match_id ? 'Spiel-ID ' + page.match_id : '', page.court_id ? 'Feld ' + page.court_id : ''].filter(Boolean).join(' · '))}</small></td><td><span data-bts-ui="badge" data-tone="${page.online ? 'success' : 'error'}">${page.online ? 'Verbunden' : 'Getrennt'}</span><small>${esc(page.version)}</small><small>Letzter Kontakt: ${esc(time(page.last_seen))}</small></td><td data-span="full"><div data-bts-ui="toolbar" data-variant="compact"><button data-reload="page" data-value="${esc(page.id)}">Seite neu laden</button><button data-reload="device" data-value="${esc(page.device_id)}">Gerät neu laden</button><button data-logs="${esc(page.id)}">Logs dieser Seite</button></div></td>`;
+            if (row._content !== content) {
+                row.innerHTML = content;
+                const headings = row.closest('table').tHead.rows[0].cells;
+                Array.from(row.cells).forEach((cell, index) => { cell.dataset.label = headings[index].textContent; });
+                enhanceButtons(row);
+                row._content = content;
+            }
         }
         for (const [id, row] of pageRows) if (!live.has(id)) { row.remove(); pageRows.delete(id); }
         $('device-summary').textContent = new Set(pages.map(page => page.device_id)).size + ' Geräte · ' + pages.filter(page => page.online).length + ' Seiten verbunden';
-        $('commands').innerHTML = value.commands.map(command => `<article><div class="command-heading"><strong>${esc(time(command.at))} · ${esc(scopes[command.scope] || command.scope)} · ${command.targets.length} Seiten</strong>${command.targets.some(target => ['scheduled', 'waiting'].includes(target.state)) ? `<button data-cancel="${esc(command.id)}">Ausstehende abbrechen</button>` : ''}</div><ul>${command.targets.map(target => `<li><span>${esc(target.path)} · ${esc(target.page_id.slice(0, 8))}</span><strong>${esc(states[target.state] || target.state)}</strong>${target.reason ? `<span>${esc(target.reason)}</span>` : ''}${target.version ? `<small>Version ${esc(target.version)}</small>` : ''}</li>`).join('')}</ul></article>`).join('') || '<p class="empty" data-bts-ui="empty">Noch keine Neuladeaufträge.</p>';
-        enhanceButtons($('commands'));
+        renderCommands(value.commands);
         updateTargets();
+    }
+
+    const commandRows = new Map();
+
+    /**
+     * Update reload orders while keeping each disclosure open across live updates.
+     * @param {Array<object>} commands - Ordered reload commands from the diagnostics snapshot.
+     * @returns {void}
+     */
+    function renderCommands(commands) {
+        const container = $('commands');
+        const live = new Set(commands.map(command => command.id));
+        for (const [id, row] of commandRows) {
+            if (live.has(id)) continue;
+            row.details.remove();
+            commandRows.delete(id);
+        }
+        if (!commands.length) {
+            if (!container.firstElementChild) btsUILayout.empty(container, '', 'Noch keine Neuladeaufträge.');
+            return;
+        }
+        container.querySelector('[data-bts-ui="empty"]')?.remove();
+        commands.forEach((command, index) => {
+            let row = commandRows.get(command.id);
+            if (!row) {
+                const details = btsUILayout.disclosure(container, '', 'group');
+                const title = document.createElement('strong');
+                details.firstElementChild.append(title);
+                const content = document.createElement('div');
+                details.append(content);
+                const cancel = btsUIButton.append(content, {icon:'close', label:'Ausstehende abbrechen'});
+                cancel.dataset.cancel = command.id;
+                const list = document.createElement('ul');
+                content.append(list);
+                row = {details, title, cancel, list};
+                commandRows.set(command.id, row);
+            }
+            if (container.children[index] !== row.details) container.insertBefore(row.details, container.children[index] || null);
+            const title = time(command.at) + ' · ' + (scopes[command.scope] || command.scope) + ' · ' + command.targets.length + ' Seiten';
+            if (row.title.textContent !== title) row.title.textContent = title;
+            row.cancel.hidden = !command.targets.some(target => ['scheduled', 'waiting'].includes(target.state));
+            const signature = JSON.stringify(command.targets);
+            if (signature === row.signature) return;
+            row.signature = signature;
+            row.list.replaceChildren(...command.targets.map(target => {
+                const item = document.createElement('li');
+                item.textContent = [target.path, target.page_id.slice(0, 8), states[target.state] || target.state,
+                    target.reason, target.version && 'Version ' + target.version].filter(Boolean).join(' · ');
+                return item;
+            }));
+        });
     }
     function updateTargets() {
         const scope = $('reload-scope').value, value = $('reload-value').value;

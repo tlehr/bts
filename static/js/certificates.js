@@ -26,11 +26,11 @@ var btsCertificates = (() => {
   const manualContent = btsUI.fieldset(scroll,{className:'certificate-manual',variant:'panel'});manualContent.id = prefix + '-manual';manualContent.hidden = true;manualContent.setAttribute('role', 'tabpanel');manualContent.setAttribute('aria-labelledby', manualTab.id);manualTab.setAttribute('aria-controls', manualContent.id);
   const designOwner = btsUI.fieldset(scroll,{className:'certificate-designer',variant:'panel'});designOwner.id = prefix + '-design';designOwner.hidden = true;designOwner.setAttribute('role', 'tabpanel');designOwner.setAttribute('aria-labelledby', designTab.id);designTab.setAttribute('aria-controls', designOwner.id);
   el(content, 'p', 'certificate-export-intro', 'Exporteinstellungen werden automatisch gespeichert. Wählen Sie die Disziplinen für die gewünschte Datei aus.');
-  const footer = el(form, 'div', 'certificate-export-footer'), feedback = el(footer, 'div', 'certificate-export-feedback');
+  const footer = btsUI.toolbar(form, 'certificate-export-footer', 'sticky-actions'), feedback = el(footer, 'div', 'certificate-export-feedback');
   const selectionInfo = el(feedback, 'p', 'certificate-export-selection');selectionInfo.setAttribute('aria-live', 'polite');
   const hint = el(feedback, 'p', 'certificate-export-hint');hint.id = prefix + '-status';hint.setAttribute('role', 'status');hint.setAttribute('aria-live', 'polite');
   hint.tabIndex = 0;
-  const actions = el(footer, 'div', 'certificate-export-actions');
+  const actions = btsUI.toolbar(footer, 'certificate-export-actions', 'compact');
   function button(label,className,icon) {
    const node=btsUI.button.append(actions,{label,icon});
    node.classList.add(className);

@@ -38,13 +38,15 @@ var btsCertificateSelection = (() => {
    }
    return ranges.map(([first, last]) => first === last ? String(first) : first + '–' + last).join(', ');
   }
-  const heading = el(owner, 'div', 'certificate-selection-heading');el(heading, 'h2', '', 'Disziplinen');
+  const card = btsUI.card(owner,{title:'Disziplinen',headingClass:'certificate-selection-heading'});
+  owner = card.body;
+  const heading = card.heading;
   const allMenu = menu(heading, 'Weitere Aktionen für alle Disziplinen'), resetAll = resetButton(allMenu);
-  const note = el(owner, 'p', 'certificate-selection-note', '„Bereit“ bezieht sich auf die gewünschten Urkundenplätze, nicht auf den Abschluss aller Spiele.');
+  const note = btsUI.notice(owner, {className:'certificate-selection-note', inline:true, role:null, text:'„Bereit“ bezieht sich auf die gewünschten Urkundenplätze, nicht auf den Abschluss aller Spiele.'});
   note.id = prefix + '-note';
   const filters = btsUI.toolbar(owner,'certificate-filters','panel');filters.setAttribute('role', 'group');filters.setAttribute('aria-label', 'Disziplinen filtern');
   function select(label, name, choices, initial) {
-   const wrapper = el(filters, 'label');el(wrapper, 'span', '', label);const control = el(wrapper, 'select');control.name = name;
+   const control = btsUI.field(filters,{label,tag:'select',variant:'stacked',attributes:{name}});
    for (const [value, caption] of choices) {const option = el(control, 'option', '', caption);option.value = value;}
    control.value = initial;control.addEventListener('change', applyFilters);return control;
   }
@@ -67,7 +69,7 @@ var btsCertificateSelection = (() => {
   clearSelection.addEventListener('click', () => {for (const entry of entries.values()) entry.checkbox.checked = false;changed();});
   clearSelection.title = 'Die Auswahl aller Disziplinen aufheben, einschließlich ausgeblendeter Disziplinen.';
   const empty = btsUI.empty(owner,'certificate-empty');
-  const table = btsUI.table(owner, 'certificate-event-table');table.setAttribute('aria-label', 'Disziplinen für Urkunden auswählen');table.setAttribute('aria-describedby', note.id);
+  const table = btsUI.table(owner, 'certificate-event-table', {variant:'expandable',fixed:true});table.setAttribute('aria-label', 'Disziplinen für Urkunden auswählen');table.setAttribute('aria-describedby', note.id);
   // Explicit roles preserve table semantics when mobile rows use a grid layout.
   table.setAttribute('role', 'table');
   const head = el(table, 'thead'), headRow = el(head, 'tr');headRow.setAttribute('role', 'row');
@@ -106,21 +108,23 @@ var btsCertificateSelection = (() => {
    changed();
   }
   function build(option, key) {
-   const row = doc.createElement('tr');row.className = 'certificate-event-row';row.setAttribute('role', 'row');row.dataset.eventKey = key;
+   const row = doc.createElement('tr');row.className = 'certificate-event-row';row.setAttribute('role', 'row');row.dataset.eventKey = key;row.dataset.row = 'item';
    function cell(label, className) {const node = el(row, 'td', className);node.dataset.label = label;node.setAttribute('role', 'cell');return node;}
    const choice = cell('Auswahl', 'certificate-choice'), checkbox = el(choice, 'input');checkbox.type = 'checkbox';checkbox.dataset.certificateKey = key;
    checkbox.setAttribute('aria-label', option.label + ' für den Export auswählen');checkbox.addEventListener('change', changed);
-   const discipline = cell('Disziplin', 'certificate-discipline'), toggle = button(discipline, option.label, 'certificate-event-name');
-   const arrow = el(toggle, 'span', 'certificate-disclosure', '›');arrow.setAttribute('aria-hidden', 'true');
-   toggle.prepend(arrow);
+   const discipline = cell('Disziplin', 'certificate-discipline'), toggle = btsUI.button.append(discipline,{label:option.label,icon:'chevron',variant:'disclosure'});
+   toggle.classList.add('certificate-event-name');
    const name = toggle.querySelector('.bts-ui-button-label');toggle.setAttribute('aria-expanded', 'false');toggle.title = 'Platzierungen und weitere Details anzeigen';
+   choice.dataset.column = 'select';discipline.dataset.column = 'title';
    const source = el(discipline, 'small', 'certificate-event-source');
-   const status = el(cell('Platzierungen', 'certificate-places'), 'span');
+   const status = btsUI.badge(cell('Platzierungen', 'certificate-places'),'',{variant:'wrap'});
    const starters = cell('Starter', 'certificate-starters'), scheduled = cell('Letztes geplantes Spiel', 'certificate-scheduled');
    const scheduledDate = el(scheduled, 'span'), scheduledTime = el(scheduled, 'small');
    const exportCell = cell('Export', 'certificate-export-state'), actions = cell('Aktionen', 'certificate-event-actions');
+   actions.dataset.column = 'actions';
+   for (const cell of [starters,scheduled,exportCell]) cell.dataset.mobileLabel = cell.dataset.label;
    const rowMenu = menu(actions, 'Aktionen für ' + option.label,true), reset = resetButton(rowMenu, key, option.label);
-   const detailRow = doc.createElement('tr');detailRow.className = 'certificate-detail-row';detailRow.hidden = true;detailRow.setAttribute('role', 'row');
+   const detailRow = doc.createElement('tr');detailRow.className = 'certificate-detail-row';detailRow.dataset.row = 'detail';detailRow.hidden = true;detailRow.setAttribute('role', 'row');
    const detailCell = el(detailRow, 'td');detailCell.colSpan = 7;detailCell.setAttribute('role', 'cell');
    const panel = el(detailCell, 'div', 'certificate-event-details');panel.id = prefix + '-details-' + entries.size + '-' + (++sequence);
    panel.setAttribute('role', 'region');panel.setAttribute('aria-label', 'Details zu ' + option.label);toggle.setAttribute('aria-controls', panel.id);
@@ -212,6 +216,7 @@ var btsCertificateSelection = (() => {
    text(entry.name, option.label);entry.row.classList.toggle('is-split', !!option.is_age_class_split);
    text(entry.source, [option.is_age_class_split ? 'Separate Wertung aus ' + (option.source_event_name || option.event_name) : '', option.corrected_places?.length ? 'Urkundenkorrektur aktiv' : ''].filter(Boolean).join(' · '));entry.source.hidden = !entry.source.textContent;
    text(entry.status, entry.complete ? '✓ Plätze ' + placeRanges(available) + ' bereit' : '⚠ ' + (entry.missing ? 'Plätze ' + entry.missing + ' offen' : entry.unconfirmed + ' noch ungeklärt'));
+   entry.status.dataset.tone = entry.complete ? 'success' : 'warning';
    entry.status.className = entry.complete ? 'certificate-status-ready' : 'certificate-status-open';
    text(entry.starters, option.starter_count ? option.starter_count + (option.kind === 'double' ? ' Paare' : '') : '—');
    text(entry.scheduledDate, option.latest_scheduled_date ? formatDate(option.latest_scheduled_date + 'T00:00:00') : '—');text(entry.scheduledTime, option.latest_scheduled_time || '');

@@ -2,20 +2,11 @@
 .settings-display-panel { display:grid; gap:20px; min-width:0; }
 .settings-display-toolbar { display:flex; justify-content:flex-end; margin-bottom:18px; }
 .settings-display-list { display:grid; }
-.settings-display-profile { display:grid; grid-template-columns:320px minmax(0,1fr) auto; align-items:center; gap:18px; padding:18px 0; border-top:1px solid #edf1ee; }
 .settings-profile-renderer { position:fixed; top:0; left:-10000px; width:960px; height:540px; border:0; pointer-events:none; }
 .profile-input-preview { margin:0; background:#f3f6f5; font:20px Arial,sans-serif; }
 .profile-input-preview .display_setting_registration_tablet { padding:0; background:transparent; box-shadow:none; width:100%; }
 .profile-input-preview .display_setting_registration_screen { height:540px; border-radius:0; }
 .profile-input-preview .display_setting_registration_page { max-height:none; }
-.settings-display-profile-info { min-width:0; overflow-wrap:anywhere; }
-.settings-display-profile h3 { margin:0; font-size:14px; font-weight:600; }
-.settings-display-profile p { margin:5px 0 0; color:var(--muted); font-size:12px; }
-.settings-display-meta { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:8px; color:var(--muted); font-size:11px; }
-.settings-display-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; }
-.settings-display-help { padding:14px 18px; border:1px solid #dce5e3; border-radius:6px; background:#eef5f2; color:var(--muted); font-size:12px; line-height:1.6; }
-.settings-display-help a,.settings-display-legacy a { color:var(--brand); }
-.settings-display-legacy { margin:0; color:var(--muted); font-size:12px; }
 .page-settings .settings-branding { display:grid; grid-template-columns:minmax(0,320px) minmax(0,1fr); align-items:start; gap:24px; }
 /* BUP's idle screen uses a 70vh logo, a 22vmin court label and evenly spaced content. */
 .page-settings .settings-branding .logo_form { min-width:0; margin:0; }
@@ -28,8 +19,6 @@
 .display_setting_edit_dialog [hidden] { display:none!important; }
 .display_setting_edit_dialog .dialog-heading h2 { display:flex; align-items:center; gap:8px; }
 .display_setting_edit_dialog .edit_display_setting_container { display:grid; gap:20px; }
-.display_setting_edit_dialog .display_setting_section { min-width:0; margin:0; padding:20px; border:1px solid #dce5e3; border-radius:9px; background:#fff; }
-.display_setting_edit_dialog .display_setting_section_title { margin:0 0 16px; color:#213235; font-size:15px; }
 .display_setting_edit_dialog .display_setting_meta_section { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 24px; }
 .display_setting_edit_dialog .display_setting_meta_section>h4 { grid-column:1/-1; margin:0; }
 .display_setting_edit_dialog .display_setting_meta_section>[field_name=tablet_mode] { grid-column:1/-1; }
@@ -44,13 +33,9 @@
 .display_setting_edit_dialog .display_setting_preview_body { width:100%; overflow:hidden; }
 .display-setting-check-in-preview { position:relative; width:100%; aspect-ratio:16/9; overflow:hidden; border-radius:7px; background:#000; }
 .self-check-in-preview-frame { position:absolute; inset:0 auto auto 0; width:960px; height:540px; border:0; pointer-events:none; transform:scale(var(--self-check-in-preview-scale,1)); transform-origin:top left; }
-@media(max-width:1200px) { .settings-display-profile { grid-template-columns:320px minmax(0,1fr); } .settings-display-mark { grid-row:1/3; } .settings-display-actions { grid-column:2; justify-content:flex-start; } }
 @media(max-width:700px) {
  .page-settings .settings-branding { grid-template-columns:minmax(0,1fr); }
  .display_setting_edit_dialog .display_setting_meta_section { grid-template-columns:minmax(0,1fr); }
  .display_setting_edit_dialog .display_setting_preview_layout { grid-template-columns:minmax(0,1fr)!important; }
  .display_setting_edit_dialog .display-setting-content { padding:12px; }
- .display_setting_edit_dialog .display_setting_section { padding:14px; }
 }
-@media(max-width:700px) { .settings-display-profile { grid-template-columns:minmax(0,1fr); gap:12px; } .settings-display-mark { grid-row:auto; } .settings-display-actions { grid-column:1; } }
-@media(max-width:450px) { .settings-display-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); } }

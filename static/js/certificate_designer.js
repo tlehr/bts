@@ -52,15 +52,15 @@ var btsCertificateDesigner = (() => {
   const svg = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');svg.setAttribute('class', 'certificate-design-overlay');paper.append(svg);
   const inspector = el(workspace, 'aside', 'certificate-design-inspector');
   previewObserver.observe(inspector);
-  const bgHeading = el(inspector, 'h3', '', 'Hintergrund');bgHeading.id = 'certificate-background-' + tournamentKey;
+  const bgHeading = el(inspector, 'h3', 'bts-ui-subheading', 'Hintergrund');bgHeading.id = 'certificate-background-' + tournamentKey;
   const uploadLabel = el(inspector, 'label', 'certificate-background-upload', 'PDF oder Bild auswählen');
   const upload = el(uploadLabel, 'input');upload.type = 'file';upload.accept = 'application/pdf,image/png,image/jpeg,image/webp';upload.setAttribute('aria-label', 'Hintergrundvorlage hochladen');
-  const backgroundName = el(inspector, 'p', 'certificate-background-name'), removeBackground = button(inspector, 'Hintergrund entfernen');
-  el(inspector, 'p', 'certificate-design-help', 'Maximal 8 MB. Bei PDFs wird die erste Seite verwendet. Im DOCX-Export wird der Hintergrund als Bild eingefügt; Textfelder bleiben bearbeitbar.');
+  const backgroundName = btsUI.notice(inspector, {className:'certificate-background-name', inline:true, role:null}), removeBackground = button(inspector, 'Hintergrund entfernen');
+  btsUI.notice(inspector, {className:'certificate-design-help', inline:true, role:null, text:'Maximal 8 MB. Bei PDFs wird die erste Seite verwendet. Im DOCX-Export wird der Hintergrund als Bild eingefügt; Textfelder bleiben bearbeitbar.'});
   const previewOnlyLabel = el(inspector, 'label', 'certificate-background-preview-only'), previewOnly = el(previewOnlyLabel, 'input');previewOnly.type = 'checkbox';previewOnly.name = 'certificate_background_preview_only';
   el(previewOnlyLabel, 'span', '', 'Hintergrund nur in der Vorschau anzeigen');
-  const previewOnlyHelp = el(inspector, 'p', 'certificate-design-help', 'Für vorgedrucktes Briefpapier: PDF, DOCX, Probe-PDF und Druck enthalten nur die Textfelder. Beim Drucken die tatsächliche Größe (100 %) wählen.');previewOnlyHelp.id = 'certificate-background-preview-only-' + tournamentKey;previewOnly.setAttribute('aria-describedby', previewOnlyHelp.id);
-  el(inspector, 'h3', '', 'Druckbereich');
+  const previewOnlyHelp = btsUI.notice(inspector, {className:'certificate-design-help', inline:true, role:null, text:'Für vorgedrucktes Briefpapier: PDF, DOCX, Probe-PDF und Druck enthalten nur die Textfelder. Beim Drucken die tatsächliche Größe (100 %) wählen.'});previewOnlyHelp.id = 'certificate-background-preview-only-' + tournamentKey;previewOnly.setAttribute('aria-describedby', previewOnlyHelp.id);
+  el(inspector, 'h3', 'bts-ui-subheading', 'Druckbereich');
   const areaMode = choice(inspector, 'Druckbereich festlegen über', [['margins', 'Seitenabstände'], ['position', 'Position und Größe']]);areaMode.name = 'certificate_print_area_mode';
   const areaControls = {};
   for (const [mode, fields] of [['margins', [['left', 'Links (cm)'], ['top', 'Oben (cm)'], ['right', 'Rechts (cm)'], ['bottom', 'Unten (cm)']]], ['position', [['x', 'Position X (cm)'], ['y', 'Position Y (cm)'], ['width', 'Breite (cm)'], ['height', 'Höhe (cm)']]]]) {
@@ -71,9 +71,9 @@ var btsCertificateDesigner = (() => {
     input.addEventListener('change', () => {const proposed = proposedArea();areaError = proposed.error;if (areaError) {state();return;}mutate('print-area-' + kind, () => {model[kind] = btsCertificateDesign.setPrintArea(template(), proposed.area);});}, {signal});
    }
   }
-  el(inspector, 'p', 'certificate-design-help', 'Die Pfeile im Feld und die Pfeiltasten ändern um 0,1 cm, mit Umschalt um 1 cm. Genaue Werte bis 0,01 cm können direkt eingegeben werden.');
-  el(inspector, 'p', 'certificate-design-help', 'Alle Textpositionen beziehen sich auf die linke obere Ecke des Druckbereichs. Beim Vergrößern oder Verkleinern passen sich Feldpositionen und Feldgrößen proportional an. Der gestrichelte Rahmen wird nicht gedruckt.');
-  el(inspector, 'h3', '', 'Textfelder');
+  btsUI.notice(inspector, {className:'certificate-design-help', inline:true, role:null, text:'Die Pfeile im Feld und die Pfeiltasten ändern um 0,1 cm, mit Umschalt um 1 cm. Genaue Werte bis 0,01 cm können direkt eingegeben werden.'});
+  btsUI.notice(inspector, {className:'certificate-design-help', inline:true, role:null, text:'Alle Textpositionen beziehen sich auf die linke obere Ecke des Druckbereichs. Beim Vergrößern oder Verkleinern passen sich Feldpositionen und Feldgrößen proportional an. Der gestrichelte Rahmen wird nicht gedruckt.'});
+  el(inspector, 'h3', 'bts-ui-subheading', 'Textfelder');
   const fieldSelect = choice(inspector, 'Textfeld auswählen', []);fieldSelect.name = 'certificate_design_field';
   const fieldActions = el(inspector, 'div', 'certificate-field-actions'), add = fieldAction(fieldActions, 'Hinzufügen', 'Textfeld hinzufügen'), duplicate = fieldAction(fieldActions, 'Kopieren', 'Textfeld kopieren'), remove = fieldAction(fieldActions, 'Entfernen', 'Textfeld entfernen');
   fieldActions.setAttribute('role', 'group');fieldActions.setAttribute('aria-label', 'Textfeldaktionen');
@@ -85,7 +85,7 @@ var btsCertificateDesigner = (() => {
   const typography = el(properties, 'div', 'certificate-field-typography');
   const font = choice(typography, 'Schrift', Object.entries(btsCertificateDesign.FONTS).map(([key, value]) => [key, value.label]));
   const align = choice(typography, 'Textausrichtung im Feld', [['left', 'Links'], ['center', 'Zentriert'], ['right', 'Rechts']]);
-  el(properties, 'p', 'certificate-design-help', 'Alle Schriften stehen auf jedem Gerät zur Verfügung und werden in PDF und DOCX mitgespeichert. Die Darstellung in Word oder LibreOffice kann leicht abweichen.');
+  btsUI.notice(properties, {className:'certificate-design-help', inline:true, role:null, text:'Alle Schriften stehen auf jedem Gerät zur Verfügung und werden in PDF und DOCX mitgespeichert. Die Darstellung in Word oder LibreOffice kann leicht abweichen.'});
   const numbers = {};
   const positions = el(properties, 'div', 'certificate-field-numbers');
   for (const [key, caption, min, max] of [['size', 'Schriftgröße (pt)', 6, 120], ['x', 'Links im Druckbereich (cm)', 0, 100], ['y', 'Oben im Druckbereich (cm)', 0, 100], ['width', 'Breite (cm)', .4, 100], ['height', 'Höhe (cm)', .3, 100]]) {

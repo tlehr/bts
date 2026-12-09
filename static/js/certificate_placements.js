@@ -25,7 +25,7 @@ var btsCertificatePlacements = (() => {
   const edit=button(actions,'Urkundenplatzierungen korrigieren','certificate-placement-edit');edit.setAttribute('aria-expanded','false');
   const reset=button(actions,'Korrektur zurücknehmen','certificate-placement-reset');
   const marker=el(owner,'p','certificate-placement-corrected');
-  const fields=el(owner,'div','certificate-placement-fields');fields.hidden=true;
+  const fields=btsUI.card(owner,{variant:'group',className:'certificate-placement-fields'}).body;fields.hidden=true;
   let controls=[], limit=0;
   const close=()=>{fields.hidden=true;edit.setAttribute('aria-expanded','false');onEditing();};
   function refresh() {

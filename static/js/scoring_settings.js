@@ -24,15 +24,15 @@ var btsScoringSettings = (() => {
   const available = btsSettingsWorkspace.card(parent, {title:text('available'), description:text('available:hint'), badge:'0'});
   available.parentElement.classList.add('settings-scoring-formats');
   const availableCount = available.parentElement.querySelector('.settings-card-badge');
-  const noFormats = el(available, 'p', 'settings-scoring-empty', text('empty'));
+  const noFormats = btsUI.empty(available, 'settings-scoring-empty', text('empty'));
   const list = el(available, 'div', 'settings-scoring-format-list');
   const usage = btsSettingsWorkspace.card(parent, {title:text('assignments'), description:text('assignments:hint'), badge:'0'});
   usage.parentElement.classList.add('settings-scoring-assignments');
   const exceptionCount = usage.parentElement.querySelector('.settings-card-badge');
   const standard = el(usage, 'div', 'settings-scoring-standard');
   el(standard, 'span', '', text('default'));const standardName = el(standard, 'strong');
-  const noAssignments = el(usage, 'p', 'settings-scoring-empty');
-  const table = btsUI.table(usage,'settings-scoring-assignments-table',{fixed:true});
+  const noAssignments = btsUI.empty(usage, 'settings-scoring-empty');
+  const table = btsUI.table(usage,'settings-scoring-assignments-table',{fixed:true,variant:'responsive'});
   const heading = el(el(table, 'thead'), 'tr');
   const labels = [text('event'), text('stage'), text('format')];
   for (const label of labels) {const cell = el(heading, 'th', '', label);cell.scope = 'col';}
@@ -57,7 +57,7 @@ var btsScoringSettings = (() => {
    const info = el(header, 'div', 'settings-scoring-format-info');
    const name = el(info, 'h3');name.id = 'settings-scoring-name-' + id;root.setAttribute('aria-labelledby', name.id);
    const meta = el(info, 'div', 'settings-scoring-meta'), sets = el(meta, 'span');
-   const badge = el(meta, 'span', 'settings-scoring-default', text('default'));
+   const badge = btsUI.badge(meta, text('default'), {className:'settings-scoring-default',tone:'success'});
    const edit = cleitstand.actionButton(header, ruleText('edit'), 'edit', () => onEdit(id), {compact:true});
    edit.dataset.scoringFormatId = id;
    const rules = el(root, 'div', 'settings-scoring-rule-columns');
@@ -83,7 +83,8 @@ var btsScoringSettings = (() => {
   function createAssignment(key) {
    const row = el(body, 'tr');row.dataset.scoringAssignment = key;
    const cells = labels.map(label => {
-    const cell = el(row, 'td');el(cell, 'span', 'settings-scoring-mobile-label', label).setAttribute('aria-hidden', 'true');
+    const cell = el(row, 'td');cell.dataset.label = label;
+    if (label === labels[2]) cell.dataset.span = 'full';
     return el(cell, 'span', 'settings-scoring-assignment-value');
    });
    return {row, cells};

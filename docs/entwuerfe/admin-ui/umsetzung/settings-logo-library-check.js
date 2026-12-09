@@ -40,6 +40,18 @@ module.exports = async function({c,open,metrics,capture,check}) {
   document.querySelector('#settings-display-panel-display .settings-card h2').textContent==='Turnierlogo'&&
   !!document.querySelector('#settings-display-panel-display .settings-logo-library-button')&&
   !document.querySelector('.settings-general .settings-branding')&&!!document.querySelector('.logo_form input[type=file]'));
+ await run(()=>{
+  const original=FileReader.prototype.readAsDataURL, input=document.querySelector('.logo_form input[type=file]');
+  const files=new DataTransfer();files.items.add(new File(['x'],'Lesefehler.svg'));
+  try {
+   FileReader.prototype.readAsDataURL=function(){this.dispatchEvent(new Event('error'));};
+   input.files=files.files;input.dispatchEvent(new Event('change'));
+  } finally {FileReader.prototype.readAsDataURL=original;}
+ });
+ await verify('A file read failure identifies the file and allows choosing it again',()=>
+  document.querySelector('dialog:modal')?.textContent.includes('Lesefehler.svg')&&
+  !document.querySelector('.logo_form input[type=file]').files.length&&__logoUploads.length===0);
+ await run(()=>document.querySelector('dialog:modal .bts-confirm-accept').click());
  await run(()=>__logoOpen());
  await verify('The picker opens as a native modal and reports loading',()=>
   __logoDialog().matches(':modal')&&__logoDialog().textContent.includes('Logos werden geladen')&&

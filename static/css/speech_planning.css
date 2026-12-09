@@ -30,32 +30,6 @@ body {
 	font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
-button,
-select,
-input {
-	font: inherit;
-}
-
-button,
-select {
-	color: inherit;
-}
-
-button {
-	cursor: pointer;
-}
-
-button:focus-visible,
-summary:focus-visible,
-select:focus-visible {
-	outline: 3px solid #228e9b;
-	outline-offset: 3px;
-}
-
-button:disabled {
-	cursor: default;
-}
-
 [hidden] {
 	display: none !important;
 }
@@ -356,11 +330,6 @@ select {
 	overflow: hidden;
 }
 
-.diagram-tools {
-	padding: 12px 18px;
-	border-bottom: 1px solid var(--line);
-	background: #fafcfc;
-}
 
 .diagram-tools .diagram-selection {
 	margin-left: auto;
@@ -733,86 +702,14 @@ select {
 	margin-top: 2px;
 }
 
-details {
-	border-top: 1px solid var(--line);
-	margin-top: 15px;
-	padding-top: 12px;
-}
 
-summary {
-	cursor: pointer;
-	color: #4b666e;
-	font-size: 11px;
-	font-weight: 650;
-}
 
-details p,
-details li {
-	font-size: 11px;
-	color: var(--muted);
-	margin-top: 7px;
-}
 
-details ul {
-	padding-left: 17px;
-	margin: 0;
-}
 
 .queue .speech_plan_queue_summary {
 	font-size: 11px;
 	margin: 6px 0 17px;
 	color: var(--muted);
-}
-
-.queue-card {
-	border: 1px solid var(--line);
-	border-radius: 8px;
-	padding: 13px;
-	margin-top: 10px;
-	background: #fff;
-}
-
-.queue-card.current {
-	border-color: #e0b66a;
-	background: var(--amber-bg);
-}
-
-.queue-label {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	font-size: 10px;
-	color: var(--muted);
-	margin-bottom: 7px;
-}
-
-.queue-card.current .queue-label {
-	color: #9b681e;
-}
-
-.queue-card h3 {
-	font-size: 13px;
-}
-
-.queue-card p {
-	color: var(--muted);
-	font-size: 10px;
-	margin-top: 5px;
-	line-height: 1.6;
-}
-
-.queue-card .crumb {
-	margin-top: 9px;
-	padding-top: 8px;
-	border-top: 1px solid #e5dfd2;
-	font-size: 10px;
-	color: #6b6a5d;
-}
-
-.queue-card .jump {
-	display: block;
-	margin-top: 8px;
-	font-size: 10px;
 }
 
 .queue-blocked {
@@ -854,16 +751,7 @@ details ul {
 
 .detail > .panel + .panel { margin-top:18px; }
 
-.rules details {
-	margin: 0;
-	padding: 0;
-	border: 0;
-}
 
-.rules summary {
-	color: var(--ink);
-	font-size: 12px;
-}
 
 .rules-grid {
 	display: grid;
@@ -1128,9 +1016,6 @@ main.app {
 	grid-column: 1 / -1;
 }
 
-.games-tools {
-	padding: 16px 20px;
-}
 
 
 .games-tools label:has(.games-search) {
@@ -1222,8 +1107,7 @@ main.app {
 }
 
 @media (max-width: 480px) {
-	.games-tools,
-		.game-announcement summary > span {
+	.game-announcement summary > span {
 		display: block;
 		margin: 6px 0 0;
 	}
@@ -1247,11 +1131,6 @@ main.app {
 	scrollbar-gutter: auto;
 }
 
-.app .flow-trace {
-	margin: 0;
-	max-height: none;
-	overflow: visible;
-}
 
 .flow-node {
 	scroll-margin-top: 80px;
@@ -1326,6 +1205,9 @@ main.app {
 }
 
 .speech_plan_queue_list {
+	display: grid;
+	align-content: start;
+	gap: 10px;
 	min-height: 0;
 	list-style: none;
 	margin: 0;
@@ -1337,60 +1219,12 @@ main.app {
 	outline-offset: 3px;
 }
 
-.speech_plan_queue_item {
-	overflow-wrap: anywhere;
-}
-
-.speech_plan_queue_text {
-	white-space: pre-wrap;
-}
-
-.speech_plan_queue_item[data-current="true"] {
-	border-color: #e0b66a;
-	background: var(--amber-bg);
-}
-
-.speech_plan_queue_item[data-status="failed"] {
-	border-color: #ecc8c2;
-}
-
-.speech_plan_queue_status {
-	font-weight: 600;
-}
-
-.speech_plan_queue_meta {
-	font-size: 10px;
-	color: var(--muted);
-}
-
-.speech_plan_queue_reason {
-	margin-top: 9px;
-	padding-top: 8px;
-	border-top: 1px solid var(--line);
-	font-size: 10px;
-	color: #4a6269;
-}
-
 .speech_plan_queue[data-connected="false"] {
 	border-color: #dca098;
 }
 
-.queue-rules {
-	margin-top: 14px;
-	border-top: 1px solid var(--line);
-	padding-top: 11px;
-	color: var(--muted);
-	font-size: 10px;
-}
 
-.queue-rules summary {
-	cursor: pointer;
-	font-weight: 600;
-}
 
-.queue-rules p {
-	margin-top: 7px;
-}
 
 .now .speech_plan_bar {
 	height: 5px;
@@ -1401,21 +1235,8 @@ main.app {
 	overflow-wrap: anywhere;
 }
 
-.detail-content details {
-	margin-top: 14px;
-	color: var(--muted);
-	font-size: 11px;
-}
 
-.detail-content details summary {
-	cursor: pointer;
-	color: var(--ink);
-	font-weight: 600;
-}
 
-.detail-content details p {
-	margin-top: 8px;
-}
 
 @media (max-width: 760px) {
 	.speech_plan_follow_status {
@@ -1460,3 +1281,10 @@ main.app {
 .speech-planning-embedded :is(.plan,.queue) { position:static; max-height:none; }
 
 .speech-planning-embedded .view-switch { flex-wrap:wrap; max-width:100%; }
+
+.diagram-legend i[data-tone=success] { background:var(--green); }
+.diagram-legend i[data-tone=warning] { background:var(--amber); }
+.diagram-legend i[data-tone=active] { background:var(--teal); }
+.plan-total-hint { margin-top:8px; }
+.detail-eyebrow { margin-bottom:7px; }
+.detail-legend { margin:16px 0 0; }

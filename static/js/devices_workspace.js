@@ -58,7 +58,8 @@ var btsDevicesWorkspace = (() => {
   }
   function table(parent, headings, label) {
    const wrap = el(parent, 'div', 'devices-table-wrap');wrap.tabIndex = 0;wrap.setAttribute('role', 'region');wrap.setAttribute('aria-label', label);
-   const node = btsUI.table(wrap,'devices-table'), header = el(el(node, 'thead'), 'tr');
+   const node = btsUI.table(wrap,'devices-table');node.dataset.rows = 'connection';
+   const header = el(el(node, 'thead'), 'tr');
    for (const heading of headings) {const cell = el(header, 'th', '', heading);cell.scope = 'col';}
    return el(node, 'tbody');
   }
@@ -124,7 +125,7 @@ var btsDevicesWorkspace = (() => {
   const logLevel = field(filters, 'Schweregrad', 'log_level', 'select', [['','Alle Meldungen'], ...Object.entries(levels)]);
   const logTournament = field(filters, 'Turnier', 'log_tournament', 'select', [['','Alle Turniere'], [tournament().key, tournament().name || tournament().key]]);
   const since = field(filters, 'Von', 'log_since', 'datetime-local'), until = field(filters, 'Bis', 'log_until', 'datetime-local');
-  const targetBar = el(logCard.body, 'div', 'devices-log-target');targetBar.hidden = true;
+  const targetBar = btsUI.notice(logCard.body, {className:'devices-log-target', variant:'action'});targetBar.hidden = true;
   const targetLabel = el(targetBar, 'span');button(targetBar, 'Filter entfernen', 'close', () => {logTarget = null;targetBar.hidden = true;resetLogs();});
   const logControls = btsUI.toolbar(logCard.body, '', 'stacked');
   const logActions = btsUI.toolbar(logControls, 'devices-toolbar', 'compact');
@@ -140,14 +141,15 @@ var btsDevicesWorkspace = (() => {
    try {await rpc('diagnostics_verbose', {enabled:verbose.checked});await refresh();} catch (error) {if (!disposed) {verbose.checked = !verbose.checked;message(error.message, true);}}
    finally {busyControls.delete(verbose);if (!disposed) verbose.disabled = !freshness;}
   }, {signal});
-  const logSummary = el(logCard.body, 'p', 'devices-hint', 'Logs werden geladen …');logSummary.setAttribute('role', 'status');
+  const logSummary = btsUI.notice(logCard.body,{className:'devices-hint',inline:true,text:'Logs werden geladen …'});logSummary.setAttribute('role', 'status');
   const logError = btsUI.notice(logCard.body,{className:'devices-error',tone:'error',role:'alert'});logError.hidden = true;
   const logList = el(logCard.body, 'ol', 'devices-log-list'), emptyLogs = btsUI.empty(logCard.body,'devices-empty', 'Noch keine Meldungen geladen.');
+  logList.dataset.btsUi = 'log-list';
   const logPages = el(logCard.body, 'div', 'devices-log-pages'), loadOlder = button(logPages, 'Weitere 50 laden', null, () => void loadOlderLogs());logPages.hidden = true;
   for (const node of [logSource, logLevel, logTournament, since, until]) node.addEventListener('change', resetLogs, {signal});
   logSearch.addEventListener('input', () => {clearTimeout(searchTimer);searchTimer = setTimeout(resetLogs, 280);}, {signal});
   search.addEventListener('input', update, {signal});onlineFilter.addEventListener('change', update, {signal});
-  function message(value, error = false) {text(actionMessage, value);actionMessage.classList.toggle('is-error', error);actionMessage.hidden = !value;}
+  function message(value, error = false) {text(actionMessage, value);actionMessage.dataset.tone = error ? 'error' : 'success';actionMessage.classList.toggle('is-error',error);actionMessage.hidden = !value;}
   function rpc(type, values = {}) {
    if (disposed) return Promise.reject(new Error('Ansicht wurde geschlossen'));
    return new Promise((resolve, reject) => {
@@ -240,7 +242,7 @@ var btsDevicesWorkspace = (() => {
     const target = pageMatches(panel)[0];if (target) openLogs({page_id:target.id}, (panel.hostname || 'Gerät ' + panel.client_id) + ' · Browserseite');
    });
    const remove = button(actionButtons, 'Entfernen', 'trash', () => void removePanels([String(panel.client_id)]));
-   const error = el(actions, 'small', 'devices-row-error');error.setAttribute('role', 'status');
+   const error = btsUI.notice(actions,{className:'devices-row-error',tone:'error',inline:true});error.setAttribute('role', 'status');
    const node = {row,name,battery,badge,seen,ack,mode,profile,court,reload,logs,remove,error};
    profile.addEventListener('change', () => void save((tournament().displays || []).find(item => String(item.client_id) === String(panel.client_id)), 'displaysetting_id', profile.value, node), {signal});
    court.addEventListener('change', () => void save((tournament().displays || []).find(item => String(item.client_id) === String(panel.client_id)), 'court_id', court.value, node), {signal});
@@ -288,8 +290,8 @@ var btsDevicesWorkspace = (() => {
    purge.disabled = !freshness || pendingPanels.size > 0 || ![...panelsById.values()].some(item => !item.online);
   }
   function createBrowserGroup(id) {
-   const details = btsUI.disclosure(browserList, 'devices-browser-group');details.dataset.deviceId = id;
-   const summary = el(details, 'summary'), info = el(summary, 'span'), name = el(info, 'strong'), identity = el(info, 'small', 'devices-id', id), badge = el(summary, 'span');
+   const details = btsUI.disclosure(browserList, 'devices-browser-group', 'group');details.dataset.deviceId = id;
+   const summary = details.firstElementChild, info = el(summary, 'span'), name = el(info, 'strong'), identity = el(info, 'small', 'devices-id', id), badge = el(summary, 'span');
    identity.title = 'Kennung dieses Browserprofils';
    const content = el(details, 'div', 'devices-browser-content'), actions = el(content, 'div', 'devices-row-actions');
    const reload = button(actions, 'Alle Seiten dieses Geräts neu laden', 'refresh', () => void action('diagnostics_reload', {scope:'device',value:id}, reload, 'Neuladen für dieses Gerät vorgemerkt.'));
@@ -399,7 +401,7 @@ var btsDevicesWorkspace = (() => {
    for (const command of snapshot?.commands || []) {
     seen.add(command.id);let node = commandRows.get(command.id);
     if (!node) {
-     const details = btsUI.disclosure(commandList, 'devices-command'), summary = el(details, 'summary'), title = el(summary, 'strong'), state = el(summary, 'span'), content = el(details, 'div', 'devices-command-content');
+     const details = btsUI.disclosure(commandList, 'devices-command', 'group'), summary = details.firstElementChild, title = el(summary, 'strong'), state = el(summary, 'span'), content = el(details, 'div', 'devices-command-content');
      const cancel = button(content, 'Ausstehende abbrechen', 'close', () => void action('diagnostics_cancel', {id:command.id}, cancel, 'Ausstehendes Neuladen abgebrochen.'));
      node = {details,title,state,cancel,list:el(content, 'ul'),signature:''};commandRows.set(command.id, node);
     }
@@ -453,12 +455,12 @@ var btsDevicesWorkspace = (() => {
     let node = logRows.get(item.id);
     if (node && node.revision > item.revision) continue;
     if (!node) {
-     const row = el(logList, 'li'), details = btsUI.disclosure(row), summary = el(details, 'summary'), severity = el(summary, 'span'), timestamp = el(summary, 'time'), source = el(summary, 'span', 'devices-log-source'), title = el(summary, 'strong');
+     const row = el(logList, 'li'), details = btsUI.disclosure(row,'','log'), summary = el(details, 'summary'), severity = btsUI.badge(summary, '', {className:'devices-severity'}), timestamp = el(summary, 'time'), source = el(summary, 'span', 'devices-log-source'), title = el(summary, 'strong');
      const body = el(details, 'div', 'devices-log-body'), context = el(body, 'p'), message = el(body, 'pre');
      node = {row,details,severity,timestamp,source,title,context,message};logRows.set(item.id, node);
     }
     node.revision = item.revision;
-    text(node.severity, levels[item.level] || item.level);node.severity.className = 'devices-severity is-' + item.level;
+    text(node.severity, levels[item.level] || item.level);node.severity.dataset.tone = item.level === 'error' ? 'error' : item.level === 'warn' ? 'warning' : 'neutral';
     text(node.timestamp, time(item.updated_at));node.timestamp.dateTime = new Date(item.updated_at).toISOString();
     text(node.source, (sources[item.source] || item.source) + (item.count > 1 ? ' · ' + item.count + '×' : ''));
     text(node.title, item.message.split('\n')[0].slice(0,230));text(node.message, item.message);

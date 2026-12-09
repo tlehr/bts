@@ -105,6 +105,26 @@ module.exports=async function({c,open,check,click,metrics,capture}) {
  await check('Dismissing the receipt error returns to accounting without booking again',`!document.querySelector('.bts-confirm-dialog')&&!!document.querySelector('.page-accounting')&&__normalPaymentMessages.length===2`);
  await require('./accounting-receipt-check')({c,check,click,capture});
  await require('./accounting-invoice-layout-check')({c,check,click,capture});
+ await click('#accounting-tab-layout');
+ await c.evaluate(`(() => {
+  const input = document.querySelector('#accounting-document-code');
+  window.__previousCode = curt.accounting_document_code || '';
+  window.__codeChanges = [];
+  const original = send;
+  window.send = (message, callback) => {
+   if (message.type !== 'tournament_edit_prop' || message.field !== 'accounting_document_code') return original(message, callback);
+   __codeChanges.push(message.value);
+   callback(null);
+  };
+  input.value = 'test-42';
+  input.form.requestSubmit();
+ })()`);
+ await check('Existing documents require explicit confirmation before changing the billing code', `document.querySelector('.bts-confirm-dialog[open] .bts-confirm-title')?.textContent === 'Rechnungskürzel ändern?' && __codeChanges.length === 0`);
+ await click('.bts-confirm-cancel');
+ await check('Cancelling restores the previous billing code', `document.querySelector('#accounting-document-code').value === __previousCode && __codeChanges.length === 0`);
+ await c.evaluate(`(() => {const input = document.querySelector('#accounting-document-code'); input.value = 'test-42'; input.form.requestSubmit();})()`);
+ await click('.bts-confirm-accept');
+ await check('Confirming saves the normalized billing code once', `curt.accounting_document_code === 'TEST42' && __codeChanges.join(',') === 'TEST42'`);
  await click('.leitstand-nav a[href$="/preview/"]');
  await check('The board remains reachable from accounting',`!!document.querySelector('.page-leitstand')&&!document.querySelector('.main_accounting')`);
  assert(!c.events.some(event=>event.method==='Runtime.exceptionThrown'),'No browser exceptions');

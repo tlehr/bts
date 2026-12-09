@@ -155,6 +155,7 @@ function createSpeechQueue({ root, service, onSnapshot = () => {} }) {
     const jobs = btsUI.disclosure(root,'speech_queue_jobs');
     element(jobs, 'summary', '', 'Aufträge an den Sprachserver · Erzeugung und Verarbeitung');
     const list = element(jobs, 'ol', 'speech_queue_list');
+    list.dataset.btsUi = 'scroll-list';list.dataset.variant = 'ordered';
     list.setAttribute('aria-label', 'Sprachaufnahmen und Verarbeitung in Abarbeitungsreihenfolge');
     const feedback = element(root, 'p', 'speech_queue_feedback');
     feedback.setAttribute('aria-live', 'polite');
@@ -399,6 +400,7 @@ function createSpeechQueue({ root, service, onSnapshot = () => {} }) {
             row.node.dataset.operation = type;
             row.action.textContent = operation_labels[type];
             row.node.classList.toggle('speech_queue_current', item.current);
+            row.node.setAttribute('aria-current', String(!!item.current));
             row.order.textContent = item.current ? '▶' : item.position === null ?
                 (item.status === 'completed' ? '✓' : '–') : String(item.position);
             row.order.title = item.current ? 'Laufender Auftrag' : item.position === null ? '' : 'Platz in der Warteschlange';

@@ -73,13 +73,6 @@
 	background-image: url(../icons/rawinfo.svg);
 }
 
-.match_timer > .match_confirm_button {
-    min-height: 1.6em;
-    background-size: cover;
-    background-color: #00000000;
-    width: 2.3em;
-    background-image: url(../icons/confirm_match.svg);
-}
 
 .match_edit_dialog .dialog {
 	width: min(74rem, calc(100vw - 2rem));
@@ -278,12 +271,11 @@
 .match_preparation_call_button:hover,
 .match_begin_to_play_button:hover,
 .match_manual_call_button:hover,
-.match_scoresheet_button:hover,
-.match_confirm_button:hover {
+.match_scoresheet_button:hover {
 	opacity: 0.5;
 }
 
-.match_table {
+.match_table:not([data-bts-ui]) {
 	border-collapse: collapse;
 	width: 98%;
 	margin: 0 1% 0 1%;
@@ -527,8 +519,7 @@ match_preparation_call_button,
 match_begin_to_play_button,
 match_second_call_button,
 match_second_preparation_call_button,
-match_manual_call_button,
-.match_scoresheet_buttons {
+match_manual_call_button {
 	position: fixed;
 	left: 0;
 	width: 100%;
@@ -538,15 +529,6 @@ match_manual_call_button,
 	display: flex;
 	align-items: center;
 	justify-content: center;
-}
-.match_scoresheet_buttons > * {
-	display: block;
-}
-.match_scoresheet_buttons > button {
-	margin: 0 0 0 2vmin;
-	font-size: 5vmin;
-	padding: 0.1em 0.1em;
-	min-width: 5em;
 }
 
 .match_second_call_button > * , 
@@ -596,8 +578,7 @@ match_manual_call_button,
 }
 
 .player.entry_blocked,
-.player.entry_blocked_public,
-.self_check_in_chip.self_check_in_chip_entry_blocked {
+.player.entry_blocked_public {
 	background-color: #8b0000;
 	color: #fff;
 	cursor: not-allowed;
@@ -839,64 +820,6 @@ match_manual_call_button,
 
 .self_check_in_chips[data-has-officials="1"][data-rows="3"] {
 	grid-template-rows: 0.9fr 0.9fr 1.2fr;
-}
-
-.self_check_in_chip {
-	appearance: none;
-	border: 0;
-	border-radius: min(1.8rem, calc(0.9rem * var(--self-check-in-scale, 1) * var(--self-check-in-chip-box-scale, 1)));
-	padding: calc(0.2rem * var(--self-check-in-scale, 1) * var(--self-check-in-chip-box-scale, 1) * var(--self-check-in-chip-box-scale-row, 1)) calc(0.5rem * var(--self-check-in-scale, 1) * var(--self-check-in-chip-box-scale, 1) * var(--self-check-in-chip-box-scale-row, 1));
-	font: inherit;
-	color: #111;
-	display: inline-flex;
-	align-items: center;
-	gap: calc(0.25rem * var(--self-check-in-scale, 1) * var(--self-check-in-chip-box-scale, 1) * var(--self-check-in-chip-box-scale-row, 1));
-	cursor: pointer;
-	width: 100%;
-	max-width: 100%;
-	height: 100%;
-	min-width: 0;
-	overflow: hidden;
-}
-
-.self_check_in_chip_with_role {
-	flex-direction: column;
-	align-items: stretch;
-	justify-content: center;
-}
-
-.self_check_in_chip_waiting {
-	background: #ff8a80;
-}
-
-.self_check_in_chip_ready {
-	background: #a5d6a7;
-}
-
-.self_check_in_chip_locked {
-	cursor: not-allowed;
-	opacity: 0.55;
-}
-
-.self_check_in_chip_role {
-	font-size: calc(0.58rem * var(--self-check-in-scale, 1) * var(--self-check-in-chip-box-scale, 1) * var(--self-check-in-chip-box-scale-row, 1));
-	font-weight: bold;
-	text-transform: uppercase;
-	opacity: 0.8;
-	display: block;
-	line-height: 1;
-}
-
-.self_check_in_chip_name {
-	font-size: calc(clamp(0.95rem, calc(2vw * var(--self-check-in-scale, 1)), 1.8rem) * var(--self-check-in-chip-name-scale, 1) * var(--self-check-in-chip-name-scale-row, 1));
-	font-weight: bold;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	min-width: 0;
-	display: block;
-	width: 100%;
-	line-height: 1.2;
 }
 
 .self_check_in_container[data-match-count="1"] .self_check_in_title {

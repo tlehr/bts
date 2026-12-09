@@ -120,7 +120,7 @@ var btsCashRegister=(()=>{
     uiu.el(row,'strong',{},money(e.amount_cents/100));
     if(e.source==='manual') {
      const cancel=btsAdminButton(row, {type:'button'},'Stornieren');
-     cancel.addEventListener('click',async()=>{const reason=prompt('Stornogrund (keine tatsächliche Rückzahlung):');if(!reason?.trim()) return;cancel.disabled=true;
+     cancel.addEventListener('click',async()=>{const reason=await btsUI.dialog.reason({owner:cancel,title:'Buchung stornieren',message:'Es erfolgt keine tatsächliche Rückzahlung.',confirmLabel:'Stornieren',danger:true});if(!reason?.trim()) return;cancel.disabled=true;
       try {await save({action:'cancel',id:requestId(),target:e.id,reason});status.textContent='Kassenbewegung storniert.';} catch(error) {status.textContent=error.message;cancel.disabled=false;}});
     }
    }

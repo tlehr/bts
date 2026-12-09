@@ -18,7 +18,7 @@ var btsMaintenanceSettings = (() => {
   const maintenance = btsSettingsWorkspace.card(parent, {title:'Wartungsaktionen',description:'Feldzuweisungen und Spielerpausen dieses Turniers zurücksetzen.',badge:'Mit Bestätigung',badgeTone:'warning'});
   maintenance.parentElement.querySelector('.settings-card-badge').classList.add('settings-maintenance-confirmation-badge');
   const actions = el(maintenance,'div','settings-maintenance-actions');
-  const connection = el(maintenance,'p','settings-maintenance-connection');
+  const connection = btsUI.notice(maintenance,{className:'settings-maintenance-connection',variant:'action'});
   const connectionText = el(connection,'span');
   const connectionLink = btsUI.link(connection,{label:'BTP-Verbindung einstellen →',href:'/admin/t/' + encodeURIComponent(tournament().key) + '/edit/btp'});
   connectionLink.dataset.settingsTarget = 'btp';
@@ -94,7 +94,10 @@ var btsMaintenanceSettings = (() => {
    btsResetSelection.refresh(parent);
    const blocked = reason();
    const state = blocked ? 'blocked' : 'ready';
-   if (connection.dataset.state !== state) connection.dataset.state = state;
+   if (connection.dataset.state !== state) {
+    connection.dataset.state = state;
+    connection.dataset.tone = blocked ? 'warning' : 'success';
+   }
    text(connectionText,blocked ? blocked + ' Feldzuweisungen und Spielerpausen benötigen eine schreibende BTP-Verbindung.' : 'BTP ist schreibend verbunden. Beide Aktionen ändern auch die Daten in BTP.');
    for (const entry of entries.values()) {
     if (entry.availabilityError && entry.availabilityError !== blocked) {feedback(entry,'','success');delete entry.availabilityError;}

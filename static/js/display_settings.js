@@ -49,7 +49,7 @@ var btsDisplaySettings = (() => {
    const status = btsUI.notice(available,{className:'settings-display-error',tone:'error',role:'status',inline:true});status.hidden = true;
    groups.set(mode, {tab, panel, select:selectBox, options:new Map(), field, list, empty, count:heading.querySelector('.settings-card-badge'), status});
   }
-  const help = el(parent, 'div', 'settings-display-help');
+  const help = btsUI.notice(parent,{className:'settings-display-help',role:null});
   el(help, 'span', '', 'Halle, Felder und Profil eines konkreten Geräts weist du unter „Geräte & Logs“ zu. ');
   link(help, '/admin/t/' + encodeURIComponent(tournament().key) + '/devices', 'Gerätezuordnung öffnen →');
   const legacy = el(groups.get('display').panel, 'p', 'settings-display-legacy');
@@ -83,11 +83,11 @@ var btsDisplaySettings = (() => {
    });
   }
   function createEntry(id) {
-   const root = doc.createElement('article');root.className = 'settings-display-profile';root.dataset.displaysettingId = id;
+   const root = doc.createElement('article');root.className = 'settings-display-profile';root.dataset.displaysettingId = id;root.dataset.btsUi = 'media-row';
    const mark = btsUI.preview(root,{variant:'device',className:'settings-display-mark'});mark.setAttribute('aria-hidden', 'true');mark.inert = true;mark.dataset.previewState = 'loading';
    const info = el(root, 'div', 'settings-display-profile-info'), name = el(info, 'h3'), mode = el(info, 'p');
    const meta = el(info, 'div', 'settings-display-meta'), standard = btsUI.badge(meta,'Standardprofil',{className:'settings-display-default',tone:'success'}), used = el(meta, 'span');
-   const actions = el(root, 'div', 'settings-display-actions');
+   const actions = btsUI.toolbar(root,'settings-display-actions','compact');
    const edit = cleitstand.actionButton(actions, 'Bearbeiten', 'edit', () => onEdit(id), {compact:true});
    const copy = cleitstand.actionButton(actions, 'Kopieren', 'copy', () => onCopy(id), {compact:true});
    const removeButton = cleitstand.actionButton(actions, 'Löschen', 'trash', () => {void remove(id, removeButton);}, {compact:true});

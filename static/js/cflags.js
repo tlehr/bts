@@ -1,21 +1,30 @@
+/* eslint-env browser */
 'use strict';
 
 var cflags = (() => {
 
-function show_flag(e) {
-	const img = e.target;
-	alert(img.getAttribute('title') + ' (' + img.getAttribute('data-nationality') + ')');
-}
-
+/**
+ * Append a keyboard-accessible country flag with its localized country name.
+ * @param {HTMLElement} parentNode - Container for the flag.
+ * @param {string} nationality - Country code used for the flag image.
+ * @returns {HTMLButtonElement} Button retained during live row updates.
+ */
 function render_flag_el(parentNode, nationality) {
-	const img = uiu.el(parentNode, 'img', {
-		style: 'height:1em;width:1em;vertical-align:text-top;',
-		src: '/static/flags/' + (nationality || 'unknown') + '.svg',
-		alt: nationality || '??',
-		title: nationality ? countries.lookup(nationality) : '??',
-		'data-nationality': nationality,
+	const code = nationality || '??';
+	const country = nationality ? countries.lookup(nationality) : 'Unbekannt';
+	const img = parentNode.ownerDocument.createElement('img');
+	img.src = '/static/flags/' + (nationality || 'unknown') + '.svg';
+	img.alt = '';
+	const button = btsUI.button.append(parentNode, {
+		label: country + ' (' + code + ')', icon:img, iconOnly:true, variant:'image-inline',
 	});
-	img.addEventListener('click', show_flag);
+	button.dataset.nationality = code;
+	button.addEventListener('click', event => {
+		event.stopPropagation();
+		btsUI.dialog.confirm({owner:button, returnFocus:button, title:'Nationalität',
+			message:country + ' (' + code + ')', confirmLabel:'Schließen', acknowledge:true});
+	});
+	return button;
 }
 
 return {
@@ -29,7 +38,7 @@ return {
 /*@DEV*/
 if ((typeof module !== 'undefined') && (typeof require !== 'undefined')) {
 	var countries = require('./countries');
-	var uiu = require('../bup/js/uiu');
+	var btsUI = require('../ui-library/ui-library');
 
     module.exports = cflags;
 }

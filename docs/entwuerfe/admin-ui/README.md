@@ -4,6 +4,8 @@ Stand: 27. Oktober 2026. Die verlinkten Mockups bleiben eine simulierte Diskussi
 
 Die [Bestandsaufnahme für eine gemeinsame UI Library](ui-library-bestandsaufnahme.md) erfasst wiederkehrende Elemente der produktiven Adminoberfläche und beschreibt die schrittweise Übernahme mit Komponentenkatalog und gelber Markierung.
 
+Die [Checkliste der Adminseiten](seiten-checkliste.md) dokumentiert den CSS-Durchgang pro Seite und die bereits erledigten Teilarbeiten.
+
 ## Vorschau öffnen
 
 - Galerie: `/static/mockups/admin/index.html`

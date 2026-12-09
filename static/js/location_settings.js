@@ -30,15 +30,16 @@ var btsLocationSettings = (() => {
   }
   const halls = el(parent, 'div', 'locations_div');
   const empty = btsSettingsWorkspace.card(halls, {title:'Spielorte', description:'Darstellung und Durchsagentexte je Spielort.'});
-  el(empty, 'p', 'settings-location-hint', 'Noch keine Spielorte vorhanden. Spielorte und Felder werden aus den Turnierdaten übernommen.');
+  btsUI.notice(empty, {className:'settings-location-hint', inline:true, role:null, text:'Noch keine Spielorte vorhanden. Spielorte und Felder werden aus den Turnierdaten übernommen.'});
   const emptyCard = empty.parentElement;
   const courtBody = btsSettingsWorkspace.card(parent, {title:'Felder', description:'Verfügbarkeit und Plätze für technische Offizielle je Feld.', badge:'0'});
   courtBody.parentElement.classList.add('settings-courts-card');
   const courtCount = courtBody.parentElement.querySelector('.settings-card-badge');
-  const hint = el(courtBody, 'p', 'settings-location-hint');
+  const hint = btsUI.notice(courtBody, {className:'settings-location-hint', inline:true, role:null});
   link(courtBody, 'officials', 'Tabletbedienung & Offizielle einstellen →');
-  const noCourts = el(courtBody, 'p', 'settings-location-empty', 'Noch keine Felder vorhanden.');
-  const table = btsUI.table(courtBody,'courts_table settings-courts-table',{fixed:true});
+  const noCourts = btsUI.notice(courtBody, {className:'settings-location-empty', inline:true, role:null, text:'Noch keine Felder vorhanden.'});
+  const table = btsUI.table(courtBody,'courts_table settings-courts-table',{fixed:true,variant:'responsive'});
+  table.dataset.columns = '3';
   const header = el(el(table, 'thead'), 'tr');
   for (const label of ['Feld', 'Aktiv', 'Schiedsrichter', 'Aufschlagrichter']) el(header, 'th', '', label).scope = 'col';
 
@@ -114,7 +115,7 @@ var btsLocationSettings = (() => {
    entry.meetingRow = entry.inputs.meetingpoint_announcement.closest('.settings-row');
    entry.meetingHint = el(entry.meetingRow.querySelector('.settings-row-info'), 'p', 'settings-field-description');
    link(entry.meetingHint, 'calls', 'Meetingpoint unter Aufrufe aktivieren →');
-   el(body, 'p', 'settings-location-hint', 'Mit {Einzahl/Mehrzahl} passt sich die Ansage an einzelne Personen und Doppelpaare an.');
+   btsUI.notice(body, {className:'settings-location-hint', inline:true, role:null, text:'Mit {Einzahl/Mehrzahl} passt sich die Ansage an einzelne Personen und Doppelpaare an.'});
    entry.error = status(body, 'Erneut speichern', () => saveLocation(entry));
    const details = btsUI.disclosure(body,'settings-location-preview', 'panel');
    el(details, 'summary', '', 'Durchsagenvorschau');
@@ -148,9 +149,10 @@ var btsLocationSettings = (() => {
   }
   function createGroup(id) {
    const body = el(table, 'tbody');body.dataset.courtLocation = id;
-   const heading = el(body, 'tr', 'settings-court-location'), cell = el(heading, 'th');cell.colSpan = 4;cell.scope = 'rowgroup';
+   const heading = el(body, 'tr', 'settings-court-location'), cell = el(heading, 'th');cell.colSpan = 4;cell.scope = 'rowgroup';cell.dataset.variant = 'group-heading';
    const mark = el(cell, 'span', 'settings-location-mark');mark.setAttribute('aria-hidden', 'true');
    const name = el(cell, 'span'), count = el(cell, 'span', 'settings-court-location-count');
+   count.dataset.part = 'count';
    const group = {body, heading, mark, name, count};groups.set(id, group);return group;
   }
   function saveCourt(entry, field, value) {
@@ -166,11 +168,11 @@ var btsLocationSettings = (() => {
   }
   function createCourt(id, group) {
    const row = el(group.body, 'tr');row.dataset.courtId = id;
-   const title = el(row, 'th');title.scope = 'row';const name = el(title, 'span');
-   const error = el(title, 'span', 'settings-court-error');error.setAttribute('role', 'status');
+   const title = el(row, 'th');title.dataset.span='full';title.scope = 'row';const name = el(title, 'span');
+   const error = btsUI.notice(title, {className:'settings-court-error', inline:true, role:null});error.setAttribute('role', 'status');
    const entry = {id, row, name, controls:{}, error:message => text(error, message)};
    for (const [field, inputName, label] of [['is_active', 'active_cb', 'Aktiv'], ['has_umpire', 'umpire_cb', 'Schiedsrichter'], ['has_service_judge', 'service_judge_cb', 'Aufschlagrichter']]) {
-    const cell = el(row, 'td');el(cell, 'span', 'settings-court-mobile-label', label).setAttribute('aria-hidden', 'true');
+    const cell = el(row, 'td');el(cell, 'span', 'settings-court-mobile-label bts-ui-cell-label', label).setAttribute('aria-hidden', 'true');
     const controls = el(cell, 'div', 'settings-row-control');
     const input = btsUI.switch.create({document:doc,name:inputName});controls.append(input);input.dataset.courtId = id;
     input.addEventListener('change', () => saveCourt(entry, field, input.checked));entry.controls[field] = input;

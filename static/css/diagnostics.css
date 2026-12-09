@@ -58,19 +58,6 @@ nav {
 	margin: 22px 0;
 }
 
-summary:focus-visible {
- outline: 3px solid #2b8595;
- outline-offset: 2px;
-}
-
-section {
-	border: 1px solid #d6e0e4;
-	border-radius: 10px;
-	background: white;
-	padding: 20px;
-	min-width: 0;
-}
-
 [hidden] {
 	display: none !important;
 }
@@ -89,102 +76,9 @@ label:has(input[type=checkbox]) {
 	align-items: center;
 }
 
-.hint,
-small,
-#log-summary,
-#device-summary {
-	color: #5e7681;
-	font-size: 12px;
-}
-
-#logs {
-	list-style: none;
-	padding: 0;
-	margin: 20px 0 0;
-}
-
-#logs li {
-	border-top: 1px solid #e0e7eb;
-}
-
-summary {
-	cursor: pointer;
-	padding: 13px 6px;
-}
-
-summary > * {
-	margin-right: 12px;
-}
-
-summary strong {
-	font-size: 13px;
-	font-weight: 500;
-	overflow-wrap: anywhere;
-}
-
-summary time,
-.source {
-	color: #60747e;
-	font-size: 12px;
-}
-
-.log-body {
-	padding: 0 10px 12px;
-}
-
-pre {
-	white-space: pre-wrap;
-	overflow-wrap: anywhere;
-	font: 12px/1.6 monospace;
-	background: #f5f7f9;
-	padding: 14px;
-	border-radius: 6px;
-}
-
-.log-body p {
-	font-size: 12px;
-	color: #536d78;
-	overflow-wrap: anywhere;
-}
-
 td small {
 	display: block;
 	margin-top: 6px;
-}
-
-td button {
-	margin-bottom: 6px;
-}
-
-article {
-	padding: 14px;
-	background: #f6f9fa;
-	border: 1px solid #dce4e8;
-	border-radius: 8px;
-	margin: 12px 0;
-}
-
-.command-heading {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: 10px;
-}
-
-article ul {
-	padding: 0;
-	list-style: none;
-}
-
-article li {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 12px;
-	border-top: 1px solid #dce4e8;
-	padding: 10px 0;
-	font-size: 12px;
-	overflow-wrap: anywhere;
 }
 
 @media (max-width: 850px) {
@@ -193,39 +87,9 @@ article li {
 		padding: 12px;
 	}
 
-	section {
-		padding: 12px;
-	}
-
 	header {
 		flex-direction: column;
 		align-items: start;
-	}
-
-	table,
-	tbody,
-	tr,
-	td {
-		display: block;
-	}
-
-	thead {
-		display: none;
-	}
-
-	tr {
-		border-bottom: 2px solid #cad8de;
-		padding-bottom: 12px;
-	}
-
-	td {
-		border: 0;
-		padding: 7px 0;
-	}
-
-	td button {
-		display: inline-block;
-		margin: 0 5px 5px 0;
 	}
 
 	.toolbar {
@@ -234,10 +98,5 @@ article li {
 
 	label {
 		max-width: 100%;
-	}
-
-	summary > * {
-		display: inline-block;
-		margin-bottom: 6px;
 	}
 }

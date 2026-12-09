@@ -1,4 +1,4 @@
-/* global cleitstand, btsSettingsWorkspace, btsDialogActions */
+/* global btsUI, cleitstand, btsSettingsWorkspace, btsDialogActions */
 'use strict';
 // eslint-disable-next-line no-unused-vars -- Loaded by the tournament settings page.
 var btsRandomResultsSettings = (() => {
@@ -18,18 +18,19 @@ var btsRandomResultsSettings = (() => {
   const number = btsSettingsWorkspace.field(card,{label:'Letzte Spielnummer',attributes:{type:'number',min:1,step:1,name:'random_results_number'}});
   const time = btsSettingsWorkspace.field(card,{label:'Datum und Uhrzeit',description:'Es gilt die geplante Startzeit im BTP-Spielplan, einschließlich der angegebenen Minute.',
    attributes:{type:'datetime-local',name:'random_results_time'}});
-  const note = el(card,'p','settings-random-note','Vorhandene Ergebnisse, begonnene Spiele und Freilose werden übersprungen. BTP löst Folgerunden auf; noch fehlende Teilnehmer werden nach jedem Abgleich erneut geprüft.');
+  const note = btsUI.notice(card,{className:'settings-random-note',role:null,text:'Vorhandene Ergebnisse, begonnene Spiele und Freilose werden übersprungen. BTP löst Folgerunden auf; noch fehlende Teilnehmer werden nach jedem Abgleich erneut geprüft.'});
   note.id = mode.id + '-note';
-  const connection = el(card,'p','settings-random-connection');connection.setAttribute('role','status');
+  const connection = btsUI.notice(card,{className:'settings-random-connection',tone:'warning'});
   const actions = el(card,'div','settings-card-actions');
   const preview = cleitstand.actionButton(actions, 'Vorschau anzeigen');preview.name = 'random_results_preview';
   preview.setAttribute('aria-describedby',note.id);
   const selection = el(card,'div','settings-random-selection');selection.hidden = true;
-  const summary = el(selection,'p','settings-random-summary');
+  const summary = btsUI.notice(selection,{className:'settings-random-summary',inline:true});
   const list = el(selection,'ul','settings-random-list');
+  list.dataset.btsUi = 'scroll-list';
   const apply = cleitstand.actionButton(selection, 'Zufallsergebnisse in BTS und BTP eintragen');apply.name = 'random_results_apply';
-  const status = el(card,'p','settings-random-status');status.setAttribute('role','status');status.hidden = true;
-  function feedback(message,state) {status.textContent = message;status.dataset.state = state;status.hidden = !message;}
+  const status = btsUI.notice(card,{className:'settings-random-status'});status.hidden = true;
+  function feedback(message,state) {status.textContent = message;status.dataset.state = state;status.dataset.tone = ['error','success'].includes(state) ? state : 'info';status.hidden = !message;}
   function reason() {
    const current = tournament();
    return !current.btp_enabled ? 'Die BTP-Anbindung ist ausgeschaltet.' : current.btp_readonly ? 'BTP ist im Nur-Lesen-Modus.' :

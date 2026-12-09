@@ -79,8 +79,8 @@ class CDP {
    if(url.pathname==='/admin/t/preview/speech-helpers/'){res.writeHead(302,{Location:'/admin/t/preview/edit/speech#speech-helpers'});res.end();return;}
    if(url.pathname==='/admin/t/preview/speech-planning/plan/') {
     let html=fs.readFileSync(path.join(root,'docs/sprachgenerierung-reihenfolge.html'),'utf8');
-    html=html.replace('</style>','</style><link rel="stylesheet" href="/static/css/speech_planning.css">')
-     .replace('</head>','<link rel="stylesheet" href="/static/css/speech_health.css"><link rel="stylesheet" href="/static/ui-library/ui-library.css"><script defer src="/static/ui-library/components/native.js"></script><script defer src="/static/ui-library/components/text.js"></script><script defer src="/static/ui-library/components/switch.js"></script><script defer src="/static/ui-library/components/icons.js"></script><script defer src="/static/ui-library/components/button.js"></script><script defer src="/static/ui-library/components/layout.js"></script><script defer src="/static/js/admin_ui.js"></script></head>')
+    html=html.replace('../static/css/speech_diagram.css', '/static/css/speech_diagram.css')
+     .replace('</head>','<link rel="stylesheet" href="/static/css/speech_planning.css"><link rel="stylesheet" href="/static/css/speech_health.css"><link rel="stylesheet" href="/static/ui-library/ui-library.css"><script defer src="/static/ui-library/components/native.js"></script><script defer src="/static/ui-library/components/text.js"></script><script defer src="/static/ui-library/components/switch.js"></script><script defer src="/static/ui-library/components/icons.js"></script><script defer src="/static/ui-library/components/button.js"></script><script defer src="/static/ui-library/components/layout.js"></script><script defer src="/static/js/admin_ui.js"></script></head>')
      .replace('</html>','<script src="/static/js/speech_health.js"></script><script src="/static/js/speech_planning_games.js"></script><script defer src="/static/js/speech_planning.js"></script></html>');
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(html);return;
    }
@@ -95,7 +95,14 @@ class CDP {
    try{if(fs.statSync(filename).isDirectory())filename=path.join(filename,'index.html');const ext=path.extname(filename);res.writeHead(200,{'Content-Type':({'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.wasm':'application/wasm','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.gif':'image/gif','.xml':'application/xml'}[ext]||'application/octet-stream'),'Cache-Control':'no-store'});fs.createReadStream(filename).pipe(res);}
    catch(error){res.writeHead(404);res.end();}
   });
-  const plannerSockets=new WebSocket.Server({server,path:'/ws/admin'});
+  const plannerSockets=new WebSocket.Server({noServer:true});
+  let registrationTest;
+  if (process.argv.includes('--registration-release-only')) registrationTest = await require('./registration-feed-check').fixture();
+  server.on('upgrade',(req,socket,head)=>{
+   const target=req.url==='/ws/admin' ? plannerSockets : req.url==='/ws/bup_v2' && registrationTest?.sockets;
+   if (!target) return socket.destroy();
+   target.handleUpgrade(req,socket,head,ws=>target.emit('connection',ws,req));
+  });
   plannerSockets.on('connection',socket=>socket.on('message',raw=>{
    const message=JSON.parse(raw), response={rid:message.rid,type:message.type};
    if(message.type==='tournament_get')response.tournament={key:'preview'};
@@ -319,6 +326,300 @@ class CDP {
   }
   if(process.argv.includes('--persistent-rows-only')) {
    await require('./persistent-row-check')({c,check,open,previews});return;
+  }
+  if(process.argv.includes('--registration-release-only')) {
+   await open();
+   await c.evaluate("crouting.navigate_to('t/preview/registration_control')");
+   await until(()=>c.evaluate("!!document.querySelector('.registration_control_container')"));
+   await check('Registration renders the shared main navigation with its own active page and title',String.raw`
+    document.querySelectorAll('.toprow [data-bts-ui=navigation]').length===1&&
+    document.querySelector('.leitstand-nav [aria-current=page]').textContent==='Anmeldung'&&
+    document.querySelector('.board-page-title').textContent==='BTS – Anmeldung'`);
+   await c.evaluate(String.raw`(()=>{
+    const events={events:[{id:'release',name:'Einzel U17',is_drawn:false,stages:[{stage_type:1,entries:[{stage_entry_id:1,team:{players:[{btp_id:1,name:'Testspieler',club:'Nord',state:'Bremen'},{btp_id:2,name:'Testpartner',club:'Süd'}]}}]}]}]};
+    events.events[0].stages[0].entries.push({stage_entry_id:2,team:{players:[{btp_id:3,name:'Weitere Meldung'}]}});
+    curt.registration_player_comments={'1:1':{check_to_control:{comment:'Kommentar für den ersten Spieler mit einem langen zusammenhängenden Wort: Mannschaftszugehörigkeit',read:false}}};
+    window.registrationFixture=events;
+    curt.registration_open_events={};
+    crouting.on_change({ctype:'update_btp_events',tournament_key:'preview',val:{events}});
+    window.releaseSwitch=()=>document.querySelector('[aria-label="Meldung freigeben – Einzel U17"]');
+   })()`);
+   await check('Closed registration uses a visibly labelled library switch',String.raw`!releaseSwitch().checked&&releaseSwitch().dataset.btsUi==='switch'&&releaseSwitch().labels[0].textContent==='Meldung freigeben'`);
+   await c.evaluate('releaseSwitch().labels[0].click()');
+   await check('Activating the label releases the discipline',String.raw`releaseSwitch().checked&&!!releaseSwitch().closest('.registration_event_group_opened')&&__writes.filter(message=>message.type==='registration_open_event').at(-1)?.is_open===true`);
+   await c.evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='Meldung abschließen').click()");
+   await check('Closing registration explains the bulk status change before writing', "document.querySelector('dialog:modal .bts-confirm-content')?.textContent.includes('Einzel U17')");
+   await key('Escape','Escape',27);
+   await check('Cancelling the bulk change leaves registration open', "releaseSwitch().checked && !document.querySelector('dialog:modal')");
+   await c.evaluate("document.querySelector('[data-registration-import=upload]').click()");
+   await check('BTP import opens a modal with a labelled file field and waits for a file',String.raw`
+    (()=>{const dialog=document.querySelector('dialog:modal');return dialog.querySelector('input[type=file]').labels.length&&dialog.querySelector('footer button').disabled;})()`);
+   for (const width of [1440,390]) {
+    await metrics(width,900);
+    await check('BTP export instructions and file field fit on separate full-width rows at '+width,String.raw`
+     (() => {
+      const dialog=document.querySelector('dialog:modal');
+      const note=dialog.querySelector('[role=note]'),file=dialog.querySelector('input[type=file]');
+      const box=file.getBoundingClientRect(),hint=note.getBoundingClientRect();
+      return note.textContent.includes('Bericht → Meldungen')&&hint.height>0&&hint.bottom<=box.top&&
+       Math.abs(box.width-hint.width)<2&&box.width>dialog.clientWidth*.8&&dialog.scrollWidth<=dialog.clientWidth;
+     })()`);
+    await snap('btp-import-'+width);
+   }
+   await metrics(1440,900);
+   await key('Escape','Escape',27);
+   await c.evaluate("document.querySelector('[data-registration-import=sheet]').click()");
+   await check('Ranking import opens a separate modal with its scope above the primary action',String.raw`
+    (()=>{const dialog=document.querySelector('dialog:modal');return dialog.querySelectorAll('select').length===2&&dialog.querySelector('fieldset input[type=checkbox]')&&dialog.querySelector('footer button').textContent==='Punkte übernehmen';})()`);
+   await c.evaluate("Array.from(document.querySelectorAll('dialog:modal button')).find(b=>b.textContent==='Keine').click()");
+   await check('Empty ranking selection disables import without closing the dialog',"document.querySelector('dialog:modal footer button').disabled");
+   await snap('dbv-rangliste');
+   await key('Escape','Escape',27);
+   await check('Discipline lists, imports and sorting use shared controls',String.raw`
+    document.querySelector('.registration_event_group_opened').dataset.btsUi==='card'&&
+    document.querySelector('[data-registration-import=upload]').dataset.btsUi==='button'&&
+    document.querySelector('.registration_control_sort_button').dataset.variant==='sort'`);
+   await check('Headers and player cells align consistently for text, codes and numeric values',String.raw`
+    (() => {
+     const table=document.querySelector('.registration_control_table');
+     return [['club','start'],['gender','center'],['seed','center'],['nr','center']].every(([key,align])=>
+      ['th','td'].every(tag=>getComputedStyle(table.querySelector(tag+'.registration_control_col_'+key)).textAlign===align))&&
+      getComputedStyle(table.querySelector('.registration_control_call_club').nextElementSibling).textAlign==='start';
+    })()`);
+   await check('Partners share one entry and each occupies one row with their club and status',String.raw`
+    (() => {
+     const group=document.querySelector('.registration_control_call_pair').closest('tbody');
+     return group.dataset.tone==='warning'&&[...group.querySelectorAll('td')].every(cell=>getComputedStyle(cell).backgroundColor==='rgb(243, 228, 189)')&&
+      group.rows.length===2&&group.rows[0].cells[0].rowSpan===2&&
+      [...group.rows].every((row,i)=>row.querySelector('.registration_control_call_club').nextElementSibling.textContent===['Nord','Süd'][i]&&group.querySelectorAll('.registration_control_call_player')[i].getAttribute('aria-description')==='Status unbekannt'&&group.querySelectorAll('[role=combobox][data-tone]')[i].dataset.tone==='warning');
+    })()`);
+   await check('Pair announcement precedes the two player names and each call uses the library speaker',String.raw`
+    (() => {
+     const pair=document.querySelector('.registration_control_call_pair');
+     const players=[...pair.closest('tbody').querySelectorAll('.registration_control_call_player')];
+     const box=pair.getBoundingClientRect(),first=players[0].getBoundingClientRect(),last=players[1].getBoundingClientRect();
+     return players.every(player=>player.closest('td')===pair.closest('td'))&&pair.closest('td').rowSpan===2&&
+      box.right<=first.left&&Math.abs(box.top-first.top)<1&&Math.abs(box.bottom-last.bottom)<1&&last.top>first.bottom&&
+      pair.getAttribute('aria-label').includes('Testspieler und Testpartner')&&
+      [pair,...players].every(button=>button.firstElementChild.querySelector('svg'))&&
+      players.every(button=>!button.textContent&&button.nextElementSibling.matches('[data-bts-ui=dropdown]')&&button.getAttribute('aria-label')==='Aufrufen: '+button.nextElementSibling.querySelector('[role=combobox]').textContent);
+    })()`);
+   for (const [kind,label] of [['club','Nord'],['state','Bremen']]) {
+    const selector='.registration_control_call_'+kind;
+    await check('Separate speaker button for '+label,String.raw`
+     (() => {
+      const button=document.querySelector('${selector}');
+      const player=document.querySelector('.registration_control_call_player');
+      return button.classList.contains('bts-ui-icon-button')&&button.dataset.variant===player.dataset.variant&&
+       button.textContent===''&&button.nextElementSibling.textContent==='${label}'&&
+       button.getBoundingClientRect().height===player.getBoundingClientRect().height;
+     })()`);
+    await c.evaluate("document.querySelector('"+selector+"').click()");
+    await check('Announcement dialog for '+label,"document.querySelector('.registration_call_dialog').textContent.includes('"+label+"')");
+    await c.evaluate("document.querySelector('.registration_call_dialog_cancel').click()");
+   }
+   await check('A player comment wraps below its own name and the other partner has no empty comment box',String.raw`
+    (() => {
+     const group=document.querySelector('.registration_control_call_pair').closest('tbody');
+     const [first,second]=group.querySelectorAll('.registration_control_table_comment_line');
+     const name=first.parentElement.querySelector('[role=combobox]').getBoundingClientRect();
+     const note=first.querySelector('.bts-ui-comment-text');
+     return !first.hidden&&second.hidden&&note.textContent.includes('Mannschaftszugehörigkeit')&&
+      first.getBoundingClientRect().top>=name.bottom&&first.scrollWidth<=first.clientWidth+1&&
+      !group.closest('table').querySelector('.registration_control_col_comment');
+    })()`);
+   await c.evaluate(String.raw`(()=>{
+    for(const [id,text] of [['1','Erste Antwort'],['2','Zweite Antwort']]) {
+     crouting.on_change({ctype:'registration_player_comment',tournament_key:'preview',val:{key:'1:1',direction:'control_to_check',slot:'control_to_check:'+id,comment:{comment:text,updated_at:'2026-12-08T10:00:0'+id+'Z'}}});
+    }
+   })()`);
+   await check('Each player message has a separate row labelled with its author, including consecutive replies',String.raw`
+    (() => {
+     const notes=[...document.querySelector('.registration_control_table_comment_line').querySelectorAll('[data-bts-ui=comment]')];
+     return notes.map(note=>note.querySelector('.bts-ui-comment-label').textContent).join('|')==='Anmeldung|Turnierleitung|Turnierleitung'&&
+      notes[1].textContent.includes('Erste Antwort')&&notes[2].textContent.includes('Zweite Antwort')&&
+      notes[1].getBoundingClientRect().bottom<notes[2].getBoundingClientRect().top;
+    })()`);
+   await c.evaluate("crouting.on_change({ctype:'registration_player_comment_read',tournament_key:'preview',val:{key:'1:1',direction:'control_to_check',slot:'control_to_check:1'}})");
+   await check('Only the acknowledged outgoing message shows a read receipt and both headers sit close to their text',String.raw`
+    (() => {
+     const [,first,second]=document.querySelector('.registration_control_table_comment_line').querySelectorAll('[data-bts-ui=comment]');
+     return first.querySelector('.bts-ui-comment-receipt[role=img][aria-label=Gelesen] [data-icon=check]') &&
+      !second.querySelector('[data-icon=check]') && first.querySelector('.bts-ui-comment-receipt').textContent==='' &&
+      second.querySelector('.bts-ui-comment-receipt').textContent==='Ungelesen' &&
+      [first,second].every(note=>!note.querySelector('button') &&
+       note.querySelector('.bts-ui-comment-text').getBoundingClientRect().top -
+       note.querySelector('.bts-ui-comment-header').getBoundingClientRect().bottom <= 3);
+    })()`);
+   await check('Discipline comments preserve older messages, consecutive replies and individual read receipts',String.raw`
+    (() => {
+     const id=document.querySelector('.registration_stage_comment_input').id;
+     const key=id.slice('registration-stage-comment-'.length);
+     const messages=[
+      ['check_to_control','Frühere Nachricht'],['control_to_check:1','Erste Antwort'],['control_to_check:2','Zweite Antwort']
+     ];
+     for(const [index,[slot,text]] of messages.entries()) {
+      crouting.on_change({ctype:'registration_stage_comment',tournament_key:'preview',val:{key,direction:slot.split(':')[0],slot,
+       comment:{comment:text,updated_at:'2026-12-08T10:00:0'+index+'Z'}}});
+     }
+     crouting.on_change({ctype:'registration_stage_comment_read',tournament_key:'preview',val:{key,direction:'control_to_check',slot:'control_to_check:1'}});
+     const input=document.getElementById(id);
+     const notes=[...input.closest('.registration_stage_comment').querySelectorAll('[data-bts-ui=comment]')].slice(-3);
+     return input.value==='' && notes.length===3 && notes.every((note,index)=>
+      note.querySelector('.bts-ui-comment-text').textContent===messages[index][1] &&
+      !!note.querySelector('[data-icon=check]')===(index===1) &&
+      !!note.querySelector('.registration_comment_read_button')===(index===0));
+    })()`);
+   await c.evaluate("document.querySelector('.registration_control_table_comment_line').scrollIntoView({block:'center'})");
+   await snap('spielerkommentar',false,{preserveScroll:true});
+   await check('Each comment button sits immediately right of its player dropdown',String.raw`
+    [...document.querySelectorAll('.registration_control_table_comment_line')].every(comment=>{
+     const edit=comment.previousElementSibling,field=edit.previousElementSibling.querySelector('[role=combobox]').getBoundingClientRect();
+     const button=edit.getBoundingClientRect();
+     return edit.matches('button')&&button.left>=field.right&&Math.abs(button.top-field.top)<1;
+    })`);
+   await c.evaluate("document.querySelectorAll('.registration_control_table_comment_line')[1].previousElementSibling.click()");
+   await check('Second partner opens their own editor beneath the name',String.raw`
+    !document.querySelectorAll('.registration_control_table_comment_line')[1].querySelector('.registration_comment_editor').hidden&&
+    document.activeElement===document.querySelectorAll('.registration_control_table_comment_line')[1].querySelector('textarea')`);
+   await c.evaluate("document.querySelectorAll('.registration_control_table_comment_line')[1].querySelector('.registration_comment_cancel').click()");
+   await c.evaluate("document.querySelector('.registration_control_call_player').click()");
+   await check('The individual announcement identifies just the selected player',String.raw`
+    document.querySelector('.registration_call_dialog').textContent.includes('Testspieler')&&
+    !document.querySelector('.registration_call_dialog').textContent.includes('Testpartner')`);
+   await c.evaluate("document.querySelector('.registration_call_dialog_cancel').click()");
+   await c.evaluate("document.querySelector('.registration_control_call_pair').click()");
+   await check('Pair announcement identifies both partners in the dialog',String.raw`
+    document.querySelector('.registration_call_dialog').textContent.includes('Testspieler und Testpartner')`);
+   await c.evaluate("document.querySelector('.registration_call_dialog_cancel').click()");
+   await c.evaluate(String.raw`document.querySelector('.registration_control_sort_button[data-sort-key=name]').click()`);
+   await check('Sorting the name column updates the accessible direction',String.raw`
+    document.querySelector('.registration_control_sort_button[data-sort-key=name]').closest('th').getAttribute('aria-sort')==='ascending'`);
+   await metrics(390,844);
+   await check('On mobile the discipline table scrolls within the page',String.raw`
+    document.documentElement.scrollWidth<=innerWidth+1&&
+    document.querySelector('.registration_control_table_wrap').scrollWidth>document.querySelector('.registration_control_table_wrap').clientWidth`);
+   await c.evaluate('releaseSwitch().focus()');
+   await key(' ','Space',32,' ');
+   await check('Space closes the discipline using the same library switch on mobile',String.raw`!releaseSwitch().checked&&!!releaseSwitch().closest('.registration_event_group_closed')&&__writes.filter(message=>message.type==='registration_open_event').at(-1)?.is_open===false`);
+   await c.evaluate(String.raw`document.querySelector('.leitstand-nav a[href$="/certificates"]').click()`);
+   await until(()=>c.evaluate("!!document.querySelector('.page-certificates')"));
+   await c.evaluate(String.raw`document.querySelector('.leitstand-nav a[href$="/registration_control"]').click()`);
+   await check('Returning from certificates keeps the registration navigation mounted on mobile',String.raw`
+    document.body.classList.contains('leitstand-view')&&document.querySelector('.leitstand-header [aria-current=page]').textContent==='Anmeldung'`);
+   await c.evaluate("crouting.navigate_to('t/preview/registration_check')");
+   await until(()=>c.evaluate("!!document.querySelector('.registration_check_container')"));
+   await c.evaluate(String.raw`(()=>{
+    curt.registration_open_events={release:true};
+    crouting.on_change({ctype:'update_btp_events',tournament_key:'preview',val:{events:registrationFixture}});
+    window.registrationSearch=document.querySelector('.registration_check_header input[type=search]');
+   })()`);
+   await metrics(768,1024);
+   await check('Tablet check-in shows the original header, quick filters and icon-only attendance actions',String.raw`
+    registrationSearch.getAttribute('aria-label')==='Spieler suchen'&&!!document.querySelector('.registration_check_title h1')&&
+    !!document.querySelector('.registration_quick_filters .registration_filter_chip')&&
+    !document.querySelector('.registration_status_present').textContent&&
+    getComputedStyle(document.querySelector('.registration_status_present'),'::before').maskImage.includes('check_in.svg')&&
+    getComputedStyle(document.querySelector('.registration_status_present')).backgroundColor==='rgb(111, 182, 129)'&&
+    getComputedStyle(document.querySelector('.registration_status_absent')).backgroundColor==='rgb(217, 120, 114)'&&
+    document.documentElement.scrollWidth<=innerWidth+1`);
+   await snap('tablet-anmeldung');
+   await registrationTest.verify(c,until);
+   await c.evaluate("document.querySelector('.registration_status_present').click()");
+   await check('Recording attendance updates the action and shared counter',String.raw`
+    document.querySelector('.registration_status_present').getAttribute('aria-pressed')==='true'&&
+    document.querySelector('.registration_summary').textContent.includes('1 / 3')`);
+   await c.evaluate("document.querySelectorAll('.registration_status_absent')[1].click();document.querySelectorAll('.registration_status_present')[2].click()");
+   await c.evaluate("registrationSearch.value='Keine Treffer';registrationSearch.dispatchEvent(new Event('input'))");
+   await check('Search hides an empty discipline and reports the visible count',String.raw`
+    document.querySelector('.registration_event').hidden&&document.querySelector('.registration_summary').textContent.includes('0 sichtbar')`);
+   await metrics(1440,900);
+   await c.evaluate("window.registrationStatuses=structuredClone(curt.registration_player_statuses);crouting.navigate_to('t/preview/registration_control')");
+   await until(()=>c.evaluate("!!document.querySelector('.registration_control_container')"));
+   await c.evaluate(String.raw`(()=>{
+    registrationFixture.events[0].is_drawn=true;
+    curt.registration_player_statuses=registrationStatuses;
+    crouting.on_change({ctype:'update_btp_events',tournament_key:'preview',val:{events:registrationFixture}});
+    const toggle=document.querySelector('.registration_drawn_panel .registration_drawn_event [aria-expanded]');
+    if(toggle.getAttribute('aria-expanded')==='false') toggle.click();
+   })()`);
+   await check('Drawn doubles keep the two individual statuses in the read-only list',String.raw`
+    (() => {
+     const group=document.querySelector('.registration_drawn_panel .registration_control_call_pair').closest('tbody');
+     const headers=group.closest('table').tHead.rows[0].cells;
+     return ![...headers].some(header=>header.textContent.trim()==='Status')&&group.rows[0].cells.length===headers.length&&
+      [...group.querySelectorAll('.registration_control_call_player')].every((button,i)=>button.getAttribute('aria-description')===['Angemeldet','Gestrichen'][i])&&
+      !group.querySelector('.registration_control_table_comment_line');
+    })()`);
+   await check('Attendance colors distinguish player names while grouped cells retain column grid lines',String.raw`
+    (() => {
+     const group=document.querySelector('.registration_drawn_panel .registration_control_call_pair').closest('tbody');
+     const [present,absent]=group.rows;
+     const names=group.querySelector('.registration_control_col_name');
+     const [first,second]=names.querySelectorAll('[role=combobox][data-tone]');
+     const fill=cell=>getComputedStyle(cell).backgroundColor;
+     return first.dataset.tone==='success'&&second.dataset.tone==='error'&&
+      fill(first)!==fill(second)&&fill(names)===fill(absent.cells[0])&&fill(present.cells[0])===fill(names)&&
+      [names,absent.cells[0],group.closest('table').tHead.rows[0].cells[1]].every(cell=>getComputedStyle(cell).borderInlineEndStyle==='solid');
+    })()`);
+   await check('A present single is green and one withdrawal colors the entire pair red without an internal rule',String.raw`
+    (() => {
+     const group=document.querySelector('.registration_drawn_panel .registration_control_call_pair').closest('tbody');
+     const single=[...group.closest('table').tBodies].find(body=>body.querySelector('.registration_control_call_player')&&body.rows.length===1);
+     return single.dataset.tone==='success'&&group.dataset.tone==='error'&&
+      [...group.querySelectorAll('td')].every(cell=>getComputedStyle(cell).backgroundColor==='rgb(246, 221, 218)')&&
+      getComputedStyle(single.rows[0].cells[0]).backgroundColor!==getComputedStyle(group.rows[0].cells[0]).backgroundColor&&
+      getComputedStyle(group.querySelector('.registration_control_col_name')).borderBottomWidth==='0px';
+    })()`);
+   await c.evaluate(String.raw`(()=>{
+    const [key,status]=Object.entries(curt.registration_player_statuses).find(([,record])=>record.status==='absent');
+    crouting.on_change({ctype:'registration_player_status',tournament_key:'preview',val:{key,status:{...status,status:'present'}}});
+   })()`);
+   await check('Checking in the second partner highlights both rows and their shared cells',String.raw`
+    (() => {
+     const group=document.querySelector('.registration_drawn_panel .registration_control_call_pair').closest('tbody');
+     return group.dataset.tone==='success'&&[...group.querySelectorAll('td')].every(cell=>getComputedStyle(cell).backgroundColor==='rgb(220, 238, 224)');
+    })()`);
+   for (const [caption,value,tone] of [['Abgemeldet','absent','error'],['Unbekannt','','warning'],['Angemeldet','present','success']]) {
+    await c.evaluate("document.querySelector('.registration_drawn_panel [role=combobox][data-tone]').click()");
+    await check('Status choices appear on the player name',String.raw`
+     [...document.querySelectorAll('[role=listbox]:not([hidden]) [role=option]')].map(option=>option.textContent.trim()).join('|')==='Angemeldet|Unbekannt|Abgemeldet'`);
+    await c.evaluate("Array.from(document.querySelectorAll('[role=listbox]:not([hidden]) [role=option]')).find(option=>option.textContent.trim()==='"+caption+"').click()");
+    await check('Player status changes to '+caption,String.raw`
+     (() => {
+      const trigger=document.querySelector('.registration_drawn_panel [role=combobox][data-tone]');
+      return trigger.textContent==='Testspieler'&&trigger.dataset.tone==='${tone}'&&trigger.closest('tbody').dataset.tone==='${tone}'&&
+       __writes.filter(message=>message.type==='registration_player_status').at(-1)?.status==='${value}';
+     })()`);
+   }
+   await c.evaluate(String.raw`(()=>{
+    const single={id:'singles',name:'Einzel U19',is_drawn:false,stages:[{stage_type:1,entries:[{stage_entry_id:3,team:{players:[{btp_id:4,name:'Einzelspieler'}]}}]}]};
+    registrationFixture.events.push(single);
+    curt.registration_open_events={singles:true};
+    curt.registration_xlsx_metadata={by_registration_key:{'1:1':{points:20000},'1:2':{points:'30500'},'3:4':{points:4000,ranking_place:'1200',performance_points:'1234,50'}}};
+    crouting.on_change({ctype:'update_btp_events',tournament_key:'preview',val:{events:registrationFixture}});
+   })()`);
+   await check('Singles retain individual points while pair points belong to doubles only',String.raw`
+    (() => {
+     const single=document.querySelector('table[aria-label="Meldeliste Einzel U19"]');
+     const doubles=document.querySelector('.registration_drawn_panel table');
+     return single.querySelector('td.registration_control_col_points').textContent==='4.000'&&
+      single.querySelector('td.registration_control_col_rank').textContent==='1.200'&&
+      single.querySelector('td.registration_control_col_performance_points').textContent==='1.234,50'&&
+      !single.querySelector('.registration_control_col_pair_points')&&
+      doubles.querySelector('td.registration_control_col_pair_points').textContent==='50.500';
+    })()`);
+   await check('Both partners’ dropdowns extend to the right edge of the name column',String.raw`
+    (() => {
+     const cell=document.querySelector('.registration_control_call_pair').closest('td');
+     const style=getComputedStyle(cell);
+     const right=cell.getBoundingClientRect().right-parseFloat(style.paddingRight)-parseFloat(style.borderRightWidth)/2;
+     const fields=[...cell.querySelectorAll('[role=combobox]')];
+     return fields.length===2&&fields.every(field=>Math.abs(field.getBoundingClientRect().right-right)<=1);
+    })()`);
+   await c.evaluate("document.querySelector('.registration_drawn_panel').scrollIntoView()");
+   await snap('hauptfeld-doppel',false,{preserveScroll:true});
+   return;
   }
   if(process.argv.includes('--check-in-cursor-only')) {
    await require('./check-in-cursor-check')({c,check,click,open,metrics,previews});return;

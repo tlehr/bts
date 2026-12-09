@@ -43,7 +43,7 @@ var btsTickerSettings = (() => {
   connectionError.setAttribute('role','alert');connectionError.hidden = true;
   const transmission = btsSettingsWorkspace.card(parent, {title:'Übertragung',
    description:'Bei bestehender Verbindung werden Spielstände automatisch aktualisiert.'});
-  const paused = el(transmission, 'p', 'settings-ticker-note', 'Der Ticker ist ausgeschaltet. Adresse und Passwort bleiben bearbeitbar.');
+  const paused = btsUI.notice(transmission, {className:'settings-ticker-note', text:'Der Ticker ist ausgeschaltet. Adresse und Passwort bleiben bearbeitbar.'});
   const actions = el(transmission, 'div', 'settings-ticker-actions');
   function action(name, label, description, buttonLabel) {
    const button = btsSettingsWorkspace.field(actions, {label,description,tag:'button',buttonOptions:{name,label:buttonLabel,icon:'refresh'}});

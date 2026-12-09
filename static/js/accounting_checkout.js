@@ -32,8 +32,9 @@ var btsAccountingCheckout = (()=>{
   let previewing=false,prepared=null,previewCleanup=null,previewGeneration=0,previewAbort=null,destroyed=false,cashDialog=null;
   const storageKey='bts.checkout.pending.'+tournamentKey,expanded=new Set(),pickers=new Map(),drafts=new Map();
   const form=el(root,'form',{class:'registration_payment_form checkout-form'}),content=el(form,'div',{class:'checkout-content'});
-  const status=el(form,'p',{class:'checkout-status',role:'status','aria-live':'polite'});
-  const actions=el(form,'div',{class:'registration_item_actions checkout-actions'});
+  const dock=btsUI.toolbar(form,'','sticky-actions');
+  const status=el(dock,'p',{class:'checkout-status',role:'status','aria-live':'polite'});
+  const actions=btsUI.toolbar(dock,'checkout-actions','compact');
   const next=el(actions,'button',{type:'submit',class:'checkout-next',disabled:true},'Weiter');
   const back=el(actions,'button',{type:'button',class:'checkout-back',hidden:true},'Zurück');
   const book=el(actions,'button',{type:'submit',class:'checkout-book',hidden:true},'Buchen');
@@ -101,6 +102,8 @@ var btsAccountingCheckout = (()=>{
    if(documentPage) documentPage.hidden=page!==3;
    if(progress) progress.textContent=['1 von 3 · Kunde und Posten','2 von 3 · Zahlungsart','3 von 3 · Dokument und Abschluss'][page-1];
    form.dataset.step=String(page);
+   const panel = root.closest('[data-bts-ui=dialog-panel]');
+   if (panel) panel.dataset.size = page === 3 ? 'wide' : 'medium';
    if(!amountInput) return;
    amountInput.value=Number.isFinite(total)?money(total/100):'Auswahl prüfen';
    methodSelect.disabled=!total;methodSelect.required=page===2&&total>0;methodSelect.closest('label').hidden=!total;
@@ -165,13 +168,14 @@ var btsAccountingCheckout = (()=>{
   }
   function treeGroup(parent,title,total,groupKey,isChecked,toggleAll,buildRows,collapsible=true) {
    const group=el(parent,'section',{class:'accounting_document_selection_group checkout-debt-group'});
-   const header=el(group,'div',{class:'accounting_document_selection_group_header'});
-   if(collapsible) {
-    const toggle=button(header,expanded.has(groupKey)?'−':'+',()=>{rows.hidden=!rows.hidden;if(rows.hidden) expanded.delete(groupKey);else expanded.add(groupKey);toggle.textContent=rows.hidden?'+':'−';toggle.setAttribute('aria-expanded',String(!rows.hidden));},{class:'accounting_document_selection_toggle','aria-label':title+' aufklappen','aria-expanded':String(expanded.has(groupKey))});
-   } else el(header,'span',{class:'accounting_document_selection_toggle_empty','aria-hidden':'true'});
+   const header=btsUI.toolbar(group,'accounting_document_selection_group_header','selection-heading');
    const checkbox=el(header,'input',{type:'checkbox',checked:isChecked===true,'aria-label':title+' auswählen','data-checkout-choice':'group:'+groupKey});checkbox.indeterminate=isChecked==='partial';
    el(header,'span',{},title);el(header,'strong',{},money(total/100));
    const rows=el(group,'div',{class:'accounting_document_selection_group_rows',hidden:collapsible&&!expanded.has(groupKey)});
+   btsUI.disclosureControl(header,collapsible?rows:null,{
+    label:title,className:'accounting_document_selection_toggle',
+    onToggle:open=>{if(open) expanded.add(groupKey);else expanded.delete(groupKey);},
+   });
    checkbox.addEventListener('change',()=>{toggleAll(checkbox.checked);refreshChoice('group:'+groupKey);});
    buildRows(rows);
   }
@@ -180,11 +184,17 @@ var btsAccountingCheckout = (()=>{
    [...content.querySelectorAll('input[data-checkout-choice]')].find(input=>input.dataset.checkoutChoice===choice)?.focus({preventScroll:true});
   }
   function treeRow(parent,{label,total,checked,onCheck,positionId,choiceKey,remove}) {
-   const row=el(parent,'div',{class:'accounting_document_selection_row checkout-selection-row'});
-   const checkLabel=el(row,'label',{class:'checkout-selection-label'});
-   const input=el(checkLabel,'input',{type:'checkbox',checked,'data-checkout-choice':choiceKey,...(positionId?{'data-position-id':positionId}:{})});el(checkLabel,'span',{},label);
+   const row=btsUI.toolbar(parent,'accounting_document_selection_row checkout-selection-row','selection-row');
+   const input=btsUI.native.checkbox(row,{label,checked});
+   input.parentElement.classList.add('checkout-selection-label');
+   input.dataset.checkoutChoice=choiceKey;
+   if(positionId) input.dataset.positionId=positionId;
    el(row,'strong',{},money(total/100));
-   if(remove) button(row,'×',remove,{'aria-label':label+' entfernen',class:'checkout-remove'});
+   if(remove) {
+    const control=btsUI.button.append(row,{icon:'minus',iconOnly:true,label:label+' entfernen'});
+    control.classList.add('checkout-remove');
+    control.addEventListener('click',remove);
+   }
    input.addEventListener('change',()=>{onCheck(input.checked);refreshChoice(choiceKey);});
   }
   function renderTree() {
@@ -232,7 +242,9 @@ var btsAccountingCheckout = (()=>{
    articleDraft={article,quantity};
    article.addEventListener('change',()=>{quantity.disabled=item({item_id:article.value})?.input_type==='yesno';if(quantity.disabled) quantity.value='1';updateActions();});
    quantity.addEventListener('input',updateActions);
-   button(fields,'+',()=>{if(!article.value) status.textContent='Bitte einen Artikel auswählen.';else addArticle();},{class:'checkout-add-item','aria-label':'Artikel hinzufügen',title:'Artikel hinzufügen'});
+   const add=btsUI.button.append(fields,{icon:'plus',iconOnly:true,label:'Artikel hinzufügen'});
+   add.classList.add('checkout-add-item');
+   add.addEventListener('click',()=>{if(!article.value) status.textContent='Bitte einen Artikel auswählen.';else addArticle();});
    el(entry,'p',{class:'checkout-hint'},'Neue Artikel werden dem oben ausgewählten Kunden zugeordnet und standardmäßig jetzt bezahlt. Für spätere Zahlung das Häkchen entfernen.');
    const list=el(articles,'div',{class:'accounting_document_selection accounting_payment_target_tree checkout-position-list','aria-label':'Neue Artikel und offene Posten'});
    articleRows=el(list,'div',{class:'accounting_document_selection_rows checkout-new-items'});
@@ -325,12 +337,15 @@ var btsAccountingCheckout = (()=>{
    if(cashDialog||pending||frozen||page!==3||!prepared||!canBook()) return;
    const total=paymentTotal(),previousFocus=printReceipt?print:book;
    let draft=receivedAutomatic?'':received,stage=1,finished=false;
-   const dialog=el(document.body,'dialog',{class:'bts-confirm-dialog checkout-cash-dialog','aria-modal':'true','aria-labelledby':'checkout-cash-title'});
-   const heading=el(dialog,'h2',{class:'bts-confirm-heading'});el(heading,'span',{id:'checkout-cash-title',class:'bts-confirm-title'},'Barzahlung');
-   const dismiss=button(heading,'×',()=>finish(false),{'aria-label':'Zurück zur Dokumentvorschau',class:'checkout-cash-close'});
-   const body=el(dialog,'div',{class:'bts-confirm-content checkout-cash-content'}),footer=el(dialog,'div',{class:'bts-confirm-actions'});
-   const back=button(footer,'Zurück zur Vorschau',()=>{if(stage===1) finish(false);else {stage=1;renderCash();}},{class:'bts-confirm-cancel checkout-cash-back'});
-   const accept=button(footer,'Weiter zur Übergabe',()=>{if(!validDraft()) return;if(stage===1) {stage=2;renderCash();}else finish(true);},{class:'bts-confirm-accept checkout-cash-confirm'});
+   const {dialog,close:dismiss,content:body,footer}=btsUI.dialog.frame(document.body,{
+    title:'Barzahlung', id:'checkout-cash-title', className:'checkout-cash-dialog',
+    contentClass:'checkout-cash-content', closeLabel:'Zurück zur Dokumentvorschau', withForm:false,
+   });
+   dismiss.classList.add('checkout-cash-close');
+   dismiss.addEventListener('click',()=>finish(false));
+   const back=button(footer,'Zurück zur Vorschau',()=>{if(stage===1) finish(false);else {stage=1;renderCash();}},{class:'checkout-cash-back'});
+   const accept=button(footer,'Weiter zur Übergabe',()=>{if(!validDraft()) return;if(stage===1) {stage=2;renderCash();}else finish(true);},{class:'checkout-cash-confirm'});
+   btsUI.button.enhance(accept,'primary');
    const observer=new MutationObserver(()=>{if(!background.isConnected) finish(false);});
    function validDraft() {return validMoney(draft)&&cents(draft)>=total;}
    function finish(approved) {
@@ -359,13 +374,19 @@ var btsAccountingCheckout = (()=>{
      el(body,'p',{class:'checkout-cash-handover'},cart.length?'Bestätige die Buchung erst, wenn das Rückgeld und die Ware übergeben wurden.':'Bestätige die Buchung erst, wenn die Barzahlung und die Rückgeldübergabe abgeschlossen sind.');
      title.focus({preventScroll:true});return;
     }
-    const choices=el(body,'div',{class:'checkout-cash-choices','aria-label':'Erhaltenen Betrag auswählen'});
+    const choices=btsUI.toolbar(body,'checkout-cash-choices','compact');
+    choices.setAttribute('role','group');
+    choices.setAttribute('aria-label','Erhaltenen Betrag auswählen');
     let input,change;
-    for(const amount of [total,...cashSuggestions(total)]) button(choices,amount===total?'Passend · '+money(amount/100):money(amount/100),()=>{draft=decimal(amount);input.value=draft;updateCash();input.focus({preventScroll:true});},{class:'checkout-cash-amount','data-cents':String(amount),'aria-pressed':String(validDraft()&&cents(draft)===amount)});
-    input=field(body,'Erhalten (EUR)',{type:'text',inputmode:'decimal',pattern:'[0-9]{1,8}([.,][0-9]{1,2})?',autocomplete:'off',value:draft,placeholder:'Betrag eingeben',class:'checkout-cash-received'});
-    change=el(body,'p',{class:'checkout-cash-change',role:'status','aria-live':'polite'});
+    for(const amount of [total,...cashSuggestions(total)]) {
+     const choice=button(choices,amount===total?'Passend · '+money(amount/100):money(amount/100),()=>{draft=decimal(amount);input.value=draft;updateCash();input.focus({preventScroll:true});},{class:'checkout-cash-amount','data-cents':String(amount),'aria-pressed':String(validDraft()&&cents(draft)===amount)});
+     btsUI.button.enhance(choice,'choice');
+    }
+    input=btsUI.field(body,{label:'Erhalten (EUR)',variant:'stacked',attributes:{type:'text',inputmode:'decimal',pattern:'[0-9]{1,8}([.,][0-9]{1,2})?',autocomplete:'off',value:draft,placeholder:'Betrag eingeben',class:'checkout-cash-received'}});
+    change=btsUI.notice(body,{className:'checkout-cash-change'});
     function updateCash() {
      accept.disabled=!validDraft();
+     change.dataset.tone=!draft?'info':validDraft()?'success':'warning';
      change.textContent=!draft?'Bitte den erhaltenen Betrag auswählen oder eingeben.':!validMoney(draft)?'Bitte einen gültigen Betrag mit höchstens zwei Nachkommastellen eingeben.':cents(draft)<total?'Es fehlen noch '+money((total-cents(draft))/100)+'.':'Rückgeld: '+money((cents(draft)-total)/100);
      for(const choice of choices.children) choice.setAttribute('aria-pressed',String(validDraft()&&cents(draft)===Number(choice.dataset.cents)));
     }

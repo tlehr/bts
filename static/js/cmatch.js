@@ -618,7 +618,7 @@ function render_match_row(tr, match, court, style, show_player_status, show_add_
 	const team_tag = modern_row ? 'span' : 'td';
 	const players0 = uiu.el(teams_parent, team_tag, {
 		'class': ((match.team1_won === true) ? 'match_team_won' : 'match_team1') + (modern_row ? ' team-one' : ''),
-		style: 'text-align: right;',
+		'data-align':'end',
 	});
 
 	if(setup.teams[0].players.length < 1) {
@@ -820,7 +820,7 @@ function render_match_row(tr, match, court, style, show_player_status, show_add_
 		update_match_timer(timer_td, current_match_timer_state(match));
 
 		if(style == 'plain' && match_scoring.is_match_over(match.network_score, match.setup.scoring_format)) {
-			create_match_button(timer_td, 'vlink match_confirm_button', 'Confirm_Finish', on_match_confirm_button_click, match._id);
+			createMatchConfirmation(timer_td, match._id);
 		}
 	}
 
@@ -894,6 +894,21 @@ function short_name (first_names, last_name, name) {
 		return split_name[0][0] + '. ' + last_name;
 	}
 	return name;
+}
+
+/**
+ * Append the result confirmation action to the match row.
+ * @param {HTMLElement} parent - Cell or timer containing the action.
+ * @param {string} matchId - Match whose result will be confirmed.
+ * @returns {HTMLButtonElement} The keyboard-accessible confirmation button.
+ */
+function createMatchConfirmation(parent, matchId) {
+	const label = ci18n('Confirm_Finish');
+	const button = uiu.el(parent, 'button', {type:'button', class:'match_confirm_button', title:label, 'data-match_id':matchId});
+	btsUI.button.inline(button, {icon:'check', label:'Bestätigen', size:'confirm', showLabel:true});
+	button.addEventListener('mousedown', event => event.stopPropagation());
+	button.addEventListener('click', on_match_confirm_button_click);
+	return button;
 }
 
 function create_match_button(targetEl, cssClass, title, listener, matchId,) {
@@ -1069,7 +1084,7 @@ function create_match_prepparation_button(targetEl, cssClass, title, listener, m
 					}
 					if (match_is_over && m.btp_winner === undefined) {
 						if (!view.confirmation?.isConnected) {
-							view.confirmation = create_match_button(el, 'vlink match_confirm_button', 'Confirm_Finish', on_match_confirm_button_click, m._id);
+							view.confirmation = createMatchConfirmation(el, m._id);
 							changes.confirmation = true;
 						}
 					} else if (view.confirmation) {
@@ -1107,7 +1122,8 @@ function create_match_prepparation_button(targetEl, cssClass, title, listener, m
 		}
 
 function on_match_confirm_button_click(e) {
-	const match_id = e.target.getAttribute('data-match_id');
+	e.stopPropagation();
+	const match_id = e.currentTarget.getAttribute('data-match_id');
 	const match = utils.find(curt.matches, m => m._id === match_id);
 	if (match) {
 		send({
@@ -1378,7 +1394,7 @@ function render_players_el(parentNode, setup, team_id, match, show_player_status
 
 		const nat1 = team.players[1] && team.players[1].nationality;
 		const p1_el = uiu.el(parentNode, 'span', {
-			'style': 'white-space: pre',
+			'data-part':'player-prefix',
 		});
 		if (curt.is_nation_competition && nat1 && (nat1 !== nat0)) {
 			cflags.render_flag_el(p1_el, nat1);
@@ -1997,12 +2013,12 @@ function patch_row_team(parent, match, index, previous, show_status, show_add_ta
 		index ? 'match:secondcallteamtwo' : 'match:secondcallteamone', index ? on_second_preparation_call_team_two_button_click : on_second_preparation_call_team_one_button_click, match);
 	if (!index) wanted.push(...[second, preparation].filter(Boolean));
 	let separator = [...parent.children].find(node => node.classList.contains('ls-team-separator') || node.textContent.trim() === '/');
-	const flags = [...parent.querySelectorAll('img[data-nationality]')];
+	const flags = [...parent.querySelectorAll('button[data-nationality]')];
 	for (const [number, person] of (team.players || []).entries()) {
 		if (number) {separator ||= document.createElement('span');row_class(separator,'ls-team-separator',true);row_text(separator, ' / ');wanted.push(separator);}
 		if (curt.is_nation_competition && person.nationality && (!number || person.nationality !== team.players[0].nationality)) {
 			let flag = flags.find(node => node.dataset.nationality === person.nationality && !wanted.includes(node));
-			if (!flag) {const holder = document.createElement('span');cflags.render_flag_el(holder, person.nationality);flag = holder.firstElementChild;}
+			if (!flag) flag = cflags.render_flag_el(parent, person.nationality);
 			wanted.push(flag);
 		}
 		let player = players.get(key(person.btp_id, number));
@@ -3612,7 +3628,7 @@ function ui_scoresheet(match_id, embedded_target, embedded_options = {}) {
 	s.ui = {};
 
 	printing.set_orientation('landscape');
-	const scoresheet_buttons = embedded_options.controls || uiu.el(dialog, 'div', 'match_scoresheet_buttons');
+	const scoresheet_buttons = embedded_options.controls || btsUI.toolbar(dialog, 'match_scoresheet_buttons', embedded_target ? 'compact' : 'floating');
 
 	if (!embedded_target) {
 		const cancel_btn = btsAdminButton(scoresheet_buttons, {type:'button'}, ci18n('Back'));
@@ -3670,7 +3686,7 @@ crouting.register(/t\/([a-z0-9]+)\/m\/([-a-zA-Z0-9_ ]+)\/scoresheet$/, function(
 
 function create_match_table(container, style) {
 	const table = uiu.el(container, 'table', 'match_table');
-	if (style !== 'public' && typeof btsUI !== 'undefined') btsUI.enhanceTable(table,{variant:'schedule',fixed:true});
+	if (typeof btsUI !== 'undefined') btsUI.enhanceTable(table, {variant:style === 'public' ? 'scoreboard' : 'schedule', fixed:style !== 'public'});
 	return table;
 }
 
@@ -4750,10 +4766,11 @@ function render_upcoming_matches(container) {
 	uiu.empty(container);
 
 	uiu.el(container, 'h2', {
-		style: 'text-align: center;',
+		class: 'bts-ui-display-heading',
 	}, ci18n('Next Matches'));
 
-	const upcoming_table = uiu.el(container, 'table', 'upcoming_table');
+	const upcoming_table = btsUI.table(container,'upcoming_table',{variant:'scoreboard'});
+	upcoming_table.dataset.spacing = 'spaced';
 	const upcoming_tbody = uiu.el(upcoming_table, 'tbody', 'upcoming_tbody');
 
 	const locationById = Object.fromEntries(

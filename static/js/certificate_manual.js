@@ -19,12 +19,12 @@ var btsCertificateManual = (() => {
   let entries = new Map();
   function el(parent, tag, className = '', text) {const node = doc.createElement(tag);node.className = className;if (text != null) node.textContent = text;parent.append(node);return node;}
   el(owner, 'h2', '', 'Altersklassen zuordnen');
-  el(owner, 'p', 'certificate-selection-note', 'Hier Altersklassen je Spieler oder Paarung für Urkunden zuordnen. Gesamtplatzierungen können unabhängig davon unter „Disziplinen“ korrigiert werden. Die Vorschläge berücksichtigen die BTP-Altersgrenzen und separat gespielte Klassen. Der Altersklassenplatz folgt der Gesamtreihenfolge aller Teilnehmer, einschließlich bestätigter Urkundenkorrekturen und unabhängig von der Exportauswahl. Zuordnungen werden automatisch gespeichert.');
+  btsUI.notice(owner, {className:'certificate-selection-note', inline:true, role:null, text:'Hier Altersklassen je Spieler oder Paarung für Urkunden zuordnen. Gesamtplatzierungen können unabhängig davon unter „Disziplinen“ korrigiert werden. Die Vorschläge berücksichtigen die BTP-Altersgrenzen und separat gespielte Klassen. Der Altersklassenplatz folgt der Gesamtreihenfolge aller Teilnehmer, einschließlich bestätigter Urkundenkorrekturen und unabhängig von der Exportauswahl. Zuordnungen werden automatisch gespeichert.'});
   const filters = btsUI.toolbar(owner,'certificate-filters','panel');
-  const searchLabel = el(filters, 'label', '', 'Spieler / Paarung suchen'), search = el(searchLabel, 'input');search.type = 'search';search.name = 'certificate_manual_search';
-  const eventLabel = el(filters, 'label', '', 'Disziplin'), eventFilter = el(eventLabel, 'select');eventFilter.name = 'certificate_manual_event';
+  const search = btsUI.field(filters,{label:'Spieler / Paarung suchen',variant:'stacked',attributes:{name:'certificate_manual_search',type:'search'}});
+  const eventFilter = btsUI.field(filters,{label:'Disziplin',tag:'select',variant:'stacked',attributes:{name:'certificate_manual_event'}});
   const summaryNode = el(owner, 'p', 'certificate-selection-summary');summaryNode.setAttribute('aria-live', 'polite');
-  const table = btsUI.table(owner, 'certificate-manual-table');table.setAttribute('aria-label', 'Sportliche Platzierungen und Altersklassen je Spieler oder Paarung');
+  const table = btsUI.table(owner, 'certificate-manual-table', {variant:'responsive',label:'Sportliche Platzierungen und Altersklassen je Spieler oder Paarung'});
   const head = el(el(table, 'thead'), 'tr');
   for (const label of ['Auswahl', 'Disziplin', 'Gesamtplatz', 'Spieler / Paarung', 'Altersklasse', 'Platz in Altersklasse', 'Letzter Export']) el(head, 'th', '', label).scope = 'col';
   const body = el(table, 'tbody');
@@ -42,15 +42,19 @@ var btsCertificateManual = (() => {
   }
   function build(option) {
    const row = el(body, 'tr');row.dataset.manualKey = option.key;
-   function cell(label) {const node = el(row, 'td');node.dataset.label = label;return node;}
+   function cell(label) {
+    const node = el(row, 'td');
+    el(node, 'span', 'bts-ui-cell-label', label).setAttribute('aria-hidden','true');
+    return node;
+   }
    const selected = el(cell('Auswahl'), 'input');selected.type = 'checkbox';selected.dataset.manualSelect = option.key;
-   const discipline = cell('Disziplin'), overall = cell('Gesamtplatz'), name = cell('Spieler / Paarung');
+   const discipline = el(cell('Disziplin'), 'span'), overall = el(cell('Gesamtplatz'), 'span'), name = el(cell('Spieler / Paarung'), 'span');
    overall.className = 'certificate-manual-overall';name.className = 'certificate-manual-name';
    const ageControls = el(cell('Altersklasse'), 'div', 'certificate-manual-age');
    const age = el(ageControls, 'select');age.dataset.manualField = 'ak';
    const customAge = el(ageControls, 'input');customAge.type = 'text';customAge.maxLength = 40;customAge.dataset.manualField = 'custom-ak';customAge.placeholder = 'z. B. O45';customAge.hidden = customAge.disabled = true;
-   const place = cell('Platz in Altersklasse');place.className = 'certificate-manual-place';
-   const exported = cell('Letzter Export');
+   const place = el(cell('Platz in Altersklasse'), 'span');place.className = 'certificate-manual-place';
+   const exported = el(cell('Letzter Export'), 'span');
    const entry = {row, selected, discipline, overall, name, age, customAge, custom: false, place, exported, key: option.key, option};
    selected.addEventListener('change', () => {age.required = customAge.required = selected.checked;applyFilters();onChange();});
    function edit(value) {

@@ -32,7 +32,7 @@ module.exports = async function({c, verify, key, metrics, capture}) {
  await c.evaluate(String.raw`__scoringDialogEdit('set_points_interval_duration_s','1:00')`);
  await verify('Restoring the original pause returns the scoring dialog to its unchanged state', String.raw`__scoringDialog().querySelector('button[type=submit]').disabled&&__scoringDialog().querySelector('.scoring-format-dialog-actions button').textContent==='Schließen'`);
  await c.evaluate(String.raw`__scoringDialogEdit('set_points_interval_duration_s','0:99');__scoringDialog().querySelector('form').requestSubmit()`);
- await verify('Invalid durations show an explanation in the dialog and cannot save', String.raw`__scoringDialogField('set_points_interval_duration_s').getAttribute('aria-invalid')==='true'&&__scoringDialog().querySelector('button[type=submit]').disabled&&__scoringDialog().querySelector('.scoring-format-dialog-status.is-error').textContent&&__scoringSaves.length===0`);
+ await verify('Invalid durations show an explanation in the dialog and cannot save', String.raw`__scoringDialogField('set_points_interval_duration_s').getAttribute('aria-invalid')==='true'&&__scoringDialog().querySelector('button[type=submit]').disabled&&__scoringDialog().querySelector('.scoring-format-dialog-status[data-tone=error]').textContent&&__scoringSaves.length===0`);
  await c.evaluate(String.raw`__scoringDialogEdit('set_points_interval_duration_s','1:05');__scoringDialog().querySelector('.dialog-heading button').click()`);
  await verify('Closing a changed scoring dialog asks before discarding its draft', String.raw`__scoringDialog().open&&!!document.querySelector('.bts-confirm-dialog[open].is-warning')&&__scoringDialogField('set_points_interval_duration_s').value==='1:05'`);
  await key('Escape','Escape',27);
@@ -60,7 +60,7 @@ module.exports = async function({c, verify, key, metrics, capture}) {
  await key('Escape','Escape',27);await backdrop();
  await verify('Escape and backdrop clicks cannot dismiss an in-flight scoring save', String.raw`__scoringDialog().open&&!document.querySelector('.bts-confirm-dialog')&&__scoringSaves.length===1`);
  await c.evaluate(String.raw`__scoringReplies.shift()({message:'Test: Speichern fehlgeschlagen'})`);
- await verify('A save failure keeps the draft, unlocks editing and explains the error inside the modal', String.raw`__scoringDialogField('set_points_interval_duration_s').value==='1:05'&&!__scoringDialog().querySelector('.dialog-content').inert&&!__scoringDialog().querySelector('button[type=submit]').disabled&&!__scoringDialog().querySelector('.dialog-heading button').disabled&&__scoringDialog().querySelector('.scoring-format-dialog-status.is-error').textContent==='Test: Speichern fehlgeschlagen'`);
+ await verify('A save failure keeps the draft, unlocks editing and explains the error inside the modal', String.raw`__scoringDialogField('set_points_interval_duration_s').value==='1:05'&&!__scoringDialog().querySelector('.dialog-content').inert&&!__scoringDialog().querySelector('button[type=submit]').disabled&&!__scoringDialog().querySelector('.dialog-heading button').disabled&&__scoringDialog().querySelector('.scoring-format-dialog-status[data-tone=error]').textContent==='Test: Speichern fehlgeschlagen'`);
  await c.evaluate(String.raw`__scoringDialog().querySelector('button[type=submit]').click();__scoringEmit('scoring_format_changed',{scoring_format:__scoringSaves.at(-1).scoring_format});__scoringDialogOpen();window.__scoringDialogAfterReceipt=__scoringDialog();__scoringReplies.shift()(null,{})`);
  await verify('A late successful response cannot close a newly opened scoring editor', String.raw`__scoringDialog()===__scoringDialogAfterReceipt&&__scoringDialog().open&&__scoringDialogField('set_points_interval_duration_s').value==='1:05'&&__scoringDialog().querySelector('button[type=submit]').disabled`);
  await c.evaluate(String.raw`__scoringDialogField('set_points_break_in_set_enabled').click()`);
@@ -69,6 +69,22 @@ module.exports = async function({c, verify, key, metrics, capture}) {
  await verify('Restoring the interval restores its retained values and the pristine dialog state', String.raw`!__scoringDialogField('set_points_interval_duration_s').disabled&&__scoringDialogField('set_points_interval_duration_s').value==='1:05'&&__scoringDialog().querySelector('button[type=submit]').disabled`);
  for (const [width,height] of [[950,700],[390,844],[320,640]]) {
   await metrics(width,height);
+  await verify('Scoring controls need no inline styles and retain their appearance without page CSS at '+width, String.raw`(()=>{
+   const dialog=__scoringDialog(), panel=__scoringPanel();
+   if ([dialog,panel].some(root=>root.matches('[style]')||root.querySelector('[style]'))) return false;
+   const sheets=[...document.styleSheets].filter(sheet=>sheet.href&&!sheet.disabled&&!sheet.href.includes('/ui-library/'));
+   const fields=[...dialog.querySelectorAll('input')];
+   const appearance=()=>fields.map(field=>{
+    const css=getComputedStyle(field);
+    return [css.height,css.backgroundColor,css.borderRadius,css.padding,css.borderTopWidth,
+     field.matches('[role=switch]')?css.width:null];
+   });
+   const before=JSON.stringify(appearance());
+   try {
+    sheets.forEach(sheet=>{sheet.disabled=true;});
+    return sheets.length>0&&fields.length>0&&before===JSON.stringify(appearance());
+   } finally {sheets.forEach(sheet=>{sheet.disabled=false;});}
+  })()`);
   await verify('Scoring editor and all fields fit inside the viewport at '+width, String.raw`(()=>{const dialog=__scoringDialog(),bounds=dialog.getBoundingClientRect(),body=dialog.querySelector('.dialog-content'),header=dialog.querySelector('.dialog-heading').getBoundingClientRect(),footer=dialog.querySelector('.ls-dialog-footer').getBoundingClientRect(),content=body.getBoundingClientRect();return bounds.left>=0&&bounds.right<=innerWidth+.5&&bounds.top>=0&&bounds.bottom<=innerHeight+.5&&body.scrollWidth<=body.clientWidth+1&&content.top>=header.bottom-1&&content.bottom<=footer.top+1&&[...dialog.querySelectorAll('input,.duration-input-unit')].every(node=>{const rect=node.getBoundingClientRect();return rect.left>=bounds.left&&rect.right<=bounds.right;});})()`);
   await c.evaluate(String.raw`(()=>{const dialog=__scoringDialog();window.__scoringDialogBars=[dialog.querySelector('.dialog-heading').getBoundingClientRect().top,dialog.querySelector('.ls-dialog-footer').getBoundingClientRect().bottom];dialog.querySelector('.dialog-content').scrollTop=10000;})()`);
   await verify('Only an overflowing scoring body scrolls while header and footer stay fixed at '+width, String.raw`(()=>{const dialog=__scoringDialog(),body=dialog.querySelector('.dialog-content');return (body.scrollHeight<=body.clientHeight+1||body.scrollTop>0)&&dialog.scrollTop===0&&Math.abs(dialog.querySelector('.dialog-heading').getBoundingClientRect().top-__scoringDialogBars[0])<1&&Math.abs(dialog.querySelector('.ls-dialog-footer').getBoundingClientRect().bottom-__scoringDialogBars[1])<1;})()`);

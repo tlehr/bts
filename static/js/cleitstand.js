@@ -980,16 +980,18 @@ var cleitstand = (function() {
     const text=(summary?callSummaryLabels:callStateLabels)[state];if(node.textContent!==text)node.textContent=text;
   }
   function createCallGroup(parent,value,onCourt) {
-    const node=onCourt?btsUI.disclosure(parent,'ls-call-group'):el(parent,'section','ls-call-group');node.dataset.group=value.key;
+    const node=onCourt?btsUI.disclosure(parent,'ls-call-group','group'):btsUI.card(parent,{variant:'group',className:'ls-call-group'}).node;
+    node.dataset.group=value.key;
     if(onCourt)node.open=value.preferred;
-    const heading=el(node,onCourt?'summary':'h4','ls-call-group-heading');
-    const title=el(heading,'span'),status=btsUI.badge(heading,'',{className:'ls-call-state'});
+    const heading=onCourt?node.firstElementChild:btsUI.toolbar(node,'','split');
+    heading.classList.add('ls-call-group-heading');
+    const title=el(heading,onCourt?'strong':'h4'),status=btsUI.badge(heading,'',{className:'ls-call-state'});
     const body=el(node,'div','ls-call-group-body');
     const missing=btsUI.empty(body,'ls-call-empty','Keine Detailregeln empfangen. Eine Freigabe lässt sich daraus nicht ableiten.');
     const blocked=el(body,'div','ls-call-blockers');el(blocked,'p','ls-call-section-title','Diese Voraussetzungen fehlen:');
     const blockedList=el(blocked,'ul','ls-call-rules');
-    const passed=btsUI.disclosure(body,'ls-call-checks'),passedSummary=el(passed,'summary'),passedList=el(passed,'ul','ls-call-rules');
-    const disabled=btsUI.disclosure(body,'ls-call-checks'),disabledSummary=el(disabled,'summary'),disabledList=el(disabled,'ul','ls-call-rules');
+    const passed=btsUI.disclosure(body,'ls-call-checks','group'),passedSummary=el(passed.firstElementChild,'span'),passedList=el(passed,'ul','ls-call-rules');
+    const disabled=btsUI.disclosure(body,'ls-call-checks','group'),disabledSummary=el(disabled.firstElementChild,'span'),disabledList=el(disabled,'ul','ls-call-rules');
     return {node,title,status,missing,blocked,passed,passedSummary,disabled,disabledSummary,lists:{blocked:blockedList,ready:passedList,disabled:disabledList},rows:new Map()};
   }
   function updateCallGroup(view,value) {
@@ -1039,7 +1041,7 @@ var cleitstand = (function() {
     for(const [key,item]of view.summaries)if(!summaryKeys.has(key)){item.node.remove();view.summaries.delete(key);}
     data.summary.forEach((value,index)=>{
       let item=view.summaries.get(value.key);
-      if(!item){const node=el(view.summary,'div','ls-call-summary-row');item={node,label:el(node,'strong'),status:btsUI.badge(node,'',{className:'ls-call-state'})};view.summaries.set(value.key,item);}
+      if(!item){const node=btsUI.toolbar(view.summary,'ls-call-summary-row','split');item={node,label:el(node,'strong'),status:btsUI.badge(node,'',{className:'ls-call-state'})};view.summaries.set(value.key,item);}
       if(item.label.textContent!==value.title)item.label.textContent=value.title;
       callState(item.status,value,true);if(view.summary.children[index]!==item.node)view.summary.insertBefore(item.node,view.summary.children[index]||null);
     });
@@ -1067,7 +1069,7 @@ var cleitstand = (function() {
     const match=model.matches.find(item=>String(item._id)===String(matchId));if(!match)return;
     modal('Aufrufstatus · Spiel '+match.setup.match_num,(body,dialog,footer)=>{
       dialog.classList.add('ls-call-status-dialog');
-      const summary=el(body,'div','ls-call-summary');summary.setAttribute('role','status');summary.setAttribute('aria-live','polite');
+      const summary=btsUI.card(body,{variant:'group',className:'ls-call-summary'}).node;summary.setAttribute('role','status');summary.setAttribute('aria-live','polite');
       const message=btsUI.empty(body,'ls-call-empty'),content=el(body,'div','ls-call-locations');
       const close=btsUI.button.append(footer,{label:'Schließen'});close.onclick=()=>dialog.close();
       callStatusView={dialog,body,summary,message,content,matchId:String(matchId),number:match.setup.match_num,summaries:new Map(),locations:new Map()};
@@ -1214,10 +1216,12 @@ var cleitstand = (function() {
     setClass(table,'ls-finished-table',finished);
     table.dataset.leitstandHead='true';let head=table.tHead;if(!head)head=table.createTHead();
     const columns=el(null,'colgroup');
-    for(const [index,width] of ['20px',planned?'115px':'32px','28px','36px','50px','32px',null,null,null,null].entries()) {
-      if(finished&&index===9)continue;
-      const column=el(columns,'col');if(width)column.style.width=width;if(index===7)column.className='ls-officials-column';if(index===8)column.className=planned?'ls-preparation-column':'ls-score-column';if(index===9)column.className='ls-call-column';
-      if(finished&&index===3)for(const width of ['50px','42px'])el(columns,'col','ls-play-time-column').style.width=width;
+    const roles=['open',planned?'venue':'court','number','plan',...(finished?['start','end']:[]),'discipline','round','teams','officials',planned?'preparation':'score',...(finished?[]:['call'])];
+    for(const role of roles) {
+      const column=el(columns,'col');
+      column.dataset.column=role;
+      if(['start','end'].includes(role))column.className='ls-play-time-column';
+      if(['officials','preparation','score','call'].includes(role))column.className='ls-'+role+'-column';
     }
     table.prepend(columns);
     head.innerHTML='<tr><th aria-label="Spiel öffnen"></th><th>'+(planned?'Feld / Ort':'Feld')+'</th><th class="match_num">#</th><th class="match_properties">Plan</th>'+(finished?'<th class="ls-play-time">Beginn</th><th class="ls-play-time">Ende</th>':'')+'<th class="match_discipline">Disziplin</th><th class="match_round">Runde</th><th class="ls-teams">Begegnung</th><th class="ls-officials-heading">Tabletbedienung / Schiedsrichter</th>'+(planned?'<th colspan="2" class="ls-preparation-heading">Vorbereitung</th>':'<th>Ergebnis</th>'+(finished?'':'<th class="right">Aktionen</th>'))+'</tr>';
@@ -1744,7 +1748,6 @@ var cleitstand = (function() {
         if(!node.classList.contains('ls-role-icon')){node.innerHTML=icon(name);node.classList.add('ls-role-icon');}setAttribute(node,'aria-label',name==='umpire'?'Schiedsrichter':name==='serviceJudge'?'Aufschlagrichter':name==='tablet'?'Tabletbedienung':'Offizielle zuweisen');
       });
       row.querySelectorAll('[data-check-in-action]').forEach(node=>{setAttribute(node,'tabindex',0);setAttribute(node,'role','button');});
-      row.querySelectorAll('.match_confirm_button').forEach(node=>btsUI.button.inline(node,{icon:'check',label:'Bestätigen',size:'confirm',showLabel:true}));
     }
     if(row.closest('.ls-planned-table')) {
       const calls=row.querySelector('td.call_td'),buttons=[...calls.querySelectorAll('.match_preparation_call_button')];
@@ -1992,7 +1995,6 @@ var cleitstand = (function() {
           const confirmation=timer?.querySelector('.match_confirm_button')||calls.querySelector('.match_confirm_button');
           if(confirmation&&match.btp_winner===undefined) {
             if(confirmation.parentElement!==calls)calls.append(confirmation);
-            confirmation.classList.add('btn','success');confirmation.textContent='✓ Bestätigen';confirmation.setAttribute('role','button');confirmation.tabIndex=0;
           } else confirmation?.remove();
           const pending=!!(confirmation&&match.btp_winner===undefined);
           if(row.classList.contains('ls-result-pending')!==pending)setClass(row,'ls-result-pending',pending);
@@ -2426,14 +2428,14 @@ var cleitstand = (function() {
     const heading=container.closest('[data-board-card="operators"]')?.querySelector('h2');
     if(heading) {const count=heading.querySelector('.operator-count')||btsUI.badge(heading,'',{className:'operator-count'}),title=rows.length+' Einträge in der Warteliste';if(count.textContent!==String(rows.length))count.textContent=rows.length;if(count.title!==title)count.title=title;}
     for(const [selector,name,label]of [['.tabletoperator_move_up_button','arrowUp'],['.tabletoperator_move_down_button','arrowDown'],['.tabletoperator_remove_button','close'],['.tabletoperator_add_custom_button','plus','Tabletbediener hinzufügen']])container.querySelectorAll(selector).forEach(node=>{actionIcon(node,name,label);if(label&&!node.title)node.title=label;});
-    container.querySelectorAll('.tablet').forEach(node=>{if(node.style.backgroundImage!=='none')node.style.backgroundImage='none';if(node.dataset.lsIcon!=='tablet'){node.innerHTML=icon('tablet');node.dataset.lsIcon='tablet';}});
+    container.querySelectorAll('.tablet').forEach(node=>{if(node.dataset.lsIcon!=='tablet'){node.innerHTML=icon('tablet');node.dataset.lsIcon='tablet';}});
   }
   function rotationIcons(container) {
     btsOfficialPicker.refreshOpen();
     if(!container)return;
     for(const node of container.querySelectorAll('.official_card_icon,.official_card_trail_icon,.official_queue_role_icon')) {
       const service=node.classList.contains('service_judge');
-      const name=service?'serviceJudge':'umpire';if(node.style.backgroundImage!=='none')node.style.backgroundImage='none';if(node.dataset.lsIcon!==name){node.innerHTML=icon(name);node.dataset.lsIcon=name;}
+      const name=service?'serviceJudge':'umpire';if(node.dataset.lsIcon!==name){node.innerHTML=icon(name);node.dataset.lsIcon=name;}
       setAttribute(node,'role','img');setAttribute(node,'aria-label',service?'Aufschlagrichter':'Schiedsrichter');
     }
     for(const timer of container.querySelectorAll('.timer'))timerDisplay(timer,timer.getAttribute('aria-label')||timer.textContent);
@@ -2567,17 +2569,19 @@ var cleitstand = (function() {
       setCellText(row.label,event.text);
       if(protocol.list.children[index]!==row.node)protocol.list.insertBefore(row.node,protocol.list.children[index]||null);
     }
-    const empty=events.length===0;
+    const empty=events.length===0&&protocol.loaded;
     if(protocol.empty.hidden!==!empty)protocol.empty.hidden=!empty;
-    if(protocol.list.hidden!==empty)protocol.list.hidden=empty;
+    const hideList=events.length===0;
+    if(protocol.list.hidden!==hideList)protocol.list.hidden=hideList;
   }
   function loadMatchProtocol(view) {
     const protocol=view.protocol;if(protocol.loading||protocol.loaded)return;
-    protocol.loading=true;setCellText(protocol.notice,'Protokoll wird geladen…');protocol.notice.hidden=false;
+    protocol.loading=true;protocol.notice.dataset.tone='info';setCellText(protocol.notice,'Protokoll wird geladen…');protocol.notice.hidden=false;
     send({type:'match_protocol_get',tournament_key:model.key,match_id:view.id},(error,response)=>{
       if(matchDialogView!==view||!view.dialog.isConnected)return;
       protocol.loading=false;
       if(error||response?.tournament_key!==model.key||response?.match_id!==view.id||!Array.isArray(response.events)) {
+        protocol.notice.dataset.tone='error';
         setCellText(protocol.notice,'Das gespeicherte Protokoll konnte nicht geladen werden. Den Reiter zum erneuten Laden nochmals öffnen.');return;
       }
       protocol.loaded=true;protocol.notice.hidden=true;
@@ -2619,8 +2623,9 @@ var cleitstand = (function() {
       }
     }
     const finished=cmatch.calc_section(match)==='finished';
-    const [status,symbol]=finished?['Beendet','check']:setup.now_on_court?['Auf dem Feld','play']:setup.preparation_call_deferred?['Zurückgestellt','pause']:setup.state==='preparation'?['In Vorbereitung','mic']:['Nicht zugewiesen','info'];
-    const badge=el(context,'span','ls-dialog-status');badge.innerHTML=icon(symbol);el(badge,'span','',status);
+    const [status,symbol,tone]=finished?['Beendet','check','finished']:setup.now_on_court?['Auf dem Feld','play','oncourt']:setup.preparation_call_deferred?['Zurückgestellt','pause','blocked']:setup.state==='preparation'?['In Vorbereitung','mic','preparation']:['Nicht zugewiesen','info','neutral'];
+    const badge=btsUI.badge(context,status,{className:'ls-dialog-status',variant:'match-state',tone});
+    badge.prepend(btsUI.icons.create(symbol,context.ownerDocument));
     // The original disabled controls stay with their form. Only their compact,
     // readable presentation moves into the shared header above every tab.
     const overview=form.querySelector('.match_edit_overview_card');if(overview)overview.hidden=true;
@@ -2635,7 +2640,7 @@ var cleitstand = (function() {
     footer.classList.add('dialog-actions');
     const {context,main,hint}=btsUI.dialog.actions(footer,{hintId:'ls-dialog-action-hint'});
     context.append(remove);main.append(reopen,finish,cancel,save);
-    const reports=el(context,'div','match_scoresheet_buttons');
+    const reports=btsUI.toolbar(context,'match_scoresheet_buttons','compact');
     const remarkButton=btsUI.button.append(context,{label:'Bemerkungen'});remarkButton.classList.add('ls-remarks-toggle');
     remarkButton.setAttribute('aria-haspopup','dialog');
     remarkButton.onclick=()=>btsRemarksDialog.open({owner:form,match:current,tournamentKey:model.key,opener:remarkButton});
@@ -2681,13 +2686,14 @@ var cleitstand = (function() {
     if(!root?.isConnected||dialog.querySelector('.ls-dialog-tabs'))return;
     cmatch.hide_tabletoperator_pickers();
     const title=dialog.querySelector('h3'),form=dialog.querySelector('form');if(!form)return;
+    btsUI.dialog.centerPanel(dialog);
     dialog.classList.add('ls-match-dialog');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');
     let expand,headingIcon;
     if(title){
       title.textContent='Spiel '+match.setup.match_num;title.id='ls-match-dialog-title';dialog.setAttribute('aria-labelledby',title.id);
-      const caption=el(null,'span','ls-dialog-title',title.textContent);title.textContent='';
-      headingIcon=el(title,'span','ls-dialog-title-icon');headingIcon.innerHTML=icon('info');title.append(caption);
-      const heading=el(null,'div','ls-dialog-heading');title.replaceWith(heading);heading.append(title);
+      const caption=el(null,'span','ls-dialog-title bts-ui-heading-caption',title.textContent);title.textContent='';
+      headingIcon=el(title,'span','ls-dialog-title-icon bts-ui-heading-icon');headingIcon.innerHTML=icon('info');title.append(caption);
+      const heading=el(null,'div','ls-dialog-heading bts-ui-dialog-heading');title.replaceWith(heading);heading.append(title);
       const controls=el(heading,'div','ls-dialog-window-actions');
       expand=btsUI.button.append(controls,{label:'Spielbericht vergrößern',icon:'maximize',iconOnly:true,variant:'header'});expand.classList.add('ls-dialog-expand');expand.hidden=true;
       const close=btsUI.button.append(controls,{label:'Spiel schließen',icon:'close',iconOnly:true,variant:'header'});close.classList.add('ls-dialog-close');
@@ -2702,7 +2708,7 @@ var cleitstand = (function() {
     const edit=el(content,'section','ls-edit-panel');edit.append(fields);
     const protocol=el(content,'section','ls-protocol-panel'),sheet=el(content,'section','ls-sheet-panel'),raw=el(content,'section','ls-raw-panel');
     content.prepend(protocol);
-    const notice=el(protocol,'p','ls-protocol-notice');notice.hidden=true;
+    const notice=btsUI.notice(protocol,{className:'ls-protocol-notice'});notice.hidden=true;
     const empty=btsUI.empty(protocol,'ls-protocol-empty','Noch keine Ereignisse protokolliert.'),list=el(protocol,'ol','ls-protocol-list');list.hidden=true;
     matchDialogView.protocol={panel:protocol,notice,empty,list,events:new Map(),rows:new Map(),loading:false,loaded:false};
     const panels=[protocol,edit,sheet,raw],labels=['Spielprotokoll','Bearbeiten','Schiedsrichterzettel','Rohdaten'];
@@ -2939,6 +2945,15 @@ var cleitstand = (function() {
     document.fonts?.addEventListener('loadingdone',context.fontsChanged);
     if(document.fonts?.status==='loading')document.fonts.ready.then(()=>{if(navigationContext===context)context.fontsChanged();});
   }
+  const adminPages = [
+    {label:'Turnierleitung', path:'/', symbol:'court'},
+    {label:'Anmeldung', path:'/registration_control', symbol:'people'},
+    {label:'Buchhaltung', path:'/accounting', symbol:'sheet'},
+    {label:'Urkunden', path:'/certificates', symbol:'certificate'},
+    {label:'Sprachsystem', path:'/speech-planning/', symbol:'mic'},
+    {label:'Geräte & Logs', path:'/devices', symbol:'monitor'},
+    {label:'Einstellungen', path:'/edit', symbol:'settings'},
+  ];
   function navigation(top,tournament,activePath='/',callbacks={}) {
     clearNavigation();
     document.body.classList.add('leitstand-view');top.classList.add('leitstand-header');
@@ -2947,17 +2962,17 @@ var cleitstand = (function() {
     const base='/admin/t/'+encodeURIComponent(tournament.key);
     const first=top.querySelector('.toprow_link');if(first){
       first.replaceChildren();
-      const page={'/accounting':{title:'Buchhaltung',symbol:'sheet'},'/certificates':{title:'Urkunden',symbol:'certificate'},'/edit':{title:'Einstellungen',symbol:'settings'},'/devices':{title:'Geräte & Logs',symbol:'monitor'},'/speech-planning/':{title:'Sprachsystem',symbol:'mic'}}[activePath];
-      const mark=el(first,'span','board-brand-mark');mark.setAttribute('aria-hidden','true');mark.innerHTML=icon(page?.symbol||'court');
-      const title=el(first,'span','board-page-title','BTS – '+(page?.title||'Turnierleitung'));
-      if(page){title.id='leitstand-page-title';title.setAttribute('role','heading');title.setAttribute('aria-level','1');title.tabIndex=-1;}
+      const page=adminPages.find(item=>item.path===activePath) || adminPages[0];
+      const mark=el(first,'span','board-brand-mark');mark.setAttribute('aria-hidden','true');mark.innerHTML=icon(page.symbol);
+      const title=el(first,'span','board-page-title','BTS – '+page.label);
+      if(page.path!=='/'){title.id='leitstand-page-title';title.setAttribute('role','heading');title.setAttribute('aria-level','1');title.tabIndex=-1;}
     }
     top.querySelector('.leitstand-nav')?.remove();
     const nav=btsUI.navigation(top,{label:'Hauptnavigation',className:'leitstand-nav'});
-    for(const [label,path,symbol]of [['Turnierleitung','/','court'],['Anmeldung','/registration_control','people'],['Buchhaltung','/accounting','sheet'],['Urkunden','/certificates','certificate'],['Sprachsystem','/speech-planning/','mic'],['Geräte & Logs','/devices','monitor'],['Einstellungen','/edit','settings']]){
-      const link=navLink(nav,label,path?base+path:'/admin/diagnostics/',symbol);
+    for(const {label,path,symbol} of adminPages){
+      const link=navLink(nav,label,base+path,symbol);
       if(path===activePath)link.setAttribute('aria-current','page');
-      if(path)link.onclick=event=>{
+      link.onclick=event=>{
         if(event.button===0&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey){event.preventDefault();crouting.navigate_to('t/'+encodeURIComponent(tournament.key)+path);}
       };
     }

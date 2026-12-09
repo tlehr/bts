@@ -16,7 +16,7 @@ return {
 /*@DEV*/
 if ((typeof module !== 'undefined') && (typeof require !== 'undefined')) {
 	var cerror = require('./cerror');
-	var countrycodes = require('../bup/js/countrycodes');
+	var countrycodes = require('../bup/dev/js/countrycodes');
 
 	module.exports = countries;
 }

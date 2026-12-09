@@ -20,7 +20,7 @@
     <p data-bts-ui="notice" data-tone="info" id="connection" role="status">Verbindung wird aufgebaut …</p>
     <nav aria-label="Diagnoseansicht"><button type="button" role="tab" data-tab="logs" id="tab-logs" aria-controls="logs-panel" aria-selected="true" tabindex="0">Logs</button><button type="button" role="tab" data-tab="devices" id="tab-devices" aria-controls="devices-panel" aria-selected="false" tabindex="-1">Geräte &amp; Seiten</button></nav>
     <p data-bts-ui="notice" data-tone="error" id="error" role="alert" hidden></p>
-    <section role="tabpanel" aria-labelledby="tab-logs" id="logs-panel" aria-label="Zentrale Logs">
+    <section data-bts-ui="card" data-variant="padded" role="tabpanel" aria-labelledby="tab-logs" id="logs-panel" aria-label="Zentrale Logs">
         <div data-bts-ui="toolbar" class="toolbar">
             <label>Suche<input id="search" type="search" placeholder="Meldung, Spiel oder Gerätekennung"></label>
             <label>Quelle<select id="source"><option value="all">Alle Quellen</option><option value="server">BTS-Server / BTP-Abgleich</option><option value="speech">Sprachprozess</option><option value="admin">Adminseiten</option><option value="umpire">Zähltablets</option><option value="display">Anzeigen</option><option value="speech-planning">Sprachvorbereitung</option><option value="control">Fernsteuerung</option><option value="client">Weitere Clients</option><option value="diagnostics">Diagnoseseiten</option></select></label>
@@ -28,14 +28,14 @@
             <label>Von<input id="since" type="datetime-local"></label><label>Bis<input id="until" type="datetime-local"></label>
             <button id="pause" type="button" aria-pressed="false">Live-Ansicht pausieren</button><button id="export" type="button">Gefilterte Logs exportieren</button>
         </div>
-        <div data-bts-ui="toolbar" class="toolbar"><label><input id="verbose" type="checkbox"> Detailprotokoll für zehn Minuten</label><span id="log-summary"></span><button id="clear-page" type="button" hidden>Filter auf einzelne Seite aufheben</button></div>
-        <p class="hint">Zeiten stammen vom Empfang auf dem Server. Wiederholte Meldungen werden zusammengefasst. Clients liefern gepufferte Meldungen nach einer Wiederverbindung nach.</p>
-        <ol id="logs" aria-label="Meldungen, neueste zuerst"></ol><p id="empty-logs" data-bts-ui="empty" class="empty">Logs werden geladen …</p>
+        <div data-bts-ui="toolbar" class="toolbar"><label><input id="verbose" type="checkbox"> Detailprotokoll für zehn Minuten</label><span data-bts-ui="notice" data-variant="inline" id="log-summary"></span><button id="clear-page" type="button" hidden>Filter auf einzelne Seite aufheben</button></div>
+        <p data-bts-ui="notice" data-variant="inline" class="hint">Zeiten stammen vom Empfang auf dem Server. Wiederholte Meldungen werden zusammengefasst. Clients liefern gepufferte Meldungen nach einer Wiederverbindung nach.</p>
+        <ol data-bts-ui="log-list" id="logs" aria-label="Meldungen, neueste zuerst"></ol><p id="empty-logs" data-bts-ui="empty" class="empty">Logs werden geladen …</p>
     </section>
-    <section role="tabpanel" aria-labelledby="tab-devices" id="devices-panel" aria-label="Verbundene Geräte und Seiten" hidden>
-        <div data-bts-ui="toolbar" class="toolbar"><label>Zielgruppe<select id="reload-scope"><option value="all">Alle bekannten Seiten</option><option value="role">Seitentyp</option><option value="tournament">Turnier</option></select></label><label id="reload-value-label" hidden>Auswahl<select id="reload-value"></select></label><button id="reload-group" type="button">Gruppe neu laden</button><span id="device-summary"></span></div>
-        <p class="hint">Seiten starten zeitlich versetzt neu. Ungespeicherte Formulare und Durchsagen verzögern die Aktualisierung. Zähltablets warten bis zum bestätigten Spielabschluss. Bereits geöffnete ältere Seiten erscheinen nach ihrem ersten manuellen Neuladen.</p>
-        <div class="table-wrap"><table data-bts-ui="table"><thead><tr><th>Gerät / Seite</th><th>Ansicht</th><th>Turnier / Spiel / Feld</th><th>Verbindung / Version</th><th>Aktionen</th></tr></thead><tbody id="devices"></tbody></table></div>
+    <section data-bts-ui="card" data-variant="padded" role="tabpanel" aria-labelledby="tab-devices" id="devices-panel" aria-label="Verbundene Geräte und Seiten" hidden>
+        <div data-bts-ui="toolbar" class="toolbar"><label>Zielgruppe<select id="reload-scope"><option value="all">Alle bekannten Seiten</option><option value="role">Seitentyp</option><option value="tournament">Turnier</option></select></label><label id="reload-value-label" hidden>Auswahl<select id="reload-value"></select></label><button id="reload-group" type="button">Gruppe neu laden</button><span data-bts-ui="notice" data-variant="inline" id="device-summary"></span></div>
+        <p data-bts-ui="notice" data-variant="inline" class="hint">Seiten starten zeitlich versetzt neu. Ungespeicherte Formulare und Durchsagen verzögern die Aktualisierung. Zähltablets warten bis zum bestätigten Spielabschluss. Bereits geöffnete ältere Seiten erscheinen nach ihrem ersten manuellen Neuladen.</p>
+        <div class="table-wrap"><table data-bts-ui="table" data-variant="responsive" aria-label="Geräte und Browserseiten"><thead><tr><th>Gerät / Seite</th><th>Ansicht</th><th>Turnier / Spiel / Feld</th><th>Verbindung / Version</th><th>Aktionen</th></tr></thead><tbody id="devices"></tbody></table></div>
         <h2>Neuladeaufträge</h2><div id="commands"></div>
     </section>
 </main>

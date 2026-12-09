@@ -12,8 +12,8 @@ var btsAdvertisementPicker = (() => {
   }
   const {dialog,close,form,content,footer} = btsUI.dialog.frame(owner,{title:'Vorhandene Werbung auswählen',id:'settings-advertisement-dialog-title',
    className:'leitstand-dialog settings-advertisement-dialog',contentClass:'settings-advertisement-dialog-content',size:'large'});
-  el(content, 'p', 'settings-advertisement-dialog-hint', 'Wähle eine bereits hochgeladene Datei aus. Dateien, die schon in der Werbeliste stehen, sind markiert.');
-  const status = el(content, 'p', 'settings-advertisement-dialog-status');status.setAttribute('role','status');
+  btsUI.notice(content, {className:'settings-advertisement-dialog-hint', inline:true, role:null, text:'Wähle eine bereits hochgeladene Datei aus. Dateien, die schon in der Werbeliste stehen, sind markiert.'});
+  const status = btsUI.notice(content, {className:'settings-advertisement-dialog-status', inline:true, role:null});status.setAttribute('role','status');
   const retry = btsUI.button.create({document:doc,label:'Erneut laden'});retry.hidden = true;content.append(retry);
   const grid = btsUI.mediaGallery(content,{className:'settings-advertisement-gallery',label:'Gespeicherte Werbedateien',variant:'media'});
   const cancel = btsUI.button.create({document:doc,label:'Abbrechen'});
@@ -40,11 +40,11 @@ var btsAdvertisementPicker = (() => {
   const observer = new MutationObserver(() => {if (!owner.isConnected || owner.hidden || !dialog.isConnected) finish(true);});
   function request() {
    if (loading || busy || disposed) return;
-   loading = true;selected = '';status.textContent = 'Werbedateien werden geladen …';status.classList.remove('is-error');retry.hidden = true;
+   loading = true;selected = '';status.textContent = 'Werbedateien werden geladen …';status.dataset.tone = 'info';retry.hidden = true;
    videos.disconnect();stop();grid.replaceChildren();refresh();
    abortLoad = load(key, (error, response) => {
     if (disposed) return;loading = false;
-    if (error) {status.textContent = 'Die Werbedateien konnten nicht geladen werden. Bitte erneut versuchen.';status.classList.add('is-error');retry.hidden = false;refresh();return;}
+    if (error) {status.textContent = 'Die Werbedateien konnten nicht geladen werden. Bitte erneut versuchen.';status.dataset.tone = 'error';retry.hidden = false;refresh();return;}
     items = [...(response.assets || [])].sort((a,b) => Number(!!a.advertisement_id)-Number(!!b.advertisement_id));
     status.textContent = items.length ? '' : 'Noch keine gespeicherten Werbedateien vorhanden. Du kannst eine neue Datei hochladen.';
     for (const item of items) {
@@ -60,7 +60,7 @@ var btsAdvertisementPicker = (() => {
      media.src = item.url;
      const missing = el(preview, 'span', '', 'Vorschau nicht verfügbar');missing.hidden = true;
      media.addEventListener('error', () => {media.hidden = true;missing.hidden = false;});
-     input.addEventListener('change', () => {selected = input.value;status.textContent = '';status.classList.remove('is-error');refresh();});
+     input.addEventListener('change', () => {selected = input.value;status.textContent = '';status.dataset.tone = 'info';refresh();});
     }
     refresh();(grid.querySelector('input:not(:disabled)') || cancel).focus({preventScroll:true});
    });
@@ -70,7 +70,7 @@ var btsAdvertisementPicker = (() => {
    busy = true;status.textContent = '';for (const video of grid.querySelectorAll('video')) video.pause();refresh();
    select(key,selected,error => {
     if (disposed) return;busy = false;
-    if (error) {status.textContent = error.message || 'Die Werbedatei konnte nicht übernommen werden. Bitte erneut versuchen.';status.classList.add('is-error');refresh();return;}
+    if (error) {status.textContent = error.message || 'Die Werbedatei konnte nicht übernommen werden. Bitte erneut versuchen.';status.dataset.tone = 'error';refresh();return;}
     finish();
    });
   });

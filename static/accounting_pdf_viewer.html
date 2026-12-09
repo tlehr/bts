@@ -1,9 +1,13 @@
 <!DOCTYPE html>
-<html>
+<html lang="de">
 <head>
 	<meta charset="utf-8" />
 	<title>Rechnung</title>
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<link rel="stylesheet" href="/static/ui-library/ui-library.css">
+	<script defer src="/static/ui-library/components/native.js"></script>
+	<script defer src="/static/ui-library/components/text.js"></script>
+	<script defer src="/static/js/admin_ui.js"></script>
 	<style>
 		html,
 		body {
@@ -18,30 +22,12 @@
 			grid-template-rows: auto 1fr;
 			height: 100%;
 		}
-		.accounting_pdf_viewer_toolbar {
-			align-items: center;
-			background: #3c3c3c;
-			display: flex;
-			gap: 16px;
-			min-height: 42px;
-			padding: 0 16px;
-		}
 		.accounting_pdf_viewer_title {
 			font-size: 14px;
 			font-weight: 700;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
-		}
-		.accounting_pdf_viewer_download {
-			color: #ffffff;
-			font-size: 13px;
-			margin-left: auto;
-			text-decoration: none;
-		}
-		.accounting_pdf_viewer_download[aria-disabled="true"] {
-			opacity: 0.45;
-			pointer-events: none;
 		}
 		.accounting_pdf_viewer_frame {
 			border: 0;
@@ -58,9 +44,9 @@
 </head>
 <body>
 	<div class="accounting_pdf_viewer">
-		<div class="accounting_pdf_viewer_toolbar">
+		<div data-bts-ui="toolbar" data-variant="document" class="accounting_pdf_viewer_toolbar">
 			<div class="accounting_pdf_viewer_title"></div>
-			<a class="accounting_pdf_viewer_download" href="#" download aria-disabled="true">PDF herunterladen</a>
+			<a data-bts-ui="link" data-variant="inverse" class="accounting_pdf_viewer_download" download aria-disabled="true">PDF herunterladen</a>
 		</div>
 		<div class="accounting_pdf_viewer_status">PDF wird erstellt ...</div>
 		<iframe class="accounting_pdf_viewer_frame" title="PDF" hidden></iframe>

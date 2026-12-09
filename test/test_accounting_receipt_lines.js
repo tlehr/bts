@@ -21,7 +21,7 @@ function fixture() {
  entries.push({id:'club-payment',kind:'payment',description:'Zahlung',amount:38,
   payment_allocations:[{target_type:'open',position_ids:['local:shirts'],amount:38}]});
  const curt = {key:'test',name:'Testturnier',events:{events:[]},matches:[],accounting_entries:entries,accounting_documents:[]};
- const context = {btsAccountingDefaults:require('../static/js/accounting_defaults'),curt,crouting:{register() {}},change:{default_handler() {}},window:{addEventListener() {}},document:{},
+ const context = {createRegistrationTablet:require('../static/js/registration_tablet'),btsAccountingDefaults:require('../static/js/accounting_defaults'),curt,crouting:{register() {}},change:{default_handler() {}},window:{addEventListener() {}},document:{},
   setTimeout,clearTimeout,setInterval() {},clearInterval() {},requestAnimationFrame() {}};
  const exposed = source.replace('\treturn {\n\t\tinit,', '\treturn {\n receiptLines: accounting_receipt_display_lines,\n visibleCauses: accounting_document_visible_causes,\n summaries: accounting_position_summaries,\n setAccounts: value => {collect_registration_accounting_accounts = () => value;},\n\t\tinit,');
  assert.notStrictEqual(exposed,source);
