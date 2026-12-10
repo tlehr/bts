@@ -73,7 +73,7 @@ Useful when the system should still "move forward" naturally.
 
 Add a dedicated server-side module, for example:
 
-- `/home/tim/repos/bts/bts/clock.js`
+- `../bts/clock.js`
 
 Responsibilities:
 
@@ -132,7 +132,7 @@ This section reflects the current codebase state.
 
 ### Implemented
 
-- BTS has a central clock service in [clock.js](/home/tim/repos/bts/bts/clock.js)
+- BTS has a central clock service in [clock.js](../bts/clock.js)
 - clock state is persisted in the `app_settings` collection
 - admin handlers expose and update the clock state
 - tournament payloads include `test_clock`
@@ -167,20 +167,20 @@ This keeps BUP on its normal clock while still allowing BTS to simulate time.
 
 The following files are part of the current test-clock implementation or were adjusted to use it:
 
-- [clock.js](/home/tim/repos/bts/bts/clock.js)
-- [database.js](/home/tim/repos/bts/bts/database.js)
-- [bts.js](/home/tim/repos/bts/bts/bts.js)
-- [admin.js](/home/tim/repos/bts/bts/admin.js)
-- [ctournament.js](/home/tim/repos/bts/static/js/ctournament.js)
-- [change.js](/home/tim/repos/bts/static/js/change.js)
-- [match_automation.js](/home/tim/repos/bts/bts/match_automation.js)
-- [match_utils.js](/home/tim/repos/bts/bts/match_utils.js)
-- [btp_conn.js](/home/tim/repos/bts/bts/btp_conn.js)
-- [btp_sync.js](/home/tim/repos/bts/bts/btp_sync.js)
-- [btp_proto.js](/home/tim/repos/bts/bts/btp_proto.js)
-- [ticker_conn.js](/home/tim/repos/bts/bts/ticker_conn.js)
-- [bupws.js](/home/tim/repos/bts/bts/bupws.js)
-- [http_api.js](/home/tim/repos/bts/bts/http_api.js)
+- [clock.js](../bts/clock.js)
+- [database.js](../bts/database.js)
+- [bts.js](../bts/bts.js)
+- [admin.js](../bts/admin.js)
+- [ctournament.js](../static/js/ctournament.js)
+- [change.js](../static/js/change.js)
+- [match_automation.js](../bts/match_automation.js)
+- [match_utils.js](../bts/match_utils.js)
+- [btp_conn.js](../bts/btp_conn.js)
+- [btp_sync.js](../bts/btp_sync.js)
+- [btp_proto.js](../bts/btp_proto.js)
+- [ticker_conn.js](../bts/ticker_conn.js)
+- [bupws.js](../bts/bupws.js)
+- [http_api.js](../bts/http_api.js)
 
 ## Where BTS should use the clock
 
@@ -209,10 +209,10 @@ Those can stay on real wall-clock time if needed.
 
 Some places should continue to use real wall-clock time:
 
-- [update_queue.js](/home/tim/repos/bts/bts/update_queue.js)
+- [update_queue.js](../bts/update_queue.js)
   runtime measurement for queue diagnostics
 - ID generation that must stay monotonic and collision-safe
-- the real-time reference inside [clock.js](/home/tim/repos/bts/bts/clock.js)
+- the real-time reference inside [clock.js](../bts/clock.js)
 
 The code still contains a few `Date.now()` fallbacks in helper functions.
 Those are intentional safety nets for cases where no explicit BTS clock value is available.
@@ -273,7 +273,7 @@ Relevant examples:
 - `needs_preparation_successor_ts`
 - `end_ts`
 
-This logic currently lives in [bupws.js](/home/tim/repos/bts/bts/bupws.js).
+This logic currently lives in [bupws.js](../bts/bupws.js).
 
 ### Why this approach
 
