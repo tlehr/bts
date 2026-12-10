@@ -1054,6 +1054,26 @@ _describe('btp_sync', () => {
 		assert.deepStrictEqual(successor.setup.teams[1].players, []);
 	});
 
+	_it('keeps unresolved group qualifiers in a placement match open instead of advancing the first side', async () => {
+		const db = await database.init_test();
+		const app = { db, wss: { clients: [] }, _btp_sync_effects: [] };
+		await insert(db, 'tournaments', { key: 'default', btp_settings: {} });
+		const state = singleMatchBtpState({ MatchNr: [69], From1: [3001], From2: [3002],
+			bts_complete: false, bts_players: [[], []] });
+		state.links = [
+			{ DrawID: [10], PlanningID: [3001], Link: ['Gruppe A #3'] },
+			{ DrawID: [10], PlanningID: [3002], Link: ['Gruppe B #4'] },
+		];
+		await new Promise((resolve, reject) => btp_sync._integrate_matches(app, 'default', state,
+			new Map(), new Map(), new Map(), err => err ? reject(err) : resolve()));
+		const match = await db.matches.findOne_async({ 'setup.match_num': 69 });
+		assert.strictEqual(match.setup.links.from1_link, 'Gruppe A #3');
+		assert.strictEqual(match.setup.links.from2_link, 'Gruppe B #4');
+		assert.strictEqual(match.btp_winner, undefined);
+		assert.strictEqual(match.team1_won, undefined);
+		assert.strictEqual(match.btp_needsync, undefined);
+	});
+
 	_it('reports an empty bye-vs-bye branch to BTP as a winner without score or special status', async () => {
 		const db = await database.init_test();
 		const app = {

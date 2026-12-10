@@ -546,6 +546,16 @@ function _btp_node_is_match_like(node) {
 	);
 }
 
+/**
+ * Read the BTP slot label that reserves a place for a future participant.
+ * @param {Object} lookup - Dependency indexes for the current BTP snapshot.
+ * @param {string} key - Draw-scoped planning key.
+ * @returns {string|undefined} The linked source label, if present.
+ */
+function _btp_linked_participant(lookup, key) {
+	return lookup.direct_link_by_key?.get(key)?.Link?.[0]?.trim();
+}
+
 function _btp_source_can_produce_human(draw_id, source_planning, dependency_lookup = null, visited = new Set()) {
 	if (!dependency_lookup || source_planning == null) {
 		return false;
@@ -555,6 +565,7 @@ function _btp_source_can_produce_human(draw_id, source_planning, dependency_look
 		return false;
 	}
 	visited.add(key);
+	if (_btp_linked_participant(dependency_lookup, key)) return true;
 
 	const raw_match = dependency_lookup.raw_match_by_key && dependency_lookup.raw_match_by_key.get(key);
 	const planning_node = dependency_lookup.planning_node_by_key && dependency_lookup.planning_node_by_key.get(key);
@@ -611,6 +622,8 @@ function _btp_source_human_trace(draw_id, source_planning, dependency_lookup = n
 		return { can_produce_human: false, reason: 'cycle', source_planning };
 	}
 	visited.add(key);
+	const link = _btp_linked_participant(dependency_lookup, key);
+	if (link) return { can_produce_human: true, reason: 'linked_participant', link, source_planning };
 
 	const raw_match = dependency_lookup.raw_match_by_key && dependency_lookup.raw_match_by_key.get(key);
 	const planning_node = dependency_lookup.planning_node_by_key && dependency_lookup.planning_node_by_key.get(key);
