@@ -69,6 +69,12 @@ function main() {
 
 function cadmin_router(assetCache) {
 	const router = express.Router();
+	router.get(/^\/t\/([a-zA-Z0-9_-]+)\/(upcoming|current_matches|next_matches|self_check_in)\/?$/, (req,res) => {
+		const params = new URLSearchParams(req.url.split('?')[1]);
+		params.set('tournament',req.params[0]);
+		params.set('view',req.params[1]);
+		res.redirect('/bup/hall.html?' + params);
+	});
 	router.get('/t/:tournament_key/speech-helpers/', function(req, res) {
 		res.redirect('/admin/t/' + encodeURIComponent(req.params.tournament_key) + '/edit/speech#speech-helpers');
 	});
@@ -187,11 +193,11 @@ function create_app(config, db, {configFile = null} = {}) {
 			return wshandler.handle(bupws, app, ws);
 		} else if (location.path === '/ws/bup_v2') {
 			require('./panel_liveness')(ws);
-			if (ws.protocol === 'bts.registration.v2') {
+			if (ws.protocol === 'bts.registration.v2' || ws.protocol === 'bts.hall.v2') {
 				try {
 					if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) throw new Error();
-				} catch (_) { return ws.close(1008, 'Invalid registration origin'); }
-				return wshandler.handle(require('./registration_feed'), app, ws);
+				} catch (_) { return ws.close(1008, 'Invalid panel origin'); }
+				return wshandler.handle(ws.protocol === 'bts.hall.v2' ? require('./hall_feed') : require('./registration_feed'), app, ws);
 			}
 			return wshandler.handle(bupws_v2, app, ws);
 		} else {

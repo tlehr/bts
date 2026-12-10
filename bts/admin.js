@@ -3415,6 +3415,7 @@ function handle_match_player_check_in (app, ws, msg) {
 					return reject(new Error('Match not found'));
 				}
 
+				if (ws.hall && !require('./hall_feed').canCheckIn(ws.hall,match)) return reject(new Error('Spiel nicht mehr in der Selbstanmeldung'));
 				if (msg.checked_in && msg.require_preparation === true &&
 					(match.setup.state !== 'preparation' || match.setup.now_on_court === true)) {
 					return reject(new Error('Match is no longer in preparation'));
@@ -3585,6 +3586,7 @@ function handle_match_participant_check_in(app, ws, msg) {
 					return reject(new Error('Match not found'));
 				}
 
+				if (ws.hall && !require('./hall_feed').canCheckIn(ws.hall,match)) return reject(new Error('Spiel nicht mehr in der Selbstanmeldung'));
 				let participant_found = false;
 				const checked_in = !!msg.checked_in;
 
@@ -5083,11 +5085,34 @@ function handle_display_reset(app, ws, msg) {
 	ws.respond(msg);
 }
 
+/**
+ * Check the optional profile override, in whole seconds stored as milliseconds.
+ * @param {Object} setting - Submitted display or tablet profile.
+ * @returns {boolean} Whether the duration is absent or within the supported range.
+ */
+function valid_check_in_duration(setting) {
+	const value = setting.self_check_in_called_overlay_duration_ms;
+	return value === undefined || (Number.isInteger(value) && value >= 1000 && value <= 60000 && value % 1000 === 0);
+}
+
+function valid_hall_options(options) {
+	if (options === undefined) return true;
+	const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+	return options != null && typeof options.scroll_enabled === 'boolean' &&
+		integer(options.scroll_speed, 1, 10) && integer(options.scroll_pause, 1, 20) &&
+		(options.max_count === undefined || integer(options.max_count, 1, 50)) &&
+		(options.show_qr === undefined || typeof options.show_qr === 'boolean');
+}
+
 function handle_edit_display_setting(app, ws, msg) {
 	if (!_require_msg(ws, msg, ['tournament_key', 'displaysetting'])) {
 		return;
 	}
 	const displaysetting = msg.displaysetting;
+	if (!valid_hall_options(displaysetting.hall_options)) return ws.respond(msg, {message:'Ungültige Einstellungen für die Hallenanzeige.'});
+	if (!valid_check_in_duration(displaysetting)) {
+		return ws.respond(msg, {message:'Die Einblenddauer muss zwischen 1 und 60 ganzen Sekunden liegen.'});
+	}
 	const tournament_key = msg.tournament_key;
 	app.db.tournaments.findOne({ key: tournament_key }, async (tournamentErr, tournament) => {
 		if (tournamentErr || !tournament) {
@@ -5102,7 +5127,11 @@ function handle_edit_display_setting(app, ws, msg) {
 
 		const bupws = require('./bupws');
 		const querry = {id : msg.displaysetting.id};
-		app.db.displaysettings.update(querry, {$set: displaysetting}, {returnUpdatedDocs: true}, () => {});
+		try {
+			await app.db.displaysettings.update_async(querry, {$set: displaysetting});
+		} catch (error) {
+			return ws.respond(msg, error);
+		}
 
 		notify_change(app, msg.tournament_key, 'update_display_setting', {setting: displaysetting});
 
@@ -5152,6 +5181,10 @@ function handle_create_display_setting(app, ws, msg) {
 	}
 	const tournament_key = msg.tournament_key;
 	const displaysetting = msg.displaysetting;
+	if (!valid_hall_options(displaysetting.hall_options)) return ws.respond(msg, {message:'Ungültige Einstellungen für die Hallenanzeige.'});
+	if (!valid_check_in_duration(displaysetting)) {
+		return ws.respond(msg, {message:'Die Einblenddauer muss zwischen 1 und 60 ganzen Sekunden liegen.'});
+	}
 	app.db.tournaments.findOne({ key: tournament_key }, async (tournamentErr, tournament) => {
 		if (tournamentErr || !tournament) {
 			return ws.respond(msg, tournamentErr || { message: 'Tournament not found' });
@@ -5180,6 +5213,29 @@ function handle_create_display_setting(app, ws, msg) {
 	});
 }
 
+
+async function async_handle_set_display_location(app, ws, msg) {
+	const {tournament_key, display_setting_id:client_id, location_id} = msg;
+	if (typeof tournament_key !== 'string' || typeof client_id !== 'string' || typeof location_id !== 'string') {
+		return ws.respond(msg, {message:'Ungültige Gerätezuordnung.'});
+	}
+	try {
+		if (location_id && !await app.db.locations.findOne_async({_id:location_id, tournament_key})) {
+			return ws.respond(msg, {message:'Der Spielort gehört nicht zu diesem Turnier.'});
+		}
+		const collection = app.db.display_court_displaysettings;
+		const [count] = await collection.update_async({client_id}, {$set:{hall_location_id:location_id}});
+		if (!count) return ws.respond(msg, {message:'Unbekanntes Gerät.'});
+		await require('./bupws_v2').refresh_client(app, tournament_key, client_id);
+		const device = await collection.findOne_async({client_id});
+		if (device) await require('./bupws').add_display_status(app, {key:tournament_key}, [device], () => {
+			notify_change(app, tournament_key, 'display_status_changed', {display_court_displaysetting:device});
+		});
+	} catch (error) {
+		return ws.respond(msg, error);
+	}
+	ws.respond(msg);
+}
 
 function handle_relocate_display(app, ws, msg) {
 	const tournament_key = msg.tournament_key;
@@ -7110,6 +7166,7 @@ function notify_change(app, tournament_key, ctype, val) {
 	let payload = val;
 	app.speech?.changed(tournament_key, ctype, val);
 	require('./registration_feed').changed(app,tournament_key,ctype);
+	require('./hall_feed').changed(app,tournament_key,ctype,val);
 
 	if (payload && typeof payload === 'object' && notification_announcement_types.has(ctype) && payload._announcement_ts == null) {
 		payload = {
@@ -7509,6 +7566,7 @@ module.exports = {
 	handle_tournament_edit_logo,
 	handle_display_delete,
 	handle_display_reset,
+	async_handle_set_display_location,
 	handle_relocate_display,
 	handle_change_display_mode,
 	cascade_no_match_for_future_player_matches,

@@ -52,7 +52,7 @@ module.exports = async function({c, verify:check, key, capture}) {
   await c.call('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',buttons:1,clickCount:1});
   await c.call('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',buttons:0,clickCount:1});
  };
- await verify('Every duration setting has two labelled mouse arrows without adding Tab stops', String.raw`[...document.querySelectorAll('.settings-content .duration-input')].length===15&&[...document.querySelectorAll('.settings-content .duration-input')].every(node=>node.nextElementSibling.classList.contains('duration-input-stepper')&&node.nextElementSibling.children.length===2&&[...node.nextElementSibling.children].every(button=>button.type==='button'&&button.tabIndex===-1&&button.getAttribute('aria-label')))`);
+ await verify('Every duration setting has two labelled mouse arrows without adding Tab stops', String.raw`[...document.querySelectorAll('.settings-content .duration-input')].length===14&&[...document.querySelectorAll('.settings-content .duration-input')].every(node=>node.nextElementSibling.classList.contains('duration-input-stepper')&&node.nextElementSibling.children.length===2&&[...node.nextElementSibling.children].every(button=>button.type==='button'&&button.tabIndex===-1&&button.getAttribute('aria-label')))`);
  await clickPart(field,'seconds');
  await verify('A real mouse click selects the whole seconds part even when the duration was unfocused', selected('seconds'));
  await type('42');

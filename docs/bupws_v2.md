@@ -28,10 +28,19 @@ Die Admin-Befehle `tournament_logo_list` und `tournament_select_logo` lesen die
 Galerie bzw. übernehmen ein Logo und aktualisieren verbundene Anzeigen.
 Die isolierte Browserprüfung läuft über `npm run test:admin-logo-library`.
 
-Bis die bisherigen Web-Spielübersichten durch eigene Hallenanzeigen ersetzt sind,
-bleiben deren gemeinsame Optionen über den Link im Reiter **Anzeigen** sowie
-über `/admin/t/<key>/edit/upcoming` erreichbar. Die neue Profilseite ändert die
-bestehenden Zuordnungen und Anzeigenformate nicht.
+Unter **Anzeigen → Profil anlegen → Erscheinungsbild** stehen **Spielübersicht**,
+**Aktuelle Spiele** und **Nächste Spiele** zur Auswahl. Diese BUP-Anzeigen
+nutzen den Hallenfeed und funktionieren ohne Feldzuweisung. Die Spielübersicht
+kombiniert die laufenden und die nächsten Spiele. Alle drei Profile unterstützen
+automatisches Scrollen (Stufe 1–10) mit Pause an den Enden (1–20 Sekunden).
+Bei Ansichten mit kommenden Spielen steuert das Profil auch die Listenlänge
+(1–50 Spiele) und den Schalter **QR-Code anzeigen** (standardmäßig aktiv).
+Unter **Geräte & Logs** lässt sich je Bildschirm ein Spielort oder **Alle Spielorte**
+zuweisen. BUP übermittelt die Profil-ID und die Spielort-ID beim Abonnieren des
+Hallenfeeds. BTS filtert nach Spielort, bevor es das Listenlimit anwendet.
+Spiele ohne bekannten Spielort bleiben sichtbar. Direktlinks mit `location=<Name>`
+funktionieren weiterhin. Profile ohne eigene Optionen und Direktlinks ohne Profil
+nutzen die Turnierwerte unter `/admin/t/<key>/edit/upcoming`.
 
 Die isolierte Browserprüfung der Profilverwaltung läuft über
 `npm run test:admin-display-settings` mit simulierten Serverantworten.
@@ -550,3 +559,23 @@ verfügbaren Version oder sendet den aktuellen Anfangsstand. Während des Abglei
 sind Eingaben gesperrt. `registration_action` schreibt über dieselben Handler wie
 die Kontrolle. Ein erneut übermittelter Kommentar behält seine Nachrichten-ID
 und erzeugt auch nach einem verlorenen Antwortpaket keinen zweiten Eintrag.
+
+### Hallenanzeigen und Selbstanmeldung
+
+Die vier Ansichten verwenden `/bup/hall.html?tournament=<key>&view=<ansicht>`.
+Gültige Ansichten sind `upcoming`, `current_matches`, `next_matches` und `self_check_in`.
+Der optionale Parameter `location` enthält den Namen des Spielorts. Bestehende Admin-Lesezeichen leiten auf diese Seite weiter.
+
+BUP öffnet `/ws/bup_v2` mit dem Subprotokoll `bts.hall.v2` und schickt `hall_init`
+mit `key`, `view` und optional `location`. Der Server antwortet mit `hall_state`.
+Nachfolgende `hall_delta`-Nachrichten enthalten nur geänderte Bereiche. Unter `matches` steht ein
+neues oder strukturell geändertes Spiel als vollständiger Anzeigedatensatz, ein geänderter
+Punktestand als Teilobjekt und ein entferntes Spiel als `null`.
+Nach einem Verbindungsabbruch sperrt BUP die Eingabe bis zum neuen Anfangsstand.
+
+Nur die Selbstanmeldung sendet `hall_check_in` mit `rid`, `match_id`, `role`, `participant_id`
+und dem booleschen Zielzustand `checked_in`. Zulässige Rollen sind `player`, `umpire`,
+`service_judge` und `tabletoperator`. BTS prüft die Spielvorbereitung beim Schreiben und antwortet
+mit `answer` oder `error` zur Anfrage. Ein Feldaufruf im gewählten Spielort löst `hall_called` aus.
+
+Beim Selbst-Check-in übergibt das Tablet die ID seines zugewiesenen Profils als `profile` in URL und `hall_init`. Das Profil legt die Einblenddauer der Aufrufkachel in ganzen Sekunden von 1 bis 60 fest. Ein Direktaufruf ohne Profil verwendet das Standard-Tabletprofil, sofern es für Selbst-Check-in konfiguriert ist. Ohne gespeicherten Profilwert gilt die bisherige Turniereinstellung. Fehlt auch diese, beträgt die Einblenddauer 12 Sekunden.

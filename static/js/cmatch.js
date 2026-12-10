@@ -4,9 +4,6 @@
 var cmatch = (function() {
 
 var has_resize_event = false;
-var scroll_timer = setTimeout(auto_scroll, 4000);
-var scroll_down = true;
-let is_paused = false;
 let board_render = false;
 
 const OVERRIDE_COLORS_KEYS = ['', 'bg'];
@@ -118,7 +115,7 @@ function _get_tabletoperator_status_index() {
 		return tabletoperator_status_index;
 	}
 	const waiting_btp_ids = new Set();
-	const active_court_by_btp_id = new Map();
+	const active_court_by_btp_id = new Map(Object.entries(curt?.activeOperators || {}));
 	const tabletoperators = Array.isArray(curt && curt.tabletoperators) ? curt.tabletoperators : [];
 	for (const entry of tabletoperators) {
 		if (!entry || entry.court != null || !Array.isArray(entry.tabletoperator)) {
@@ -292,61 +289,6 @@ function resolve_match_court(match, court) {
 	return (curt.courts_by_id && curt.courts_by_id[match.setup.court_id])
 		|| utils.find(curt.courts || [], (c) => c._id == match.setup.court_id)
 		|| null;
-}
-
-function auto_scroll() {
-	if (is_paused) {
-		return;
-	}
-
-	const scroll_speed = parseInt((curt && curt.upcoming_matches_animation_speed) ? curt.upcoming_matches_animation_speed : 2);
-	if (scroll_speed == 0) {
-		return;
-	}
-
-	const scroll_object = document.querySelectorAll('.main_upcoming');
-	let new_top = 0;
-	let height = 0;
-	let child_higth = 0;
-
-	scroll_object.forEach((item) =>{
-
-		let old_top = 0;
-		if(item.style.top) {
-			old_top = parseInt(item.style.top);
-		}
-
-		if(scroll_down) {
-			item.style.top = (old_top - scroll_speed)+'px';
-		} else {
-			item.style.top = (old_top + scroll_speed)+'px';
-		}
-
-		new_top = parseInt(item.style.top);
-
-		for (const child of item.children) {
-			child_higth += child.offsetHeight;
-		}
-
-		height = item.offsetHeight;
-	});
-
-	if(new_top >= 0) {
-		scroll_down = true;
-		pause_scroll();
-	} else if (height >= child_higth) {
-		scroll_down = false;
-		pause_scroll();
-	}
-
-	requestAnimationFrame(auto_scroll); // Verwendet eine gleichmäßige Animation
-}
-function pause_scroll() {
-	is_paused = true;
-	setTimeout(() => {
-		is_paused = false;
-		auto_scroll();
-	}, Number((curt && curt.upcoming_matches_animation_pause) ? curt.upcoming_matches_animation_pause : 4) * 1000);
 }
 
 function resize_table(resizable_rows, table_width_factor) {
@@ -1385,7 +1327,7 @@ function render_players_el(parentNode, setup, team_id, match, show_player_status
 	if (team.players.length > 0) {
 		render_player_el(parentNode, team.players[0], match._id, setup.now_on_court, show_player_status, style, team.players.length > 1 ? true : false, match);
 	} else {
-		const dependency = _format_participant_dependency(match, team_id, curt.matches);
+		const dependency = _format_participant_dependency(match, team_id, curt.hallDependencies || curt.matches);
 		uiu.el(parentNode, 'span', 'ls-participant-dependency', dependency);
 	}
 
@@ -1481,7 +1423,7 @@ function render_player_el(parentNode, player, match_id, now_on_court, show_playe
 	let player_status = get_player_status(player, now_on_court, show_player_status, match);
 	const player_check_in_locked = is_player_check_in_locked(player, match);
 	const tablet_court = active_tabletoperator_court_for_player(player);
-	const player_name = (style === 'public' || style === 'upcoming' && is_doubles) ?  short_name(player.firstname, player.lastname) : player.name;
+	const player_name = (style === 'public' || style === 'upcoming' && is_doubles) ?  short_name(player.firstname, player.lastname || player.surname, player.name || '') : player.name || '';
 	let player_element = uiu.el(parentNode, 'span', {
 		'class' : 'person player ' + player_status + (style === 'public' || style === 'upcoming' ? '_public' : ''),
 		'data-btp_id' : player.btp_id,
@@ -1501,7 +1443,7 @@ function render_player_el(parentNode, player, match_id, now_on_court, show_playe
 	}
 
 
-	player_element.addEventListener("click", (ev) => {
+	if (style !== 'public' && style !== 'upcoming') player_element.addEventListener("click", (ev) => {
 		const current_match = utils.find(curt.matches || [], m => m._id === match_id) || match;
 		const current_player = (current_match?.setup?.teams || []).flatMap(t => t.players || [])
 			.find(p => String(p.btp_id) === String(player.btp_id)) || player;
@@ -3557,7 +3499,7 @@ function ui_edit(match_id) {
 	cancel_btn.addEventListener('click', _cancel_ui_edit);
 	if (typeof cleitstand !== 'undefined') cleitstand.matchDialog(dialog, source_match, (target, options) => ui_scoresheet(match_id, target, options));
 }
-crouting.register(/t\/([a-z0-9]+)\/m\/([-a-zA-Z0-9_ ]+)\/edit$/, function(m) {
+if (typeof crouting !== 'undefined') crouting.register(/t\/([a-z0-9]+)\/m\/([-a-zA-Z0-9_ ]+)\/edit$/, function(m) {
 	ctournament.switch_tournament(m[1], function() {
 		ui_edit(m[2]);
 	});
@@ -3674,7 +3616,7 @@ function ui_scoresheet(match_id, embedded_target, embedded_options = {}) {
 		}
 	}, '/bupdev/');
 }
-crouting.register(/t\/([a-z0-9]+)\/m\/([-a-zA-Z0-9_ ]+)\/scoresheet$/, function(m) {
+if (typeof crouting !== 'undefined') crouting.register(/t\/([a-z0-9]+)\/m\/([-a-zA-Z0-9_ ]+)\/scoresheet$/, function(m) {
 	ctournament.switch_tournament(m[1], function() {
 		ui_scoresheet(m[2]);
 	});
@@ -3960,6 +3902,7 @@ function update_preparation_demand_court_markers(match, immediate = false, court
 	if (!match && !immediate && typeof cleitstand !== 'undefined' && cleitstand.deferUpdate?.('preparation.courts', () => update_preparation_demand_court_markers(null, true))) return;
 	const demand_court_ids = get_preparation_demand_court_ids();
 	const update = row => {
+		if (row.getAttribute('data-style') === 'public') return;
 		const court_id = row.getAttribute('data-court_id');
 		if (demand_court_ids.has(String(court_id))) {
 			if (!row.classList.contains('preparation_demand_court')) row.classList.add('preparation_demand_court');
@@ -4761,8 +4704,7 @@ function render_unassigned(container, {initialRows = Infinity} = {}) {
 	};
 }
 
-function render_upcoming_matches(container) {
-	const UPCOMING_MATCH_COUNT = parseInt(curt.upcoming_matches_max_count ? curt.upcoming_matches_max_count : 15);
+function render_upcoming_matches(container, {maxCount = curt.upcoming_matches_max_count || 15, showQr = true} = {}) {
 	uiu.empty(container);
 
 	uiu.el(container, 'h2', {
@@ -4773,35 +4715,17 @@ function render_upcoming_matches(container) {
 	upcoming_table.dataset.spacing = 'spaced';
 	const upcoming_tbody = uiu.el(upcoming_table, 'tbody', 'upcoming_tbody');
 
-	const locationById = Object.fromEntries(
-		curt.locations.map(l => [l._id, l])
-	);
-
-	const params = new URLSearchParams(window.location.search);
-	const param_location = params.get("location");
-
-	const unassigned_matches = curt.matches.filter(m => {
-		if (calc_section(m) !== 'unassigned') return false;
-		if (!param_location) return true;
-
-		const loc = locationById[m.setup.location_id];
-
-		// KEINE Location → trotzdem anzeigen
-		if (!loc) return true;
-
-		// Location vorhanden → muss matchen
-		return loc.name === param_location;
-	});
+	const unassigned_matches = curt.matches.filter(m => calc_section(m) === 'unassigned');
 
 	var resizable_rows = [];
-	for (const match of unassigned_matches.slice(0, UPCOMING_MATCH_COUNT)) {
+	for (const match of unassigned_matches.slice(0, maxCount)) {
 		const tr = uiu.el(upcoming_tbody, 'tr', {
 			style: 'padding-top: 1em;',
 		});
 		resizable_rows.push(render_match_row(tr, match, null, 'upcoming'));
 	}
 	resize_table(resizable_rows, 0.98);
-	const qr = uiu.el(container, 'img', {
+	if (showQr && curt.mainQrCode) uiu.el(container, 'img', {
 		type: 'img',
 		id: 'main_q_code_upcoming',
 		src: curt.mainQrCode,
@@ -4896,7 +4820,7 @@ function render_courts(container, style) {
 	);
 
 	const params = new URLSearchParams(window.location.search);
-	const param_location = params.get("location");
+	const param_location = style === 'public' ? null : params.get("location");
 
 
 	const courts = curt.courts.filter(c => {
@@ -4916,7 +4840,7 @@ function render_courts(container, style) {
 		const court_matches = curt.matches.filter(m => calc_section(m) === expected_section);
 
 		const tr = uiu.el(tbody, 'tr', {class:"court_row", "data-court_id":c._id, "data-location_id":c.location_id} );
-		if (get_preparation_demand_court_ids().has(String(c._id))) {
+		if (style !== 'public' && get_preparation_demand_court_ids().has(String(c._id))) {
 			tr.classList.add('preparation_demand_court');
 			tr.setAttribute('data-preparation-demand-court', 'true');
 		}
@@ -4942,7 +4866,7 @@ function render_courts(container, style) {
 			}
 		}
 
-		if(!(window.localStorage.getItem('show_location_courts_' + c.location_id) !== 'false')) {
+		if(style !== 'public' && window.localStorage.getItem('show_location_courts_' + c.location_id) === 'false') {
 			tr.classList.add('do_not_show');
 		}
 	}
@@ -4950,7 +4874,7 @@ function render_courts(container, style) {
 	if(style === 'public') {
 		resize_table(resizable_rows, 0.98);
 	}
-	update_preparation_demand_court_markers();
+	if (style !== 'public') update_preparation_demand_court_markers();
 }
 
 function update_tables(location_id, enabled) {
@@ -6241,6 +6165,7 @@ return {
 	update_match_score,
 	update_match_metadata,
 	update_match_player_names,
+	invalidate_tabletoperator_status_index,
 	calc_score_str,
 	count_match_score_targets,
 	count_match_timer_targets,

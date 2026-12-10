@@ -180,8 +180,15 @@ var btsDevicesWorkspace = (() => {
    const names = [...new Set(places.map(location => (full ? location?.name : '') || String(location?.short_name || '').trim() || location?.name).filter(Boolean))];
    return courts.map(court => 'Feld ' + court.num).join(' & ') + (names.length ? ' – ' + names.join(' / ') : '');
   }
+  function usesHallLocation(profile) {
+   return profile?.devicemode === 'display' && ['upcoming', 'current_matches', 'next_matches'].includes(profile.displaymode_style);
+  }
+  function assignmentField(panel) {
+   return usesHallLocation(profileFor(panel)) ? 'hall_location_id' : 'court_id';
+  }
   function courtOptions(panel, full = false) {
    const profile = profileFor(panel), courts = tournament().courts || [], list = [['--','Kein Feld zugewiesen']];
+   if (usesHallLocation(profile)) return [['--','Alle Spielorte'], ...(tournament().locations || []).map(place => [place._id, place.name])];
    if (profile?.devicemode === 'display' && displaymode.FIELDLESS_MULTI_COURT_STYLES.includes(profile.displaymode_style)) list.push(['__multi__','Mehrere Felder · Auswahl im Profil']);
    else if (profile?.devicemode === 'display' && ['2court','castall','stream'].includes(profile.displaymode_style)) {
     for (let i = 0; i + 1 < courts.length; i++) list.push([courts[i]._id, courtName([courts[i], courts[i + 1]], full)]);
@@ -197,7 +204,10 @@ var btsDevicesWorkspace = (() => {
    const id = String(panel.client_id);if (pendingPanels.has(id)) return;pendingPanels.add(id);text(node.error, '');update();
    const before = panel[fieldName];
    try {
-    await rpc(fieldName === 'court_id' ? 'relocate_display' : 'change_display_mode', {display_setting_id:panel.client_id, [fieldName === 'court_id' ? 'new_court_id' : 'new_displaysettings_id']:value});
+    const requests = {court_id:['relocate_display','new_court_id'], hall_location_id:['set_display_location','location_id'],
+     displaysetting_id:['change_display_mode','new_displaysettings_id']};
+    const [type, field] = requests[fieldName];
+    await rpc(type, {display_setting_id:panel.client_id, [field]:fieldName === 'hall_location_id' && value === '--' ? '' : value});
     if (disposed) return;
     // A concurrent server notification is newer than the locally submitted value.
     if (panel[fieldName] === before) panel[fieldName] = value === '--' ? '' : value;
@@ -206,7 +216,7 @@ var btsDevicesWorkspace = (() => {
    } catch (error) {if (!disposed) text(node.error, 'Speichern fehlgeschlagen: ' + error.message);}
    finally {
     pendingPanels.delete(id);
-    if (!disposed) {node.profile.value = panel.displaysetting_id || '';node.court.value = panel.court_id || '--';update();}
+    if (!disposed) {node.profile.value = panel.displaysetting_id || '';node.court.value = panel[assignmentField(panel)] || '--';update();}
    }
   }
   function createBattery(parent) {
@@ -245,7 +255,10 @@ var btsDevicesWorkspace = (() => {
    const error = btsUI.notice(actions,{className:'devices-row-error',tone:'error',inline:true});error.setAttribute('role', 'status');
    const node = {row,name,battery,badge,seen,ack,mode,profile,court,reload,logs,remove,error};
    profile.addEventListener('change', () => void save((tournament().displays || []).find(item => String(item.client_id) === String(panel.client_id)), 'displaysetting_id', profile.value, node), {signal});
-   court.addEventListener('change', () => void save((tournament().displays || []).find(item => String(item.client_id) === String(panel.client_id)), 'court_id', court.value, node), {signal});
+   court.addEventListener('change', () => {
+    const latest = (tournament().displays || []).find(item => String(item.client_id) === String(panel.client_id));
+    if (latest) void save(latest, assignmentField(latest), court.value, node);
+   }, {signal});
    return node;
   }
   function updatePanels() {
@@ -267,7 +280,8 @@ var btsDevicesWorkspace = (() => {
     text(node.seen, 'Letzter Kontakt: ' + time(latest));text(node.ack, panel.display_render_stats?.ack_count && Number.isFinite(panel.display_render_stats.avg_roundtrip_ms) ? 'Antwortzeit Ø ' + panel.display_render_stats.avg_roundtrip_ms + ' ms' : '');
     if (!pending) {
      const entries = [...profiles];if (!entries.some(([key]) => key === panel.displaysetting_id)) entries.unshift([panel.displaysetting_id || '', panel.displaysetting_id ? 'Fehlendes Profil: ' + panel.displaysetting_id : 'Noch kein Profil zugewiesen']);
-     options(node.profile, entries, panel.displaysetting_id);options(node.court, courtOptions(panel), panel.court_id || '--');
+     options(node.profile, entries, panel.displaysetting_id);options(node.court, courtOptions(panel), panel[assignmentField(panel)] || '--');
+     node.court.setAttribute('aria-label', (usesHallLocation(profile) ? 'Angezeigter Spielort' : 'Halle und Felder') + ' für Gerät ' + id);
      const titles = new Map(courtOptions(panel, true));
      for (const option of node.court.options) option.title = titles.get(option.value) || option.textContent;
      node.court.title = node.court.selectedOptions[0]?.title || '';
@@ -277,7 +291,7 @@ var btsDevicesWorkspace = (() => {
     const guarded = pages.some(item => item.online);text(node.reload.querySelector('.bts-ui-button-label'), guarded ? 'Neu laden' : 'Verbindung erneuern');
     node.reload.title = guarded ? 'Diese Browserseite kontrolliert neu laden' : 'Die bestehende Verbindung neu initialisieren';
     node.logs.title = pages.length ? 'Logs der Browserseite öffnen' : 'Noch keine zugehörige Browserdiagnose erfasst';
-    node.row.hidden = !matches([panel.hostname, id, purpose(profile), ...[...courtOptions(panel), ...courtOptions(panel, true)].filter(([key]) => key === panel.court_id).map(([,label]) => label)].join(' '), panel.online);
+    node.row.hidden = !matches([panel.hostname, id, purpose(profile), ...[...courtOptions(panel), ...courtOptions(panel, true)].filter(([key]) => key === panel[assignmentField(panel)]).map(([,label]) => label)].join(' '), panel.online);
     if (!node.row.hidden) visible++;
    }
    for (const [id, node] of panelRows) if (!panelsById.has(id)) {node.row.remove();panelRows.delete(id);}
@@ -350,7 +364,7 @@ var btsDevicesWorkspace = (() => {
    if (approved && !disposed && freshness) await action('diagnostics_reload', {scope,value}, reloadGroup, 'Neuladeauftrag wurde vorgemerkt.');
   }
   function assignedMatches() {
-   return (tournament().displays || []).filter(panel => panel.court_id && panel.court_id !== '--' &&
+   return (tournament().displays || []).filter(panel => !usesHallLocation(profileFor(panel)) && panel.court_id && panel.court_id !== '--' &&
     panelRows.get(String(panel.client_id))?.row.hidden === false);
   }
   async function clearCourtAssignments() {

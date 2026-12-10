@@ -3073,8 +3073,11 @@ var cleitstand = (function() {
     const buttons=el(toolbar,'div','row board-toolbar-actions'),base='/admin/t/'+encodeURIComponent(model.key);
     const views=menu(buttons,'Ansichten','monitor');
     for(const [label,path]of [['Spielübersicht','upcoming'],['Aktuelle Spiele','current_matches'],['Nächste Spiele','next_matches'],['Selbstanmeldung','self_check_in'],['Anmeldung','registration_check'],['Meldungskontrolle','registration_control']]) {
-      const link=btsUI.menuItem(views,{label,href:base+'/'+path});
-      if(model.locations.length>1)for(const location of model.locations)btsUI.menuItem(views,{className:'location-view',label:label+' · '+location.name,level:1,href:link.href+'?'+new URLSearchParams({location:location.name})});
+      const url = location => path.startsWith('registration_')
+        ? base+'/'+path+(location ? '?'+new URLSearchParams({location}) : '')
+        : cbts_utils.hall_url(model.key,path,location);
+      btsUI.menuItem(views,{label,href:url()});
+      if(model.locations.length>1)for(const location of model.locations)btsUI.menuItem(views,{className:'location-view',label:label+' · '+location.name,level:1,href:url(location.name)});
     }
     const tools=menu(buttons,'Werkzeuge','more'),oldMenu=document.querySelector('.toprow .toprow_menu_dropdown');if(oldMenu){tools.append(...oldMenu.childNodes);oldMenu.parentElement.remove();}
     buttons.insertAdjacentHTML('beforeend',button(densityLabels[state.density],'density','logs')+button('Layout anpassen','layout-edit','layout',{'aria-expanded':'false'}));

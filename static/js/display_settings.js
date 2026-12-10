@@ -53,7 +53,7 @@ var btsDisplaySettings = (() => {
   el(help, 'span', '', 'Halle, Felder und Profil eines konkreten Geräts weist du unter „Geräte & Logs“ zu. ');
   link(help, '/admin/t/' + encodeURIComponent(tournament().key) + '/devices', 'Gerätezuordnung öffnen →');
   const legacy = el(groups.get('display').panel, 'p', 'settings-display-legacy');
-  link(legacy, '/admin/t/' + encodeURIComponent(tournament().key) + '/edit/upcoming', 'Einstellungen der bisherigen Web-Spielübersichten →');
+  link(legacy, '/admin/t/' + encodeURIComponent(tournament().key) + '/edit/upcoming', 'Gemeinsame Einstellungen der Spielübersichten →');
   function select(mode, focus = false) {
    selected = mode;
    for (const [key, group] of groups) {

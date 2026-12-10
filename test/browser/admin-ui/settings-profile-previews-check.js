@@ -101,6 +101,17 @@ module.exports = async function({c, open, metrics, capture, check}) {
   JSON.stringify(curt.displaysettings.find(item=>item.id==='preview-display'))===JSON.stringify(__colorSavedProfile)&&
   __previewRow('preview-display').querySelector('iframe')===__colorSavedThumbnail);
  await capture('einstellungen-profil-farbvorschau');
+ for (const view of ['upcoming', 'current_matches', 'next_matches']) {
+  await c.evaluate("__colorChange('displaymode_style'," + JSON.stringify(view) + ",'change')");
+  await wait(() => {
+   const form = document.querySelector('.display_setting_edit_dialog');
+   const view = form.querySelector('[name=displaymode_style]').value;
+   const page = form.querySelector('.self-check-in-preview-frame')?.contentDocument;
+   return !!page?.querySelector('.main_upcoming') &&
+    !!page.querySelector('.courts_container') === (view !== 'next_matches') &&
+    !!page.querySelector('.upcoming_container') === (view !== 'current_matches');
+  });
+ }
  await run(() => document.querySelector('.display_setting_edit_dialog .dialog-heading button').click());
  await wait(() => !!document.querySelector('.bts-confirm-accept'));
  await run(() => document.querySelector('.bts-confirm-accept').click());
@@ -130,6 +141,17 @@ module.exports = async function({c, open, metrics, capture, check}) {
  await capture('einstellungen-profilvorschau-bedienung',true);
  await run(() => __previewRow('preview-checkin').querySelector('.settings-display-actions button').click());
  await wait(() => document.querySelector('.self-check-in-preview-frame')?.contentDocument?.querySelectorAll('.self_check_in_match').length===3);
+ await verify('Self check-in exposes the saved call duration in whole seconds', () => {
+  const input=document.querySelector('.display_setting_edit_dialog [name=self_check_in_called_overlay_duration_ms]');
+  if (!input || input.disabled || !input.getClientRects().length) return false;
+  const previous=input.value;
+  input.value='0:13';
+  const valid=input.btsDuration.validate()&&new FormData(input.form).get(input.name)==='0:13';
+  input.value='0:12,5';
+  const invalid=!input.btsDuration.validate();
+  input.value=previous;input.btsDuration.validate();
+  return valid&&invalid;
+ });
  await verify('The profile dialog uses the same self-check-in cards and the shared blurred backdrop', () => {
   const dialog=document.querySelector('.display_setting_edit_dialog'), frame=dialog.querySelector('.self-check-in-preview-frame'), doc=frame.contentDocument;
   return getComputedStyle(dialog,'::backdrop').backdropFilter==='blur(2px)'&&
@@ -159,19 +181,6 @@ module.exports = async function({c, open, metrics, capture, check}) {
  await verify('Navigation disposes previews while retaining the document and speech service', () =>
   !document.querySelector('.settings-profile-renderer,.settings-profile-snapshot')&&document===__previewDocument&&btsSpeechService===__previewSpeech);
  await metrics(1440,1000);
- await run(() => crouting.navigate_to('t/preview/self_check_in'));
- await wait(() => !!document.querySelector('.main_self_check_in .self_check_in_chip_ready'));
- await verify('The actual self-check-in page retains its dark full-screen layout and status colors', () =>
-  getComputedStyle(document.querySelector('.main_self_check_in')).backgroundColor===__previewCheckInColors.background&&
-  getComputedStyle(document.querySelector('.self_check_in_chip_ready')).backgroundColor===__previewCheckInColors.ready&&
-  getComputedStyle(document.querySelector('.self_check_in_chip_waiting')).backgroundColor===__previewCheckInColors.waiting&&
-  document.querySelector('.main_self_check_in').getBoundingClientRect().height===innerHeight);
- await run(() => {
-  const chip=document.querySelector('.main_self_check_in .self_check_in_chip[data-role=player]:not(:disabled)');
-  window.__previewCheckInExpected={match:chip.dataset.match_id,player:chip.dataset.participant_id,checked:!chip.classList.contains('self_check_in_chip_ready')};chip.click();
- });
- await verify('The existing page still sends normal player check-ins', () =>
-  __writes.at(-1).type==='match_player_check_in'&&__writes.at(-1).match_id===__previewCheckInExpected.match&&
-  String(__writes.at(-1).player_id)===__previewCheckInExpected.player&&__writes.at(-1).checked_in===__previewCheckInExpected.checked);
+ // The standalone page and persisted actions are exercised by test/browser/hall_pages.js.
  assert.deepStrictEqual(c.events.filter(event=>event.method==='Runtime.exceptionThrown').map(event=>event.params.exceptionDetails.exception?.description||event.params.exceptionDetails.text),[], 'Preview frames have no browser exceptions');
 };

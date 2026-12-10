@@ -146,6 +146,26 @@ module.exports = async function({c, open, metrics, check, capture}) {
   __profileWrites.at(-1).type==='create_display_setting'&&__profileWrites.at(-1).displaysetting.description==='Neues Anzeigeprofil'&&!!__profileRow(__profileWrites.at(-1).displaysetting.id)&&
   Object.entries(__profileDefaultBefore).filter(([name])=>!['id','description','_id'].includes(name)).every(([name,value])=>JSON.stringify(__profileWrites.at(-1).displaysetting[name])===JSON.stringify(value)));
  await run(() => {
+  __profilePanel().querySelector('.settings-display-toolbar button').click();
+  const fields = __profileForm().elements;
+  fields.displaymode_style.value = 'next_matches';
+  fields.displaymode_style.dispatchEvent(new Event('change', {bubbles:true}));
+  fields.hall_count.value = 1;
+  fields.hall_qr.click();
+  fields.hall_scroll.checked = false;
+  fields.hall_scroll.dispatchEvent(new Event('change', {bubbles:true}));
+ });
+ await verify('A hall profile offers the library QR switch and hides scroll details when disabled', () => {
+  const fields = __profileForm().elements;
+  return fields.hall_qr.getAttribute('role') === 'switch' && !fields.hall_qr.checked &&
+   fields.hall_count.getClientRects().length && !fields.hall_speed.getClientRects().length;
+ });
+ await run(() => {__profileForm().requestSubmit();__profileReply('create_display_setting');});
+ await verify('The saved profile retains its list limit and disabled QR and scrolling switches', () => {
+  const options = __profileWrites.at(-1).displaysetting.hall_options;
+  return options.max_count === 1 && options.show_qr === false && options.scroll_enabled === false && options.scroll_pause > 0;
+ });
+ await run(() => {
   __profilePanel().querySelectorAll('[role=tab]')[1].click();
   document.querySelector('#settings-display-panel-umpire .settings-display-toolbar button').click();
   __profileName('Selbst-Check-in am PC');
@@ -199,7 +219,7 @@ module.exports = async function({c, open, metrics, check, capture}) {
  await run(() => {__profileReply('change_display_mode');document.querySelector('.leitstand-nav a[href$="/edit"]').click();crouting.navigate_to('t/preview/edit/upcoming');});
  await verify('The old web-view settings remain accessible with their original fields', () =>
   document.querySelector('.page-settings').dataset.settingsSection==='upcoming'&&document.querySelector('.settings-area-link[aria-current]').textContent==='Oberflächen & Profile'&&
-  !!document.querySelector('[name=upcoming_matches_max_count]')&&!!document.querySelector('[name=self_check_in_called_overlay_duration_ms]'));
+  !!document.querySelector('[name=upcoming_matches_max_count]')&&!document.querySelector('.settings-content [name=self_check_in_called_overlay_duration_ms]'));
  await verify('Editing and navigation preserve the document and audio service without browser errors', () =>
   document===__profileDocument&&btsSpeechService===__profileSpeech&&announcementPlaybackActive&&__localAnnouncements.length===1&&__profileCancels===0&&__profileUnloads===0&&__profileErrors.length===0);
  await run(() => {window.__speechPlaybackGate=false;__releaseSpeechPlayback();});

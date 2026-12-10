@@ -306,15 +306,55 @@ _describe('bupws v2 score fanout', () => {
 		});
 	}
 
-	_it('keeps the assigned registration tablet off all court and scoreboard feeds', async () => {
+	for (const view of ['upcoming', 'current_matches', 'next_matches']) {
+		_it('opens the ' + view + ' hall profile without a court assignment', async () => {
+			const {app, panel, cleanup} = await fixture();
+			try {
+				const screen = panel('hall-screen');
+				const id = 'fanout-test_default_display';
+				await require('../bts/displaysettings_defaults').ensure_default_displaysettings(app, {key:'fanout-test'});
+				await app.db.displaysettings.update_async({id}, {$set:{displaymode_style:view}});
+				await bupws_v2.handle_init(app, screen, {tournament_key:'fanout-test', panel_settings:{devicemode:'display', id}});
+				await bupws_v2.handle_score_change(app, 'fanout-test', 'court-1');
+				assert.deepStrictEqual(screen.messages.map(message => message.ctype), ['settings-update']);
+				assert.strictEqual(screen.messages[0].val.displaymode_style, view);
+				assert.strictEqual(screen.messages[0].val.hall_v2, true);
+			} finally { cleanup(); }
+		});
+	}
+
+	_it('applies a device location immediately and preserves the assignment on reconnect', async () => {
+		const {app, panel, cleanup} = await fixture();
+		try {
+			const key = 'fanout-test', id = key + '_default_display', screen = panel('hall-screen');
+			await require('../bts/displaysettings_defaults').ensure_default_displaysettings(app,{key});
+			await app.db.displaysettings.update_async({id}, {$set:{displaymode_style:'upcoming'}});
+			await app.db.locations.update_async({_id:'west'}, {$set:{name:'West', tournament_key:key}}, {upsert:true});
+			const init = () => bupws_v2.handle_init(app,screen,{tournament_key:key,panel_settings:{devicemode:'display',id}});
+			await init();
+			const assign = location_id => new Promise((resolve,reject) => require('../bts/admin').async_handle_set_display_location(app,
+				{respond:(_msg,error) => error ? reject(new Error(error.message)) : resolve()},
+				{display_setting_id:screen.client_id,tournament_key:key,location_id}));
+			await assign('west');
+			assert.strictEqual(screen.messages.at(-1).val.hall_location_id,'west');
+			await assert.rejects(assign('missing'));
+			await init();
+			assert.strictEqual(screen.messages.at(-1).val.hall_location_id,'west');
+			await assign('');
+			assert.strictEqual(screen.messages.at(-1).val.hall_location_id,'');
+		} finally { cleanup(); }
+	});
+
+	for (const [mode,capability] of [['registration_check','registration_v2'],['self_check_in','hall_v2']])
+	_it('keeps the assigned '+mode+' tablet off all court and scoreboard feeds', async () => {
 		const {app,panel,cleanup} = await fixture();
 		try {
 			const tablet = panel('registration-tablet');
 			await require('../bts/displaysettings_defaults').ensure_default_displaysettings(app,{key:'fanout-test'});
-			await app.db.displaysettings.update_async({id:'fanout-test_default_umpire'},{$set:{tablet_mode:'registration_check'}});
+			await app.db.displaysettings.update_async({id:'fanout-test_default_umpire'},{$set:{tablet_mode:mode}});
 			await bupws_v2.handle_init(app,tablet,{tournament_key:'fanout-test',panel_settings:{devicemode:'umpire',id:'fanout-test_default_umpire'}});
 			assert.deepStrictEqual(tablet.messages.map(m=>m.ctype),['settings-update']);
-			assert.strictEqual(tablet.messages[0].val.registration_v2,true);
+			assert.strictEqual(tablet.messages[0].val[capability],true);
 			tablet.messages.length = 0;
 			await bupws_v2.handle_score_change(app,'fanout-test','court-1');
 			await bupws_v2.send_finished_confirmed(app,'fanout-test','court-1','match-1');

@@ -7,13 +7,12 @@ module.exports = async function({c, verify, key, capture}) {
   window.__durationField=name=>document.querySelector('.settings-content [name="'+name+'"]');
   window.__durationEdit=(name,text)=>{const node=__durationField(name);__settingsSection(node.closest('[data-settings-section]').dataset.settingsSection);node.value=text;node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));};
  })()`);
- await verify('All fifteen duration settings share minutes:seconds inputs and a visible minutes suffix', String.raw`__durationFields.length===15&&__durationFields.every(node=>node.type==='text'&&node.placeholder==='0:00'&&node.btsDuration&&node.parentElement.querySelector('.duration-input-unit').textContent==='Minuten'&&node.getAttribute('aria-describedby'))&&!document.querySelector('.settings-content input[type=time]')`);
+ await verify('All fourteen duration settings share minutes:seconds inputs and a visible minutes suffix', String.raw`__durationFields.length===14&&__durationFields.every(node=>node.type==='text'&&node.placeholder==='0:00'&&node.btsDuration&&node.parentElement.querySelector('.duration-input-unit').textContent==='Minuten'&&node.getAttribute('aria-describedby'))&&!document.querySelector('.settings-content input[type=time]')`);
  for (const [name, text, stored] of [
   ['tabletoperator_break_seconds','5:30',330],
   ['technical_official_break_after_assignment_seconds','10:00',600],
   ['technical_official_break_after_assignment_seconds','0:00',0],
   ['preparation_call_time_limit_before_scheduled_minutes','30:30',30.5],
-  ['self_check_in_called_overlay_duration_ms','0:13',13000],
   ['announcement_pause_time_ms','0:00.125',.125],
   ['btp_autofetch_timeout_intervall','0:01,5',1.5],
  ]) {
@@ -27,7 +26,6 @@ module.exports = async function({c, verify, key, capture}) {
   ['tabletoperator_break_seconds',''],['tabletoperator_break_seconds','5'],['tabletoperator_break_seconds','0:60'],
   ['technical_official_break_after_assignment_seconds','60:01'],
   ['preparation_call_time_limit_before_scheduled_minutes','180:01'],
-  ['self_check_in_called_overlay_duration_ms','0:00'], ['self_check_in_called_overlay_duration_ms','0:12,5'],
   ['preparation_call_min_gap_seconds','0:04,5'],
  ]) {
   await c.evaluate(`window.__durationBefore=__settingsCommands.length;__durationEdit(${JSON.stringify(name)},${JSON.stringify(text)})`);

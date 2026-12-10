@@ -57,7 +57,15 @@ function natcmp(as, bs){
 	return b[i] ? -1:0;
 }
 
+/** Build a BUP hall page URL, optionally restricted to one named location. */
+function hall_url(tournament, view, location) {
+	const params = new URLSearchParams({tournament,view});
+	if (location) params.set('location',location);
+	return '/bup/hall.html?' + params;
+}
+
 return {
+	hall_url,
 	cmp,
 	natcmp,
 	esc_stack_push,

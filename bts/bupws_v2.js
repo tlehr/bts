@@ -2449,6 +2449,7 @@ async function send_umpire_current_state(app, ws, tournament_key, msg, options =
 	});
 	const inputs = await get_effective_display_state_inputs(app, tournament_key, ws, msg);
 	ws.panel_devicemode = 'umpire';
+	ws.hall_display = false;
 	ws.court_id = inputs.court?._id || undefined;
 	debug_tablet_loop(app, 'send_umpire_current_state:inputs', {
 		client_id: determine_client_id(ws),
@@ -2457,11 +2458,12 @@ async function send_umpire_current_state(app, ws, tournament_key, msg, options =
 		has_court: !!inputs.court,
 		settings_court_id: inputs.display_court_displaysetting?.court_id || null,
 	});
-	ws.registration_panel = inputs.display_settings?.tablet_mode === 'registration_check';
+	const tabletMode = inputs.display_settings?.tablet_mode;
+	ws.registration_panel = tabletMode === 'registration_check' || tabletMode === 'self_check_in';
 	if (ws.registration_panel) {
 		if (options.send_settings !== false) {
 			send_v2_change(app,ws,tournament_key,'settings-update',{
-				id:inputs.display_settings.id, devicemode:'umpire', tablet_mode:'registration_check', registration_v2:true,
+				id:inputs.display_settings.id, devicemode:'umpire', tablet_mode:tabletMode, ...(tabletMode === 'self_check_in' ? {hall_v2:true} : {registration_v2:true}),
 				client_id:inputs.client_id, hostname:inputs.hostname, court_id:ws.court_id || '',
 			});
 		}
@@ -2521,6 +2523,23 @@ async function send_umpire_current_state(app, ws, tournament_key, msg, options =
 	});
 }
 
+function send_hall_display_profile(app, ws, tournament_key, inputs) {
+	const view = inputs.display_settings?.displaymode_style;
+	ws.hall_display = ['upcoming', 'current_matches', 'next_matches'].includes(view);
+	if (!ws.hall_display) return false;
+	ws.last_v2_full_payload_json = null;
+	clear_finished_match_refresh(ws);
+	ws.court_id = undefined;
+	send_v2_change(app, ws, tournament_key, 'settings-update', {
+		devicemode: 'display',
+		displaymode_style: view,
+		hall_location_id: inputs.display_court_displaysetting?.hall_location_id || '',
+		hall_v2: true,
+		id: inputs.display_settings.id,
+	});
+	return true;
+}
+
 async function handle_init(app, ws, msg) {
 	apply_explicit_client_identity(ws, msg);
 	const tournament_key = msg.tournament_key || default_tournament_key;
@@ -2541,6 +2560,7 @@ async function handle_init(app, ws, msg) {
 	}
 	const inputs = await get_effective_display_state_inputs(app, tournament_key, ws, msg);
 	notify_v2_display_status_changed(app, ws, true);
+	if (send_hall_display_profile(app, ws, tournament_key, inputs)) return;
 	const display = {
 		client_id: inputs.client_id,
 		hostname: inputs.hostname,
@@ -2605,6 +2625,7 @@ async function send_current_state(app, ws, tournament_key, msg, options = {}) {
 		return;
 	}
 	const inputs = await get_effective_display_state_inputs(app, tournament_key, ws, msg);
+	if (send_hall_display_profile(app, ws, tournament_key, inputs)) return;
 	const display = {
 		client_id: inputs.client_id,
 		hostname: inputs.hostname,
@@ -2752,7 +2773,7 @@ async function read_display_context_part(app, part, key, id) {
 
 async function send_finished_confirmed(_app, tournament_key, court_id, match_id) {
 	all_panels.forEach((ws) => {
-		if (!ws || ws.registration_panel || ws.readyState !== 1 || ws.last_tournament_key !== tournament_key) {
+		if (!ws || ws.registration_panel || ws.hall_display || ws.readyState !== 1 || ws.last_tournament_key !== tournament_key) {
 			return;
 		}
 		if (ws.court_id !== court_id && ws.court_id !== undefined) {
@@ -3591,7 +3612,7 @@ async function handle_score_change(app, tournament_key, court_id, options = {}) 
 	const phase_start_ns = timing_now_ns();
 	const changed_match = id => id === options.changed_match_id || id === 'bts_' + options.changed_match_id;
 	const matching_panels = all_panels.filter((ws) => {
-		if (!ws || ws.registration_panel || ws.last_tournament_key !== tournament_key) return false;
+		if (!ws || ws.registration_panel || ws.hall_display || ws.last_tournament_key !== tournament_key) return false;
 		// The scoring tablet already has the point. Assigned tablets must not
 		// receive point echoes; unassigned tablets still need their court picker.
 		// Administrative changes and match completion retain normal refreshes.

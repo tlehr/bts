@@ -68,6 +68,7 @@ function get_displays(app, tournament, callback) {
 			// Keep one row per physical client; prefer the row with the most complete assignment data.
 			Object.assign(existing, {
 				hostname: display.hostname || existing.hostname,
+				hall_location_id: display.hall_location_id ?? existing.hall_location_id,
 				court_id: display.court_id != null ? display.court_id : existing.court_id,
 				displaysetting_id: display.displaysetting_id || existing.displaysetting_id,
 				panel_devicemode: display.panel_devicemode || existing.panel_devicemode,

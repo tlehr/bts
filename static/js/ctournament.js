@@ -9,14 +9,6 @@ let current_view = null;
 let scoring_formats_main = null;
 let live_settings_status_el = null;
 let live_settings_pending_requests = 0;
-let self_check_in_chip_fit_cache = Object.create(null);
-let self_check_in_layout_fit_cache = new Map();
-let self_check_in_resize_frame = null;
-let self_check_in_measure_probe = null;
-let self_check_in_fit_scheduled = false;
-let self_check_in_fit_roots = new Set();
-let self_check_in_called_overlay_timeout = null;
-let self_check_in_tabletoperator_waiting_ids = null;
 let skip_next_official_list_move = null;
 let official_drag_image_el = null;
 let official_drag_active = false;
@@ -121,7 +113,7 @@ var ctournament = (function() {
 			if (typeof subscribeEmergencyAudio === 'function') subscribeEmergencyAudio(curt.key);
 			if (typeof btsAudioDevices !== 'undefined') void btsAudioDevices.connect(curt).catch(cerror.net);
 			invalidate_match_lookup_index();
-			self_check_in_tabletoperator_waiting_ids = null;
+
 			preparation_selection_request_owner?.complete?.();preparation_selection_request_owner = null;
 			preparation_selection_pending_complete?.();preparation_selection_pending_complete = null;
 			preparation_selection_request_inflight = false;
@@ -622,29 +614,6 @@ var ctournament = (function() {
 		return old_section;
 	}
 
-	function rerender_public_match_views(old_section, new_section) {
-		const affects_courts = (
-			old_section.startsWith('court_') ||
-			new_section.startsWith('court_')
-		);
-		const affects_upcoming = (
-			old_section === 'unassigned' ||
-			new_section === 'unassigned'
-		);
-
-		if ((current_view === 'upcoming' || current_view === 'current_matches') && affects_courts) {
-			uiu.qsEach('.courts_container', (courts_container) => {
-				cmatch.render_courts(courts_container, 'public');
-			});
-		}
-
-		if ((current_view === 'upcoming' || current_view === 'next_matches') && affects_upcoming) {
-			uiu.qsEach('.upcoming_container', (upcoming_container) => {
-				cmatch.render_upcoming_matches(upcoming_container);
-			});
-		}
-	}
-
 	function update_upcoming_match(c) {
 		const cval = c.val;
 		const match_id = cval.match__id;
@@ -685,7 +654,6 @@ var ctournament = (function() {
 		invalidate_match_lookup_index();
 		cmatch.update_match(m, old_section, new_section);
 		update_location_preparation_need_labels();
-		rerender_public_match_views(old_section, new_section);
 	}
 
 	function tabletoperator_add(c) {
@@ -693,7 +661,7 @@ var ctournament = (function() {
 		if (!tabletoperator || !tabletoperator._id) {
 			return;
 		}
-		self_check_in_tabletoperator_waiting_ids = null;
+
 		if (!Array.isArray(curt.tabletoperators)) {
 			curt.tabletoperators = [];
 		}
@@ -719,7 +687,7 @@ var ctournament = (function() {
 		if (!tabletoperator || !tabletoperator._id || !Array.isArray(curt.tabletoperators)) {
 			return;
 		}
-		self_check_in_tabletoperator_waiting_ids = null;
+
 		const changed_t = utils.find(curt.tabletoperators, m => m && m._id === tabletoperator._id);
 		if (changed_t) {
 			Object.assign(changed_t, tabletoperator);
@@ -733,7 +701,7 @@ var ctournament = (function() {
 		if (!tabletoperator || !tabletoperator._id || !Array.isArray(curt.tabletoperators)) {
 			return;
 		}
-		self_check_in_tabletoperator_waiting_ids = null;
+
 		const changed_t = utils.find(curt.tabletoperators, m => m && m._id === tabletoperator._id);
 		if (changed_t) {
 			Object.assign(changed_t, tabletoperator);
@@ -747,7 +715,7 @@ var ctournament = (function() {
 		if (!tabletoperator || !tabletoperator._id || !Array.isArray(curt.tabletoperators)) {
 			return;
 		}
-		self_check_in_tabletoperator_waiting_ids = null;
+
 		const changed_t = utils.find(curt.tabletoperators, m => m && m._id === tabletoperator._id);
 		const previous_participants = changed_t?.tabletoperator || [];
 		if (changed_t) {
@@ -805,10 +773,6 @@ var ctournament = (function() {
 		update_match(c);
 	}
 
-	function update_upcoming_current_match(c) {
-		update_upcoming_match(c);
-	}
-
 	function _update_all_ui_elements() {
 		_show_render_matches();
 		_show_render_tabletoperators();
@@ -838,18 +802,6 @@ var ctournament = (function() {
 					_update_all_ui_elements();
 					_show_render_umpires();
 				} else ui_show();
-				break;
-			case 'upcoming':
-				ui_upcoming();
-				break;
-			case 'current_matches':
-				ui_current_matches();
-				break;
-			case 'next_matches':
-				ui_next_matches();
-				break;
-			case 'self_check_in':
-				ui_self_check_in();
 				break;
 			case 'registration_check':
 				ui_registration_check();
@@ -1092,19 +1044,6 @@ var ctournament = (function() {
 		});
 	}
 
-	function _update_all_ui_elements_upcoming() {
-		cmatch.render_courts(uiu.qs('.courts_container'), 'public');
-		cmatch.render_upcoming_matches(uiu.qs('.upcoming_container'));
-	}
-
-	function _update_all_ui_elements_current_matches() {
-		cmatch.render_courts(uiu.qs('.courts_container'), 'public');
-	}
-
-	function _update_all_ui_elements_next_matches() {
-		cmatch.render_upcoming_matches(uiu.qs('.upcoming_container'));
-	}
-
 	function _show_render_matches() {
 		cmatch.render_courts(uiu.qs('.courts_container'));
 		cmatch.render_unassigned(uiu.qs('.unassigned_container'));
@@ -1147,15 +1086,6 @@ var ctournament = (function() {
 					_show_render_umpires();
 					request_location_preparation_selections();
 				}
-				break;
-			case 'upcoming':
-				_update_all_ui_elements_upcoming();
-				break;
-			case 'current_matches':
-				_update_all_ui_elements_current_matches();
-				break;
-			case 'next_matches':
-				_update_all_ui_elements_next_matches();
 				break;
 			case 'edit':
 				update_edit_dependencies();
@@ -1840,20 +1770,17 @@ var ctournament = (function() {
 		const bup_dm_style = '&dm_style=' + encodeURIComponent(curt.dm_style || 'international');
 		const locations = curt.locations || [];
 
-		function section_items(label, path_suffix) {
+		function section_items(label, view) {
 			const items = [{
 				label,
-				href: base_path + path_suffix,
+				href: cbts_utils.hall_url(curt.key,view),
 			}];
 
 			if (locations.length > 1) {
 				locations.forEach((loc) => {
-					const params = new URLSearchParams({
-						location: loc.name,
-					});
 					items.push({
 						label: label + ' (' + ci18n('only location') + ' ' + loc.name + ')',
-						href: base_path + path_suffix + '?' + params.toString(),
+						href: cbts_utils.hall_url(curt.key,view,loc.name),
 					});
 				});
 			}
@@ -1866,10 +1793,10 @@ var ctournament = (function() {
 		}
 
 		const view_items = [
-			...section_items(ci18n('Matchoverview'), '/upcoming'),
-			...section_items(ci18n('Current Matches'), '/current_matches'),
-			...section_items(ci18n('Next Matches'), '/next_matches'),
-			...section_items(ci18n('Self-Check-In'), '/self_check_in'),
+			...section_items(ci18n('Matchoverview'), 'upcoming'),
+			...section_items(ci18n('Current Matches'), 'current_matches'),
+			...section_items(ci18n('Next Matches'), 'next_matches'),
+			...section_items(ci18n('Self-Check-In'), 'self_check_in'),
 			{
 				label: 'Anmeldung',
 				href: base_path + '/registration_check',
@@ -3636,7 +3563,7 @@ var ctournament = (function() {
 			const section = createSection('upcoming');
 			const body = btsSettingsWorkspace.card(section, {
 				title:ci18n('tournament:edit:upcoming_matches_settings'),
-				description:'Diese Einstellungen gelten für die bisherigen Web-Spielübersichten und die Selbstanmeldung.',
+				description:'Diese Einstellungen gelten turnierweit für die Spielübersichten.',
 			});
 			btsUI.link(body,{href:'/admin/t/' + encodeURIComponent(curt.key) + '/edit/devices',label:'Zu Oberflächen & Profile →'}).dataset.settingsTarget='devices';
 
@@ -3644,8 +3571,7 @@ var ctournament = (function() {
 			input.upcoming_animation_speed = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_animation_speed', 0, 10, 2, 1);
 			input.upcoming_animation_pause = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_animation_pause', 1, 20, 4, 1);
 			btsDurationInput.attach(input.upcoming_animation_pause, {value: curt.upcoming_matches_animation_pause ?? 4, min: 1, max: 20});
-			input.upcoming_matches_max_count = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_max_count', 10, 50, 15, 1);
-			input.self_check_in_called_overlay_duration_ms = create_duration_seconds_input(curt, upcoming_fieldset, 'self_check_in_called_overlay_duration_ms', 1, 60, 12, 1);
+			input.upcoming_matches_max_count = create_numeric_input(curt, upcoming_fieldset, 'upcoming_matches_max_count', 1, 50, 15, 1);
 		}
 
 		// devices-div##################################################################################
@@ -4373,9 +4299,16 @@ var ctournament = (function() {
 		main.btsDisplaySettings.update();
 	}
 
+	const hallDisplayLabels = {
+		upcoming: 'Spielübersicht',
+		current_matches: 'Aktuelle Spiele',
+		next_matches: 'Nächste Spiele',
+	};
+
 	function render_profile_snapshot(iframe, profile, context) {
 		const win = iframe.contentWindow, doc = iframe.contentDocument;
-		if (profile.tablet_mode === 'self_check_in' && profile.devicemode === 'umpire') return render_self_check_in_preview_document(doc);
+		if (profile.devicemode === 'display' && Object.hasOwn(hallDisplayLabels, profile.displaymode_style)) return render_hall_preview_document(doc, profile.displaymode_style, profile.hall_options);
+		if (profile.tablet_mode === 'self_check_in' && profile.devicemode === 'umpire') return render_hall_preview_document(doc);
 		if (profile.tablet_mode === 'registration_check' && profile.devicemode === 'umpire') {
 			doc.body.className = 'profile-input-preview';
 			if (!doc.querySelector('[data-profile-preview-styles]')) {
@@ -4409,7 +4342,7 @@ var ctournament = (function() {
 		}
 		if (s.devicemode === 'display') {
 			const style = s.displaymode_style || '';
-			const style_label = ci18n('displaymode|' + style, undefined, style);
+			const style_label = hallDisplayLabels[style] || ci18n('displaymode|' + style, undefined, style);
 			return ci18n('Scoreboard', undefined, 'Display') + (style_label ? ' (' + style_label + ')' : '');
 		}
 		return s.devicemode || '';
@@ -4496,6 +4429,8 @@ var ctournament = (function() {
 			if (!controller.begin(is_new ? 'create' : 'save')) return;
 			const displaysetting = {...display_setting};
 			for (const [field, value] of Object.entries(create_displaysettings_object(data))) {
+				if (field === 'hall_options' && !is_new && !display_setting.hall_options &&
+					utils.deep_equal(originalValues[field], value)) continue;
 				if (!Object.hasOwn(displaysetting, field) || !utils.deep_equal(originalValues[field], value)) displaysetting[field] = value;
 			}
 			delete displaysetting._id;
@@ -6364,12 +6299,12 @@ var ctournament = (function() {
 		});
 	}
 
-	async function render_self_check_in_preview_document(doc) {
+	async function render_hall_preview_document(doc, view = 'self_check_in', options = {}) {
 		if (!doc.btsSelfCheckInStyles) {
 			// Use the same styles as the existing full-screen page, isolated from
 			// the surrounding settings dialog and from BUP's own button styles.
 			doc.querySelectorAll('link[rel=stylesheet]').forEach(link => link.remove());
-			doc.btsSelfCheckInStyles = Promise.all(['/static/css/admin.css', '/static/css/cmatch.css'].map(href => new Promise((resolve, reject) => {
+			doc.btsSelfCheckInStyles = Promise.all(['/static/css/admin.css', '/static/css/cmatch.css', '/static/ui-library/ui-library.css'].map(href => new Promise((resolve, reject) => {
 				const link = doc.createElement('link');link.rel = 'stylesheet';link.href = href;
 				link.onload = resolve;link.onerror = reject;doc.head.append(link);
 			})));
@@ -6377,6 +6312,14 @@ var ctournament = (function() {
 		await doc.btsSelfCheckInStyles;
 		await doc.fonts.ready;
 		if (!doc.defaultView?.frameElement?.isConnected) return false;
+		if (Object.hasOwn(hallDisplayLabels, view)) {
+			doc.body.replaceChildren();
+			doc.body.className = '';
+			const main = uiu.el(doc.body, 'main', 'main main_upcoming');
+			if (view !== 'next_matches') cmatch.render_courts(uiu.el(main, 'div', 'courts_container'), 'public');
+			if (view !== 'current_matches') cmatch.render_upcoming_matches(uiu.el(main, 'div', 'upcoming_container'), {maxCount:options.max_count, showQr:options.show_qr});
+			return true;
+		}
 		if (!doc.querySelector('.self_check_in_container')) {
 			uiu.empty(doc.body);doc.body.className = '';
 			const main = uiu.el(doc.body, 'main', 'main_self_check_in');main.inert = true;
@@ -6390,24 +6333,26 @@ var ctournament = (function() {
 				match_num:example.number, event_name:example.event, scheduled_time_str:'18:30', location_id:location?._id,
 				teams:example.names.map((name, index) => ({players:[{name, btp_id:'profile-preview-' + example.number + '-' + index, checked_in:example.ready}]})),
 			}}));
-			render_self_check_in(container, {matches, readOnly:true});
+			doc.hallCheckIn = createHallCheckIn(() => curt);
+			doc.hallCheckIn.render(container, {matches, readOnly:true});
 		}
-		doc.querySelectorAll('.self_check_in_match').forEach(fit_self_check_in_card);
+		doc.querySelectorAll('.self_check_in_match').forEach(doc.hallCheckIn.fit);
 		return true;
 	}
 
-	function render_self_check_in_profile_preview(previewBody) {
-		if (previewBody._selfCheckInPreviewState) return;
+	function render_hall_profile_preview(previewBody, view = 'self_check_in', options = {}) {
+		const signature = JSON.stringify([view, options.max_count, options.show_qr]);
+		if (previewBody._selfCheckInPreviewState?.signature === signature) return;
 		clear_preview_runtime_state(previewBody);uiu.empty(previewBody);
 		previewBody.classList.remove('display_setting_registration_preview_body');
 		const viewport = uiu.el(previewBody, 'div', 'display-setting-check-in-preview');viewport.inert = true;
-		const iframe = uiu.el(viewport, 'iframe', {class:'self-check-in-preview-frame', title:'Vorschau Selbst-Check-in', tabindex:'-1', sandbox:'allow-same-origin'});
+		const iframe = uiu.el(viewport, 'iframe', {class:'self-check-in-preview-frame', title:'Vorschau ' + (hallDisplayLabels[view] || 'Selbst-Check-in'), tabindex:'-1', sandbox:'allow-same-origin'});
 		const resize = new ResizeObserver(items => {
 			for (const {contentRect} of items) viewport.style.setProperty('--self-check-in-preview-scale', String(contentRect.width / 960));
 		});
-		resize.observe(viewport);previewBody._selfCheckInPreviewState = {iframe, resize};
+		resize.observe(viewport);previewBody._selfCheckInPreviewState = {iframe, resize, signature};
 		iframe.addEventListener('load', () => {
-			if (iframe.isConnected) void render_self_check_in_preview_document(iframe.contentDocument).catch(cerror.net);
+			if (iframe.isConnected) void render_hall_preview_document(iframe.contentDocument, view, options).catch(cerror.net);
 		});
 		iframe.srcdoc = '<!doctype html><html><head><meta charset="utf-8"><title>Vorschau Selbst-Check-in</title></head><body></body></html>';
 	}
@@ -6417,8 +6362,12 @@ var ctournament = (function() {
 			return;
 		}
 		const previewSettings = create_displaysettings_object(Object.fromEntries(new FormData(form).entries()));
+		if (previewSettings.devicemode === 'display' && Object.hasOwn(hallDisplayLabels, previewSettings.displaymode_style)) {
+			render_hall_profile_preview(previewBody, previewSettings.displaymode_style, previewSettings.hall_options);
+			return;
+		}
 		if (previewSettings.devicemode === 'umpire' && previewSettings.tablet_mode === 'self_check_in') {
-			render_self_check_in_profile_preview(previewBody);return;
+			render_hall_profile_preview(previewBody);return;
 		}
 		const isRegistrationTabletMode =
 			previewSettings.devicemode === 'umpire' &&
@@ -6584,8 +6533,9 @@ var ctournament = (function() {
 				value: display_setting.devicemode || '',
 			});
 		}
-		const displaystyle_labels = displaymode.ALL_STYLES.map((style_id) => ci18n('displaymode|' + style_id, undefined, style_id));
-		const displaystyle_select = render_drop_down(primaryLayout.settingsColumn, ci18n('display_setting:style'), 'displaymode_style', (display_setting.devicemode === 'umpire' ? 'umpire' : true), displaymode.ALL_STYLES, display_setting.displaymode_style || '', displaystyle_labels);
+		const displayStyles = [...displaymode.ALL_STYLES, ...Object.keys(hallDisplayLabels)];
+		const displaystyle_labels = displayStyles.map((style_id) => hallDisplayLabels[style_id] || ci18n('displaymode|' + style_id, undefined, style_id));
+		const displaystyle_select = render_drop_down(primaryLayout.settingsColumn, ci18n('display_setting:style'), 'displaymode_style', (display_setting.devicemode === 'umpire' ? 'umpire' : true), displayStyles, display_setting.displaymode_style || '', displaystyle_labels);
 		render_check_box(
 			secondaryLayout.settingsColumn,
 			ci18n('display_setting:reverse_order') || 'Reihenfolge umkehren',
@@ -6593,6 +6543,15 @@ var ctournament = (function() {
 			true,
 			display_setting.displaymode_reverse_order
 		);
+		const hall = display_setting.hall_options || {};
+		const scrollSpeed = Number(hall.scroll_speed ?? curt.upcoming_matches_animation_speed ?? 2);
+		const hallFields = primaryLayout.settingsColumn;
+		render_check_box(hallFields, 'Automatisch scrollen', 'hall_scroll', true, hall.scroll_enabled ?? (scrollSpeed > 0));
+		render_select_number(hallFields, 'Scrollgeschwindigkeit', 'hall_speed', true, scrollSpeed || 2, 1, 10);
+		render_select_number(hallFields, 'Pause an den Enden', 'hall_pause', true, hall.scroll_pause ?? curt.upcoming_matches_animation_pause ?? 4, 1, 20);
+		render_select_number(hallFields, 'Maximale Anzahl kommender Spiele', 'hall_count', true, hall.max_count ?? curt.upcoming_matches_max_count ?? 15, 1, 50);
+		render_check_box(hallFields, 'QR-Code anzeigen', 'hall_qr', true, hall.show_qr !== false);
+		form.elements.hall_scroll.addEventListener('change', () => update_edit_display_setting(displaystyle_select.value));
 		const collectPreviewRenderSignature = () => JSON.stringify(Object.fromEntries(new FormData(form).entries()));
 		const renderAllDisplaySettingPreviews = (force = false) => {
 			const signature = collectPreviewRenderSignature();
@@ -6601,7 +6560,14 @@ var ctournament = (function() {
 			}
 			lastPreviewRenderSignature = signature;
 			render_display_setting_preview(primaryLayout.previewBody, form, 'primary');
-			render_display_setting_preview(secondaryLayout.previewBody, form, 'live');
+			const singleHallPreview = isDisplayDeviceMode() && Object.hasOwn(hallDisplayLabels, displaystyle_select.value);
+			uiu.visible(secondaryLayout.section.closest('.display_setting_section'), !singleHallPreview);
+			if (singleHallPreview) {
+				clear_preview_runtime_state(secondaryLayout.previewBody);
+				uiu.empty(secondaryLayout.previewBody);
+			} else {
+				render_display_setting_preview(secondaryLayout.previewBody, form, 'live');
+			}
 		};
 		const scheduleDisplaySettingPreviewRender = (delay = 120, force = false) => {
 			if (previewRenderTimer) {
@@ -6703,6 +6669,8 @@ var ctournament = (function() {
 			updateSecondarySectionMode();
 			scheduleDisplaySettingPreviewRender(80, true);
 		});
+		render_select_number(secondaryLayout.settingsColumn, ci18n('tournament:edit:self_check_in_called_overlay_duration_ms'),
+			'self_check_in_called_overlay_duration_ms', true, display_setting.self_check_in_called_overlay_duration_ms ?? curt.self_check_in_called_overlay_duration_ms ?? 12000, 1000, 60000);
 		render_check_box(secondaryLayout.settingsColumn, ci18n('display_setting:show_pause'), 'show_pause', calculated_style, display_setting.d_show_pause);
 		render_check_box(primaryLayout.settingsColumn, ci18n('display_setting:show_court_number'), 'show_court_number', calculated_style, display_setting.d_show_court_number);
 		render_check_box(primaryLayout.settingsColumn, ci18n('display_setting:show_competition'), 'show_competition', calculated_style, display_setting.d_show_competition);
@@ -6778,7 +6746,7 @@ var ctournament = (function() {
 			attrs.checked = 'checked';
 		}
 
-		uiu.el(label, 'input', attrs);
+		btsUI.switch.enhance(uiu.el(label, 'input', attrs));
 		uiu.el(label, 'span', 'display_setting_label', label_text);
 
 		uiu.visible(div, (displaystyle === true || displaymode.option_applies(displaystyle, checkbox_name)));
@@ -6812,15 +6780,25 @@ var ctournament = (function() {
 
 	function render_select_number(container, label_text, input_name, displaystyle, value, min_value, max_value) {
 		const div = uiu.el(container, 'div', {field_name: input_name});
-		const label = uiu.el(div, 'span', 'label', label_text);
+		const id = 'display-setting-' + input_name;
+		uiu.el(div, 'label', {class:'label', for:id}, label_text);
 		const input = uiu.el(div, 'input', {
-			type: 'number',
+			id, type: 'number',
 			name: input_name,
 			min: min_value || 0,
 			max: max_value || 0,
 			value: value || 0,
 		});
-		if (['button_block_timeout', 'network_timeout', 'network_update_interval'].includes(input_name)) {
+		if (input_name === 'hall_pause') {
+			input.required = true;
+			btsDurationInput.attach(input, {unit:'seconds', value:Number(value), min:min_value, max:max_value, intervalMs:1000});
+		} else if (input_name === 'hall_speed' || input_name === 'hall_count') {
+			input.required = true;
+			btsUI.number.attach(input, {labels:['Erhöhen', 'Verringern']});
+		} else if (input_name === 'self_check_in_called_overlay_duration_ms') {
+			input.required = true;
+			btsDurationInput.attach(input, {unit:'milliseconds', intervalMs:1000, value:Number(value), min:min_value, max:max_value});
+		} else if (['button_block_timeout', 'network_timeout', 'network_update_interval'].includes(input_name)) {
 			btsDurationInput.attach(input, {unit: 'milliseconds', intervalMs:1, value: value || 0, min: min_value, max: max_value});
 		}
 
@@ -6891,6 +6869,7 @@ var ctournament = (function() {
 			editmode_doubleclick: d.editmode_doubleclick == 'on' ? true : false,
 			click_mode: d.click_mode || 'auto',
 			tablet_mode: d.tablet_mode || 'umpire',
+			...(d.self_check_in_called_overlay_duration_ms != null ? {self_check_in_called_overlay_duration_ms:Number(duration(d.self_check_in_called_overlay_duration_ms,12000))} : {}),
 			style: d.style || 'complete',
 			network_timeout: duration(d.network_timeout, 10000),
 			network_update_interval: duration(d.network_update_interval, 10000),
@@ -6898,6 +6877,18 @@ var ctournament = (function() {
 		}
 
 		//
+
+		if (displaysetting.devicemode === 'display' && Object.hasOwn(hallDisplayLabels, displaysetting.displaymode_style)) {
+			displaysetting.hall_options = {
+				scroll_enabled: d.hall_scroll === 'on',
+				scroll_speed: Number(d.hall_speed),
+				scroll_pause: btsDurationInput.parse(d.hall_pause, {unit:'seconds'}),
+			};
+			if (displaysetting.displaymode_style !== 'current_matches') {
+				displaysetting.hall_options.max_count = Number(d.hall_count);
+				displaysetting.hall_options.show_qr = d.hall_qr === 'on';
+			}
+		}
 
 		return displaysetting;
 	}
@@ -6912,6 +6903,20 @@ var ctournament = (function() {
 		const currentTabletMode = tabletModeInput ? (tabletModeInput.value || 'umpire') : 'umpire';
 		const isScorecardTabletMode = currentTabletMode === 'scorecard';
 		const isRegistrationTabletMode = !isDisplayMode && ['registration_check', 'self_check_in'].includes(currentTabletMode);
+		const hallView = isDisplayMode && Object.hasOwn(hallDisplayLabels, displaystyle);
+		for (const name of ['hall_scroll','hall_speed','hall_pause','hall_count','hall_qr']) {
+			const field = form.elements[name];
+			const scrollDetail = name === 'hall_speed' || name === 'hall_pause';
+			const listOption = name === 'hall_count' || name === 'hall_qr';
+			uiu.visible(field.closest('[field_name]'), hallView && (!listOption || displaystyle !== 'current_matches') &&
+				(!scrollDetail || form.elements.hall_scroll.checked));
+			// Retain the chosen speed and pause when scrolling is switched off.
+			if (scrollDetail && !form.elements.hall_scroll.checked && !field.validity.valid) {
+				field.value = name === 'hall_pause' ? '0:04' : '2';
+				field.btsDuration?.validate();
+			}
+			field.disabled = !hallView || (listOption && displaystyle === 'current_matches');
+		}
 		const primarySection = form ? form.querySelector('.display_setting_primary_layout') : null;
 		const technicalSection = form ? form.querySelector('.display_setting_technical_section') : null;
 		if (primarySection) {
@@ -6953,7 +6958,7 @@ var ctournament = (function() {
 		const names = [ 'displaymode_style', 'displaymode_reverse_order', 'tournament_overview_courts', 'show_pause', 'show_court_number', 'show_competition', 'show_round', 'show_players', 'show_team_name', 'show_middle_name', 'abbreviate_first_name', 'show_doubles_receiving',
 						'c0', 'c1', 'cb0', 'cb1', 'cbg', 'cbg2', 'cbg3', 'cbg4', 'cfg', 'cfg2', 'cfg3', 'cfg4', 'cfgdark', 'cexp', 'ct',
 						'cborder', 'cserv', 'cserv2', 'crecv', 'ctim_blue', 'ctim_active', 'team_colors', 'scale',
-						'tablet_mode', 'show_announcements', 'neversettings', 'button_block_timeout', 'negative_timers', 'shuttle_counter', 'editmode_doubleclick',
+						'tablet_mode', 'self_check_in_called_overlay_duration_ms', 'show_announcements', 'neversettings', 'button_block_timeout', 'negative_timers', 'shuttle_counter', 'editmode_doubleclick',
 						'click_mode', 'style', 'language'];
 
 		names.forEach((field_name) => {
@@ -6966,6 +6971,9 @@ var ctournament = (function() {
 				isVisible = isDisplayMode;
 			} else if (field_name === 'displaymode_reverse_order') {
 				isVisible = isDisplayMode && displaymode.option_applies(displaystyle, 'reverse_order');
+			} else if (field_name === 'self_check_in_called_overlay_duration_ms') {
+				isVisible = !isDisplayMode && currentTabletMode === 'self_check_in';
+				update.querySelector('input').disabled = !isVisible;
 			} else if (field_name === 'tablet_mode') {
 				isVisible = !isDisplayMode;
 			} else if (isRegistrationTabletMode && registrationHiddenFields[field_name]) {
@@ -8876,26 +8884,6 @@ function update_officials() {
 		};
 	}
 
-	function create_duration_seconds_input(curt, parent_el, filed_id, min_seconds, max_seconds, default_seconds, step_seconds) {
-		const text_input = uiu.el(parent_el, 'label');
-		uiu.el(text_input, 'span', {}, ci18n('tournament:edit:' + filed_id));
-		const current_ms = Number(curt[filed_id]);
-		const value_seconds = Number.isFinite(current_ms) && current_ms > 0 ? (current_ms / 1000) : default_seconds;
-		const result = uiu.el(text_input, 'input', {
-			type: "number",
-			name: filed_id,
-			value: value_seconds,
-			min: min_seconds,
-			max: max_seconds,
-			step: step_seconds
-		});
-		btsDurationInput.attach(result, {unit: 'milliseconds', intervalMs:step_seconds * 1000, value: value_seconds * 1000, min: min_seconds * 1000, max: max_seconds * 1000});
-		bind_live_prop(result, filed_id, {
-			get_value: input_el => Number(input_el.value) * 1000,
-		});
-		return result;
-	}
-
 	function createSelectBoxContent(select_box, content, selected_id, opts = {}) {
 		const filterFn = opts.filterFn || (() => true);
 		if (opts.includeEmptyOption) {
@@ -8923,27 +8911,6 @@ function update_officials() {
 			uiu.el(select_box, 'option', attrs, item.id);
 		}
 	}
-
-	function render_upcoming(container) {
-		cmatch.prepare_render(curt);
-		const courts_container = uiu.el(container, 'div', 'courts_container');
-		cmatch.render_courts(courts_container, 'public');
-		const upcoming_container = uiu.el(container, 'div', 'upcoming_container');
-		cmatch.render_upcoming_matches(upcoming_container);
-	}
-
-	function render_current_matches(container) {
-		cmatch.prepare_render(curt);
-		const courts_container = uiu.el(container, 'div', 'courts_container');
-		cmatch.render_courts(courts_container, 'public');
-	}
-
-	function render_next_matches(container) {
-		cmatch.prepare_render(curt);
-		const upcoming_container = uiu.el(container, 'div', 'upcoming_container');
-		cmatch.render_upcoming_matches(upcoming_container);
-	}
-
 
 	function ensure_registration_open_events_initialized() {
 		if (curt.registration_open_events && typeof curt.registration_open_events === 'object') {
@@ -17423,717 +17390,6 @@ function update_officials() {
 		}
 	}
 
-	function get_location_name_filter() {
-		const params = new URLSearchParams(window.location.search);
-		return params.get('location');
-	}
-
-	function match_matches_selected_location(match) {
-		const param_location = get_location_name_filter();
-		if (!param_location) {
-			return true;
-		}
-
-		const loc = utils.find(curt.locations, l => l._id === match.setup.location_id);
-		if (!loc) {
-			return true;
-		}
-		return loc.name === param_location;
-	}
-
-
-	function split_person_name_parts(person) {
-		const firstname = (person && person.firstname ? person.firstname : '').trim();
-		const surname = ((person && (person.lastname || person.surname)) ? (person.lastname || person.surname) : '').trim();
-		if (firstname || surname) {
-			return {
-				first_parts: firstname ? firstname.split(/\s+/).filter(Boolean) : [],
-				surname,
-			};
-		}
-
-		const fallback = person_display_name(person).trim();
-		if (!fallback) {
-			return { first_parts: [], surname: '' };
-		}
-		const parts = fallback.split(/\s+/).filter(Boolean);
-		if (parts.length <= 1) {
-			return { first_parts: parts, surname: '' };
-		}
-		return {
-			first_parts: parts.slice(0, -1),
-			surname: parts[parts.length - 1],
-		};
-	}
-
-	function build_person_name_variants(person) {
-		const { first_parts, surname } = split_person_name_parts(person);
-		if (first_parts.length === 0) {
-			return [person_display_name(person)];
-		}
-
-		const variants = [];
-		const push_variant = (first_name_parts) => {
-			const label = [...first_name_parts, surname].filter(Boolean).join(' ').trim();
-			if (label && !variants.includes(label)) {
-				variants.push(label);
-			}
-		};
-
-		push_variant(first_parts);
-
-		if (first_parts.length > 1) {
-			push_variant([
-				first_parts[0],
-				...first_parts.slice(1).map(name => name[0] + '.'),
-			]);
-			push_variant([first_parts[0]]);
-		}
-
-		push_variant([first_parts[0][0] + '.']);
-		return variants;
-	}
-
-	function get_self_check_in_matches() {
-		return curt.matches
-			.filter(m => m.setup && m.setup.state === 'preparation' && m.setup.is_match && match_matches_selected_location(m))
-			.sort((a, b) => (a.setup.preparation_call_timestamp || 0) - (b.setup.preparation_call_timestamp || 0));
-	}
-
-	function self_check_in_match_structure_signature(match) {
-		if (!match || !match.setup || !match.setup.is_match || match.setup.state !== 'preparation' || !match_matches_selected_location(match)) {
-			return null;
-		}
-
-		return JSON.stringify({
-			match_id: match._id,
-			match_num: match.setup.match_num,
-			event_name: match.setup.event_name,
-			scheduled_time_str: match.setup.scheduled_time_str,
-			location_id: match.setup.location_id,
-			participants: self_check_in_participants(match).map(participant => ({
-				key: participant.key,
-				label: participant.label,
-				role_label: participant.role_label || '',
-			})),
-		});
-	}
-
-	function self_check_in_match_status_signature(match) {
-		if (!match || !match.setup || !match.setup.is_match || match.setup.state !== 'preparation' || !match_matches_selected_location(match)) {
-			return null;
-		}
-		return JSON.stringify({
-			match_id: match._id,
-			participants: self_check_in_participants(match).map((participant) => ({
-				key: participant.key,
-				checked_in: participant.checked_in,
-				now_tablet_on_court: participant.now_tablet_on_court || false,
-				waiting_as_tabletoperator: participant.waiting_as_tabletoperator || false,
-				entry_status: participant.entry_status || null,
-			})),
-		});
-	}
-
-	function update_self_check_in_match_status(match_id) {
-		const list = document.querySelector('.self_check_in_list');
-		const match = utils.find(curt.matches, m => m._id === match_id);
-		if (!list || !match) {
-			_update_all_ui_elements_self_check_in();
-			return;
-		}
-		const card = list.querySelector('.self_check_in_match[data-match-id="' + match_id + '"]');
-		if (!card) {
-			_update_all_ui_elements_self_check_in();
-			return;
-		}
-
-		const participants = self_check_in_participants(match);
-		const chips = Array.from(card.querySelectorAll('.self_check_in_chip'));
-		if (chips.length !== participants.length) {
-			update_self_check_in_match_card(match_id);
-			return;
-		}
-
-		const chips_by_key = new Map(
-			chips.map((chip) => [chip.getAttribute('data-participant-key'), chip])
-		);
-		for (const participant of participants) {
-			const chip = chips_by_key.get(participant.key);
-			if (!chip) {
-				update_self_check_in_match_card(match_id);
-				return;
-			}
-			const check_in_locked = is_self_check_in_participant_locked(participant);
-			chip.setAttribute('aria-pressed',String(!!participant.checked_in));
-			chip.classList.toggle('self_check_in_chip_ready', !!participant.checked_in);
-			chip.classList.toggle('self_check_in_chip_waiting', !participant.checked_in);
-			chip.classList.toggle('self_check_in_chip_locked', check_in_locked);
-			chip.classList.toggle('self_check_in_chip_entry_blocked', !!participant.entry_status);
-			if (participant.entry_status) chip.title = ci18n('match:player:entry_blocked', { event_name: match.setup.event_name || '', status: participant.entry_status });
-			else chip.removeAttribute('title');
-			chip.disabled = check_in_locked;
-		}
-
-		const all_ready = participants.length > 0 && participants.every((participant) => participant.checked_in && !participant.entry_status);
-		card.classList.toggle('self_check_in_match_ready', all_ready);
-		card.classList.toggle('self_check_in_match_waiting', !all_ready);
-		const status_el = card.querySelector('.self_check_in_match_status');
-		if (status_el) {
-			status_el.textContent = ci18n(all_ready ? 'Self-Check-In: ready' : 'Self-Check-In: waiting');
-		}
-	}
-
-	function rerender_self_check_in_if_needed(before_structure_signature, before_status_signature, match_id) {
-		const container = document.querySelector('.self_check_in_container');
-		const match = utils.find(curt.matches, m => m._id === match_id);
-		const after_structure_signature = self_check_in_match_structure_signature(match);
-		const after_status_signature = self_check_in_match_status_signature(match);
-		if (before_structure_signature !== after_structure_signature) {
-			if (!container || !after_structure_signature) {
-				_update_all_ui_elements_self_check_in();
-				return;
-			}
-			const visible_before_ids = Array.from(container.querySelectorAll('.self_check_in_match')).map((card) => String(card.getAttribute('data-match-id')));
-			const visible_after_ids = get_self_check_in_matches().map((m) => String(m._id));
-			if (
-				visible_before_ids.length !== visible_after_ids.length ||
-				visible_before_ids.some((id, index) => id !== visible_after_ids[index])
-			) {
-				_update_all_ui_elements_self_check_in();
-				return;
-			}
-			update_self_check_in_match_card(match_id);
-			return;
-		}
-
-		if (before_status_signature !== after_status_signature) {
-			update_self_check_in_match_status(match_id);
-		}
-	}
-
-	function self_check_in_participants(match) {
-		const participants = [];
-		match.setup.teams.forEach((team, team_index) => {
-			team.players.forEach((player, player_index) => {
-			participants.push({
-				key: 'player_' + team_index + '_' + player_index + '_' + player.btp_id,
-				role: 'player',
-				match_id: match._id,
-				participant_id: player.btp_id,
-				label: person_display_name(player),
-				label_variants: build_person_name_variants(player),
-				checked_in: !!player.checked_in,
-				now_tablet_on_court: player.now_tablet_on_court || false,
-				waiting_as_tabletoperator: is_player_waiting_as_tabletoperator(player),
-				entry_status: btp_entry_status.player_blocking_status(match, player, team),
-			});
-		});
-	});
-
-		if (match.setup.umpire && match.setup.umpire.btp_id != null) {
-			participants.push({
-				key: 'umpire_' + match.setup.umpire.btp_id,
-				role: 'umpire',
-				match_id: match._id,
-				participant_id: match.setup.umpire.btp_id,
-				label: person_display_name(match.setup.umpire),
-				label_variants: build_person_name_variants(match.setup.umpire),
-				checked_in: !!match.setup.umpire.checked_in,
-				role_label: ci18n('Umpire'),
-			});
-		}
-
-		if (match.setup.service_judge && match.setup.service_judge.btp_id != null) {
-			participants.push({
-				key: 'service_judge_' + match.setup.service_judge.btp_id,
-				role: 'service_judge',
-				match_id: match._id,
-				participant_id: match.setup.service_judge.btp_id,
-				label: person_display_name(match.setup.service_judge),
-				label_variants: build_person_name_variants(match.setup.service_judge),
-				checked_in: !!match.setup.service_judge.checked_in,
-				role_label: ci18n('Service judge'),
-			});
-		}
-
-		if (Array.isArray(match.setup.tabletoperators)) {
-			match.setup.tabletoperators.forEach((operator, index) => {
-				participants.push({
-					key: 'tabletoperator_' + index + '_' + operator.btp_id,
-					role: 'tabletoperator',
-					match_id: match._id,
-					participant_id: operator.btp_id,
-					label: person_display_name(operator),
-					label_variants: build_person_name_variants(operator),
-					checked_in: !!operator.checked_in,
-					role_label: ci18n('Tablet operator'),
-				});
-			});
-		}
-
-		return participants;
-	}
-
-	function resolve_self_check_in_court_label(match) {
-		const current_match = utils.find(curt.matches, (m) => m._id === match._id) || match;
-		const court_id = (match.setup && match.setup.court_id) || (current_match.setup && current_match.setup.court_id);
-		let court = null;
-		if (court_id && curt.courts_by_id && curt.courts_by_id[court_id]) {
-			court = curt.courts_by_id[court_id];
-		}
-		if (!court && Array.isArray(curt.courts)) {
-			court = curt.courts.find((c) => c._id === court_id)
-				|| curt.courts.find((c) => c.match_id === match._id)
-				|| curt.courts.find((c) => current_match && c.match_id === current_match._id)
-				|| curt.courts.find((c) => match.btp_id && c.match_id === ('btp_' + match.btp_id))
-				|| curt.courts.find((c) => current_match && current_match.btp_id && c.match_id === ('btp_' + current_match.btp_id));
-		}
-		if (!court || !court.num) {
-			return '';
-		}
-		return ci18n('Court') + ' ' + court.num;
-	}
-
-	function render_self_check_in_chip(container, participant, readOnly = false) {
-		const check_in_locked = is_self_check_in_participant_locked(participant);
-		const attrs = {
-			type: 'button',
-			'class': 'self_check_in_chip self_check_in_chip_' + (participant.checked_in ? 'ready' : 'waiting') + (participant.role_label ? ' self_check_in_chip_with_role' : '') + (check_in_locked ? ' self_check_in_chip_locked' : ''),
-			'data-role': participant.role, 'data-bts-ui':'action-tile', 'data-variant':'attendance',
-			'aria-pressed':String(!!participant.checked_in),
-			'data-match_id': participant.match_id,
-			'data-participant_id': participant.participant_id,
-			'data-participant-key': participant.key,
-		};
-		if (check_in_locked) {
-			attrs.disabled = 'disabled';
-		}
-		const chip = uiu.el(container, 'button', attrs);
-		if (participant.entry_status) {
-			chip.classList.add('self_check_in_chip_entry_blocked');
-			const match = utils.find(curt.matches, m => m._id === participant.match_id);
-			chip.title = ci18n('match:player:entry_blocked', { event_name: match?.setup?.event_name || '', status: participant.entry_status });
-		}
-		if (participant.role_label) {
-			uiu.el(chip, 'span', {class:'self_check_in_chip_role','data-part':'role'}, participant.role_label);
-		}
-		const cached_fit = self_check_in_chip_fit_cache[participant.key];
-		const initial_label = cached_fit ? cached_fit.label : participant.label;
-		const name_el = uiu.el(chip, 'span', {class:'self_check_in_chip_name','data-part':'name'}, initial_label);
-		chip._name_el = name_el;
-		chip._label_variants = participant.label_variants || [participant.label];
-		chip._participant_key = participant.key;
-		if (cached_fit && cached_fit.font_size) {
-			name_el.style.fontSize = cached_fit.font_size;
-		}
-		if (readOnly) return;
-		chip.addEventListener('click', function(ev) {
-			ev.stopPropagation();
-			if (chip.disabled) {
-				ev.preventDefault();
-				return;
-			}
-			const checked_in = !chip.classList.contains('self_check_in_chip_ready');
-			const payload = {
-				tournament_key: curt.key,
-				match_id: participant.match_id,
-				checked_in,
-			};
-
-			if (participant.role === 'player') {
-				payload.type = 'match_player_check_in';
-				payload.player_id = participant.participant_id;
-			} else {
-				payload.type = 'match_participant_check_in';
-				payload.role = participant.role;
-				payload.participant_id = participant.participant_id;
-			}
-
-			send(payload, function(err) {
-				if (err) {
-					return cerror.net(err);
-				}
-			});
-		});
-	}
-
-	function is_self_check_in_participant_locked(participant) {
-		return participant && participant.role === 'player' && !!(participant.entry_status || participant.now_tablet_on_court || participant.waiting_as_tabletoperator);
-	}
-
-	function get_self_check_in_tabletoperator_waiting_ids() {
-		if (self_check_in_tabletoperator_waiting_ids) {
-			return self_check_in_tabletoperator_waiting_ids;
-		}
-		const waiting_ids = new Set();
-		const tabletoperators = Array.isArray(curt && curt.tabletoperators) ? curt.tabletoperators : [];
-		tabletoperators.forEach((entry) => {
-			if (!entry || entry.court != null || !Array.isArray(entry.tabletoperator)) {
-				return;
-			}
-			entry.tabletoperator.forEach((operator) => {
-				if (operator && operator.btp_id != null) {
-					waiting_ids.add(String(operator.btp_id));
-				}
-			});
-		});
-		self_check_in_tabletoperator_waiting_ids = waiting_ids;
-		return self_check_in_tabletoperator_waiting_ids;
-	}
-
-	function is_player_waiting_as_tabletoperator(player) {
-		const player_btp_id = player && player.btp_id;
-		if (player_btp_id == null) {
-			return false;
-		}
-		return get_self_check_in_tabletoperator_waiting_ids().has(String(player_btp_id));
-	}
-
-	function fit_self_check_in_chip(chip) {
-		const name_el = chip._name_el;
-		const variants = chip._label_variants || [name_el.textContent];
-		if (!name_el.dataset.baseFontSize) {
-			const previous_font_size = name_el.style.fontSize;
-			name_el.style.fontSize = '';
-			name_el.dataset.baseFontSize = String(parseFloat(window.getComputedStyle(name_el).fontSize));
-			name_el.style.fontSize = previous_font_size;
-		}
-		const chip_style = window.getComputedStyle(chip);
-		const css_base_font_size = Number(name_el.dataset.baseFontSize) || 16;
-		const role_el = chip.querySelector('.self_check_in_chip_role');
-		const available_height = chip.clientHeight
-			- parseFloat(chip_style.paddingTop || 0)
-			- parseFloat(chip_style.paddingBottom || 0)
-			- (role_el ? role_el.offsetHeight + parseFloat(chip_style.gap || 0) : 0);
-		const height_based_font_size = Math.max(
-			css_base_font_size,
-			available_height * (role_el ? 0.58 : 0.7)
-		);
-		const base_font_size = height_based_font_size;
-		const available_width = chip.clientWidth
-			- parseFloat(chip_style.paddingLeft || 0)
-			- parseFloat(chip_style.paddingRight || 0);
-		const measure_text_width = (text, font_size_px) => {
-			if (!self_check_in_measure_probe) {
-				self_check_in_measure_probe = document.createElement('span');
-				self_check_in_measure_probe.className = 'bts-ui-measure-probe';
-				document.body.appendChild(self_check_in_measure_probe);
-			}
-			const probe = self_check_in_measure_probe;
-			probe.textContent = text;
-			const name_style = window.getComputedStyle(name_el);
-			probe.style.fontFamily = name_style.fontFamily;
-			probe.style.fontWeight = name_style.fontWeight;
-			probe.style.fontStyle = name_style.fontStyle;
-			probe.style.fontStretch = name_style.fontStretch;
-			probe.style.fontVariant = name_style.fontVariant;
-			probe.style.fontSize = font_size_px + 'px';
-			probe.style.lineHeight = name_style.lineHeight;
-			probe.style.letterSpacing = window.getComputedStyle(name_el).letterSpacing;
-			const width = probe.getBoundingClientRect().width;
-			return width;
-		};
-		const min_font_size = Math.max(base_font_size * 0.18, 8);
-		const line_height_factor = 1.2;
-		const max_font_by_height = Math.max(min_font_size, (available_height / line_height_factor) * 0.98);
-		const layout_fit_cache_key = JSON.stringify({
-			variants,
-			width: Math.round(available_width),
-			height: Math.round(available_height),
-			base_font_size: Math.round(base_font_size * 10) / 10,
-			min_font_size: Math.round(min_font_size * 10) / 10,
-			max_font_by_height: Math.round(max_font_by_height * 10) / 10,
-		});
-		const cached_layout_fit = self_check_in_layout_fit_cache.get(layout_fit_cache_key);
-		if (cached_layout_fit) {
-			name_el.textContent = cached_layout_fit.label;
-			name_el.style.fontSize = cached_layout_fit.font_size;
-			self_check_in_chip_fit_cache[chip._participant_key] = cached_layout_fit;
-			return;
-		}
-		let best = null;
-
-		for (const variant of variants) {
-			const width_at_base = measure_text_width(variant, base_font_size);
-			const width_ratio = available_width / Math.max(width_at_base, 1);
-			const width_limited_font_size = base_font_size * width_ratio * 0.98;
-			const fitted_font_size = Math.max(
-				min_font_size,
-				Math.min(base_font_size, max_font_by_height, width_limited_font_size)
-			);
-
-			if (!best || fitted_font_size > best.font_size + 0.05) {
-				best = {
-					label: variant,
-					font_size: fitted_font_size,
-				};
-			}
-		}
-
-		const chosen = best || {
-			label: variants[variants.length - 1],
-			font_size: min_font_size,
-		};
-		name_el.textContent = chosen.label;
-		name_el.style.fontSize = chosen.font_size + 'px';
-		const chosen_fit = {
-			label: chosen.label,
-			font_size: name_el.style.fontSize,
-		};
-		self_check_in_layout_fit_cache.set(layout_fit_cache_key, chosen_fit);
-		self_check_in_chip_fit_cache[chip._participant_key] = chosen_fit;
-	}
-
-	function fit_self_check_in_card(card) {
-		const card_height = card.clientHeight || 0;
-		if (card_height > 0) {
-			const header_height = Math.max(56, Math.min(card_height * 0.26, 140));
-			card.style.setProperty('--self-check-in-header-height', header_height + 'px');
-			card.style.setProperty('--self-check-in-header-gap', Math.max(4, Math.min(header_height * 0.06, 12)) + 'px');
-			card.style.setProperty('--self-check-in-number-font-size', Math.max(18, Math.min(header_height * 0.18, 34)) + 'px');
-			card.style.setProperty('--self-check-in-event-font-size', Math.max(26, Math.min(header_height * 0.3, 54)) + 'px');
-			card.style.setProperty('--self-check-in-meta-font-size', Math.max(18, Math.min(header_height * 0.18, 34)) + 'px');
-			card.style.setProperty('--self-check-in-status-font-size', Math.max(18, Math.min(header_height * 0.18, 34)) + 'px');
-			const heading = card.querySelector('.self_check_in_match_heading');
-			const header_gap = Math.max(4, Math.min(header_height * 0.06, 12));
-			if (heading) {
-				const available_header_height = Math.max(24, header_height - header_gap);
-				if (heading.scrollHeight > available_header_height + 1) {
-					const ratio = available_header_height / Math.max(heading.scrollHeight, 1);
-					card.style.setProperty('--self-check-in-number-font-size', Math.max(14, Math.min(header_height * 0.18 * ratio * 0.98, 34)) + 'px');
-					card.style.setProperty('--self-check-in-event-font-size', Math.max(18, Math.min(header_height * 0.3 * ratio * 0.98, 54)) + 'px');
-					card.style.setProperty('--self-check-in-meta-font-size', Math.max(14, Math.min(header_height * 0.18 * ratio * 0.98, 34)) + 'px');
-					card.style.setProperty('--self-check-in-status-font-size', Math.max(14, Math.min(header_height * 0.18 * ratio * 0.98, 34)) + 'px');
-				}
-			}
-		}
-		card.querySelectorAll('.self_check_in_chip').forEach(fit_self_check_in_chip);
-		card.style.visibility = 'visible';
-	}
-
-	function update_self_check_in_match_card(match_id) {
-		const list = document.querySelector('.self_check_in_list');
-		const match = utils.find(curt.matches, m => m._id === match_id);
-		if (!list || !match) {
-			_update_all_ui_elements_self_check_in();
-			return;
-		}
-		const current_card = list.querySelector('.self_check_in_match[data-match-id="' + match_id + '"]');
-		if (!current_card) {
-			_update_all_ui_elements_self_check_in();
-			return;
-		}
-		const temp = document.createElement('div');
-		render_self_check_in_match_card(temp, match, false);
-		const new_card = temp.firstElementChild;
-		if (!new_card) {
-			_update_all_ui_elements_self_check_in();
-			return;
-		}
-		[
-			'--self-check-in-header-height',
-			'--self-check-in-header-gap',
-			'--self-check-in-number-font-size',
-			'--self-check-in-event-font-size',
-			'--self-check-in-meta-font-size',
-			'--self-check-in-status-font-size',
-		].forEach((prop) => {
-			const value = current_card.style.getPropertyValue(prop);
-			if (value) {
-				new_card.style.setProperty(prop, value);
-			}
-		});
-		current_card.replaceWith(new_card);
-		schedule_fit_self_check_in_cards(new_card);
-	}
-
-	function render_self_check_in_match_card(container, match, do_fit, readOnly = false) {
-		if (do_fit === undefined) {
-			do_fit = true;
-		}
-		const participants = self_check_in_participants(match);
-		const all_ready = participants.length > 0 && participants.every(p => p.checked_in && !p.entry_status);
-		const columns = participants.length <= 3 ? 1 : 2;
-		const rows = Math.ceil(participants.length / columns);
-		const has_officials = participants.some((participant) => !!participant.role_label);
-		const card = uiu.el(container, 'section', {
-			'class': 'self_check_in_match ' + (all_ready ? 'self_check_in_match_ready' : 'self_check_in_match_waiting'),
-		});
-		card.setAttribute('data-match-id', String(match._id));
-		card.setAttribute('data-rows', String(rows));
-		card.style.visibility = 'hidden';
-
-		const heading = uiu.el(card, 'div', 'self_check_in_match_heading');
-		const left = uiu.el(heading, 'div', 'self_check_in_match_heading_left');
-		const top_row = uiu.el(left, 'div', 'self_check_in_match_top_row');
-		uiu.el(top_row, 'div', 'self_check_in_match_number', '#' + match.setup.match_num);
-		uiu.el(top_row, 'div', 'self_check_in_match_status', ci18n(all_ready ? 'Self-Check-In: ready' : 'Self-Check-In: waiting'));
-		const event_row = uiu.el(left, 'div', 'self_check_in_match_event_row');
-		uiu.el(event_row, 'div', 'self_check_in_match_event', match.setup.event_name || '');
-		uiu.el(event_row, 'div', 'self_check_in_match_court', resolve_self_check_in_court_label(match));
-
-		const meta = [];
-		if (match.setup.scheduled_time_str) {
-			meta.push(match.setup.scheduled_time_str);
-		}
-		if (match.setup.location_id) {
-			const loc = utils.find(curt.locations, l => l._id === match.setup.location_id);
-			if (loc && loc.name) {
-				meta.push(loc.name);
-			}
-		}
-		if (meta.length > 0) {
-			uiu.el(left, 'div', 'self_check_in_match_meta', meta.join(' • '));
-		}
-
-		const chips = uiu.el(card, 'div', 'self_check_in_chips');
-		chips.setAttribute('data-columns', String(columns));
-		chips.setAttribute('data-rows', String(rows));
-		chips.setAttribute('data-has-officials', has_officials ? '1' : '0');
-		participants.forEach((participant) => render_self_check_in_chip(chips, participant, readOnly));
-		if (do_fit) {
-			schedule_fit_self_check_in_cards(card);
-		}
-	}
-
-	function calc_self_check_in_grid(match_count) {
-		if (match_count <= 1) {
-			return { cols: 1, rows: 1 };
-		}
-
-		let best = null;
-		for (let cols = 1; cols <= match_count; cols++) {
-			for (let rows = 1; rows <= cols; rows++) {
-				const area = cols * rows;
-				if (area < match_count) {
-					continue;
-				}
-
-				const candidate = {
-					cols,
-					rows,
-					area,
-					diff: cols - rows,
-				};
-
-				if (
-					!best ||
-					candidate.cols < best.cols ||
-					(candidate.cols === best.cols && candidate.area < best.area) ||
-					(candidate.cols === best.cols && candidate.area === best.area && candidate.diff < best.diff)
-				) {
-					best = candidate;
-				}
-			}
-			if (best && best.cols === cols) {
-				break;
-			}
-		}
-
-		return { cols: best.cols, rows: best.rows };
-	}
-
-	function render_self_check_in(container, options = {}) {
-		self_check_in_tabletoperator_waiting_ids = null;
-		uiu.empty(container);
-
-		const matches = options.matches || get_self_check_in_matches();
-		container.setAttribute('data-match-count', String(matches.length));
-		if (matches.length === 0) {
-			uiu.el(container, 'div', 'self_check_in_empty', ci18n('Self-Check-In: empty'));
-			return;
-		}
-
-		const list = uiu.el(container, 'div', 'self_check_in_list');
-		const grid = calc_self_check_in_grid(matches.length);
-		const display_cols = grid.rows;
-		const display_rows = grid.cols;
-		const density = Math.max(display_cols, display_rows);
-		let scale = Math.max(0.42, Math.min(1, 1.75 / density));
-		if (display_cols === 2) {
-			scale *= 1.5;
-		} else if (display_cols === 1) {
-			scale *= 2;
-		}
-		scale = Math.min(scale, 2);
-		const chip_name_scale = Math.max(0.9, Math.min(1.75, 3 / display_rows));
-		const chip_box_scale = Math.max(0.72, Math.min(1.6, 2.4 / display_rows));
-		list.style.gridTemplateColumns = 'repeat(' + display_cols + ', minmax(0, 1fr))';
-		list.style.gridTemplateRows = 'repeat(' + display_rows + ', minmax(0, 1fr))';
-		list.style.setProperty('--self-check-in-scale', String(scale));
-		list.style.setProperty('--self-check-in-chip-name-scale', String(chip_name_scale));
-		list.style.setProperty('--self-check-in-chip-box-scale', String(chip_box_scale));
-		matches.forEach((match) => render_self_check_in_match_card(list, match, false, options.readOnly));
-		schedule_fit_self_check_in_cards(list);
-	}
-
-	function show_self_check_in_called_match(match) {
-		const container = document.querySelector('.self_check_in_container');
-		if (!container || !match || !match.setup) {
-			return;
-		}
-
-		const existing = container.querySelector('.self_check_in_called_overlay');
-		if (existing) {
-			existing.remove();
-		}
-
-		const overlay = uiu.el(container, 'div', 'self_check_in_called_overlay');
-		const backdrop = uiu.el(overlay, 'div', 'self_check_in_called_overlay_backdrop');
-		backdrop.addEventListener('click', () => overlay.remove());
-		const card_host = uiu.el(overlay, 'div', 'self_check_in_called_overlay_host');
-		render_self_check_in_match_card(card_host, match, false);
-		const card = card_host.querySelector('.self_check_in_match');
-		if (card) {
-			card.classList.add('self_check_in_called_overlay_card');
-			const status_el = card.querySelector('.self_check_in_match_status');
-			if (status_el) {
-				status_el.textContent = ci18n('Self-Check-In: called');
-			}
-			schedule_fit_self_check_in_cards(card);
-		}
-
-		if (self_check_in_called_overlay_timeout) {
-			clearTimeout(self_check_in_called_overlay_timeout);
-		}
-		const overlay_duration_ms = Math.max(1000, Number(curt.self_check_in_called_overlay_duration_ms || 12000));
-		self_check_in_called_overlay_timeout = setTimeout(() => {
-			if (overlay.isConnected) {
-				overlay.remove();
-			}
-			self_check_in_called_overlay_timeout = null;
-		}, overlay_duration_ms);
-	}
-
-	function ui_upcoming() {
-		current_view = 'upcoming';
-		const main = ui_match_screens('t/:key/upcoming');
-		render_upcoming(main);
-	}
-
-	function ui_current_matches() {
-		current_view = 'current_matches';
-		const main = ui_match_screens('t/:key/current_matches');
-		render_current_matches(main);
-	}
-
-	function ui_next_matches() {
-		current_view = 'next_matches';
-		const main = ui_match_screens('t/:key/next_matches');
-		render_next_matches(main);
-	}
-
-	function ui_self_check_in() {
-		current_view = 'self_check_in';
-		const main = ui_match_screens('t/:key/self_check_in', {
-			enable_fullscreen_toggle: false,
-			main_class: 'main_self_check_in',
-		});
-		const container = uiu.el(main, 'div', 'self_check_in_container');
-		render_self_check_in(container);
-	}
-
 	function ui_registration_check() {
 		current_view = 'registration_check';
 		crouting.set('t/:key/registration_check', { key: curt.key });
@@ -18177,153 +17433,21 @@ function update_officials() {
 		render_accounting(container);
 	}
 
-	function ui_match_screens(route, options) {
-		options = options || {};
-		crouting.set(route, { key: curt.key });
-		toprow.hide();
-		update_test_clock_body_state();
-		const main = uiu.qs('.main');
-		uiu.empty(main);
-		main.classList.remove('main_upcoming', 'main_self_check_in', 'main_registration', 'main_registration_control', 'main_accounting');
-		main.classList.add(options.main_class || 'main_upcoming');
-		main.onclick = null;
-		if (options.enable_fullscreen_toggle !== false) {
-			main.onclick = () => fullscreen.toggle();
-		}
-		return main;
-	}
-
 	function handle_view_announcement(kind, payload) {
 		if (current_view === 'registration_check') {
-			return true;
-		}
-		if (current_view === 'self_check_in') {
-			if (kind === 'match_called_on_court') {
-				show_self_check_in_called_match(payload);
-			}
 			return true;
 		}
 		return false;
 	}
 
-	_route_single(/t\/([a-z0-9]+)\/upcoming/, ui_upcoming, change.default_handler(_update_all_ui_elements_upcoming, {
-		score: update_score,
-		court_current_match: update_upcoming_current_match,
-		match_edit: update_upcoming_match,
-		update_player_status: update_player_status,
-	}));
-
-	_route_single(/t\/([a-z0-9]+)\/current_matches/, ui_current_matches, change.default_handler(_update_all_ui_elements_current_matches, {
-		score: update_score,
-		court_current_match: update_upcoming_current_match,
-		match_edit: update_upcoming_match,
-		update_player_status: update_player_status,
-	}));
-	_route_single(/t\/([a-z0-9]+)\/next_matches/, ui_next_matches, change.default_handler(_update_all_ui_elements_next_matches, {
-		score: update_score,
-		court_current_match: update_upcoming_current_match,
-		match_edit: update_upcoming_match,
-		update_player_status: update_player_status,
-	}));
-
-	function _update_all_ui_elements_self_check_in() {
-		render_self_check_in(uiu.qs('.self_check_in_container'));
+	for (const view of ['upcoming', 'current_matches', 'next_matches', 'self_check_in']) {
+		crouting.register(new RegExp('^t/([a-z0-9]+)/' + view + '/?$'), match => {
+			const params = new URLSearchParams(location.search);
+			params.set('tournament', match[1]);
+			params.set('view', view);
+			location.replace('/bup/hall.html?' + params);
+		}, () => {});
 	}
-
-	function schedule_fit_self_check_in_cards(scope) {
-		self_check_in_fit_roots.add(scope || document);
-		if (self_check_in_fit_scheduled) {
-			return;
-		}
-		self_check_in_fit_scheduled = true;
-		requestAnimationFrame(() => {
-			requestAnimationFrame(() => {
-				const cards = new Set();
-				self_check_in_fit_roots.forEach((root) => {
-					if (!root) {
-						return;
-					}
-					if (root.classList && root.classList.contains('self_check_in_match')) {
-						cards.add(root);
-					}
-					root.querySelectorAll?.('.self_check_in_match').forEach((card) => cards.add(card));
-				});
-				self_check_in_fit_roots.clear();
-				self_check_in_fit_scheduled = false;
-				cards.forEach((card) => {
-					if (card && card.isConnected) {
-						fit_self_check_in_card(card);
-					}
-				});
-			});
-		});
-	}
-
-	function schedule_self_check_in_resize_recalc() {
-		if (current_view !== 'self_check_in') {
-			return;
-		}
-		if (self_check_in_resize_frame) {
-			cancelAnimationFrame(self_check_in_resize_frame);
-		}
-		self_check_in_resize_frame = requestAnimationFrame(() => {
-			self_check_in_resize_frame = null;
-			self_check_in_chip_fit_cache = Object.create(null);
-			self_check_in_layout_fit_cache = new Map();
-			const container = document.querySelector('.self_check_in_container');
-			if (container) {
-				render_self_check_in(container);
-			}
-		});
-	}
-
-	window.addEventListener('resize', schedule_self_check_in_resize_recalc);
-
-	_route_single(/t\/([a-z0-9]+)\/self_check_in/, ui_self_check_in, change.default_handler(_update_all_ui_elements_self_check_in, {
-		score: function(c) {
-			const before_match = find_match_by_id(c.val.match_id);
-			const before_structure_signature = self_check_in_match_structure_signature(before_match);
-			const before_status_signature = self_check_in_match_status_signature(before_match);
-			update_score(c);
-			rerender_self_check_in_if_needed(before_structure_signature, before_status_signature, c.val.match_id);
-		},
-		court_current_match: function(c) {
-			const before_match = find_match_by_id(c.val.match__id);
-			const before_structure_signature = self_check_in_match_structure_signature(before_match);
-			const before_status_signature = self_check_in_match_status_signature(before_match);
-			update_upcoming_current_match(c);
-			rerender_self_check_in_if_needed(before_structure_signature, before_status_signature, c.val.match__id);
-		},
-		match_edit: function(c) {
-			const before_match = find_match_by_id(c.val.match__id);
-			const before_structure_signature = self_check_in_match_structure_signature(before_match);
-			const before_status_signature = self_check_in_match_status_signature(before_match);
-			update_match(c);
-			rerender_self_check_in_if_needed(before_structure_signature, before_status_signature, c.val.match__id);
-		},
-		update_player_status: function(c) {
-			const before_match = find_match_by_id(c.val.match__id);
-			const before_structure_signature = self_check_in_match_structure_signature(before_match);
-			const before_status_signature = self_check_in_match_status_signature(before_match);
-			update_player_status(c);
-			rerender_self_check_in_if_needed(before_structure_signature, before_status_signature, c.val.match__id);
-		},
-		match_preparation_call: function(c) {
-			const before_match = find_match_by_id(c.val.match__id);
-			const before_structure_signature = self_check_in_match_structure_signature(before_match);
-			const before_status_signature = self_check_in_match_status_signature(before_match);
-			const changed_match = c.val.match;
-			const cur_match = find_match_by_id(c.val.match__id);
-			if (cur_match && changed_match) {
-				cur_match.setup = changed_match.setup;
-				cur_match.btp_winner = changed_match.btp_winner;
-				cur_match.team1_won = changed_match.team1_won;
-				cur_match.network_score = changed_match.network_score;
-				invalidate_match_lookup_index();
-			}
-			rerender_self_check_in_if_needed(before_structure_signature, before_status_signature, c.val.match__id);
-		},
-	}));
 
 	_route_single(/t\/([a-z0-9]+)\/registration_check/, ui_registration_check, change.default_handler(ui_registration_check, {
 		update_btp_events: update_registration_check_events,

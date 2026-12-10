@@ -57,7 +57,7 @@ module.exports = async function({c,open,metrics,check,capture,previews,key}) {
      const reply=()=>callback(null,{logs});if(window.__holdLogs)__heldLogReplies.push(reply);else setTimeout(reply,0);return;
     }
    }
-   if (['relocate_display','change_display_mode','display_delete','display_reset','diagnostics_reload','diagnostics_cancel','diagnostics_verbose'].includes(message.type)) {
+   if (['set_display_location','relocate_display','change_display_mode','display_delete','display_reset','diagnostics_reload','diagnostics_cancel','diagnostics_verbose'].includes(message.type)) {
     __deviceWrites.push(structuredClone(message));__devicePending.push({message,callback});return;
    }
    original(message,callback);
@@ -74,7 +74,7 @@ module.exports = async function({c,open,metrics,check,capture,previews,key}) {
  await verify('Connections, battery, surface and explicit diagnostic contact appear together', () => __deviceRow('21').querySelector('.bts-ui-battery-value').textContent==='76 %'&&__deviceRow('21').textContent.includes('Verbunden')&&__deviceRow('21').textContent.includes('Spielzählung')&&!__deviceRow('21').textContent.includes('Noch nicht erfasst')&&__deviceRow('client_with_underscores').textContent.includes('Selbst-Check-in'));
  await verify('Battery graphics occupy a separate column rather than the device name', () => document.querySelector('.devices-assignments').closest('table').tHead.rows[0].cells[2].textContent==='Akku'&&[...document.querySelector('.devices-assignments').rows].every(row=>row.cells.length===7&&row.cells[2].querySelector('[data-bts-ui=battery]')&&!row.cells[0].querySelector('[data-bts-ui=battery]')));
  await verify('Device assignments have no picture previews, embedded documents or preview renderer', () => !document.querySelector('.page-devices iframe,.devices-preview-mark,.devices-preview-button,.devices-preview-dialog,.settings-profile-renderer')&&![...document.querySelector('.devices-assignments').closest('table').tHead.rows[0].cells].some(cell=>cell.textContent==='Vorschau'));
- assert(!c.events.some(event=>event.method==='Network.requestWillBeSent'&&new URL(event.params.request.url).pathname.startsWith('/bup/')),'Opening device management must not request the BUP preview application');
+ assert(!c.events.some(event=>event.method==='Network.requestWillBeSent'&&new URL(event.params.request.url).pathname.startsWith('/bup/') && new URL(event.params.request.url).pathname !== '/bup/js/hall_check_in.js'),'Opening device management must not request the BUP preview application');
  await verify('Battery interiors are exactly 100 pixels wide and each percent fills one pixel', () => [['21',76],['22',25],['23',8]].every(([id,percent])=>__deviceRow(id).querySelector('.bts-ui-battery-gauge').clientWidth===100&&__deviceRow(id).querySelector('.bts-ui-battery-fill').getBoundingClientRect().width===percent));
  await verify('Percentages and charging bolts stay inside the taller battery', () => [...document.querySelectorAll('[data-bts-ui=battery]')].every(battery=>{
   const gauge=battery.querySelector('.bts-ui-battery-gauge'), bounds=gauge.getBoundingClientRect();
@@ -198,6 +198,18 @@ module.exports = async function({c,open,metrics,check,capture,previews,key}) {
  await verify('A failed assignment restores its saved value with an inline explanation', () => !__keptProfile.disabled&&__keptProfile.value==='tablet-profile'&&__deviceRow('21').textContent.includes('Speichern abgelehnt'));
  await run(()=>{__deviceChange('[name=displaysettings_client_with_underscores]','tablet-profile');__deviceReply('change_display_mode');});
  await verify('Client IDs containing underscores reach the existing assignment command intact', () => __deviceWrites.filter(item=>item.type==='change_display_mode').at(-1).display_setting_id==='client_with_underscores'&&curt.displays.find(item=>item.client_id==='client_with_underscores').displaysetting_id==='tablet-profile');
+ await run(()=>{
+  crouting.on_change({ctype:'update_display_setting',tournament_key:'preview',val:{setting:{id:'next-hall',devicemode:'display',displaymode_style:'next_matches',description:'Nächste Spiele'}}});
+  __deviceChange('[name=displaysettings_client_with_underscores]', 'next-hall');
+  __deviceReply('change_display_mode');
+ });
+ await run(()=>{__deviceChange('[name=court_client_with_underscores]', 'OT');__deviceReply('set_display_location');});
+ await verify('Hall displays select locations by ID independently of court assignments', () => {
+  const field=document.querySelector('[name=court_client_with_underscores]');
+  return field.options[0].textContent==='Alle Spielorte' && field.value==='OT' &&
+   __deviceWrites.filter(item=>item.type==='set_display_location').at(-1).location_id==='OT';
+ });
+ await run(()=>{__deviceChange('[name=displaysettings_client_with_underscores]','tablet-profile');__deviceReply('change_display_mode');});
  await run(()=>{__deviceChange('[name=court_21]','OT_1');__deviceReply('relocate_display');});
  await verify('Court selection identifies the hall and preserves fields with duplicate numbers', () => document.querySelector('[name=court_21]').selectedOptions[0].textContent==='Feld 1 – Andere Halle'&&__deviceWrites.filter(item=>item.type==='relocate_display').at(-1).new_court_id==='OT_1');
  await run(()=>{

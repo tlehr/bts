@@ -14,7 +14,7 @@ function harness() {
 		curt: { key: 'default', matches }, utils, console, btsCallStatusUpdates:require('../static/js/call_status_updates'),
 		setTimeout() { return 1; }, clearTimeout() {}, setInterval() { return 1; }, clearInterval() {}, requestAnimationFrame() {},
 		window: { addEventListener() {} }, document: { querySelector() { return null; }, querySelectorAll() { return []; } },
-		crouting: { register(regex, load, handler) { routes.push({ regex, handler }); } },
+		crouting: { register(regex, load, handler) { routes.push({ regex, load, handler }); } },
 		change: { default_handler(render, handlers) { return handlers; } },
 		uiu: { qsEach() {} },
 		cerror: { silent(message) { throw new Error(message); } },
@@ -613,12 +613,15 @@ describe('live tournament match ordering', function() {
 		assert.strictEqual(h.calls.update.length, 0);
 	});
 
-	it('also updates the order used by the public upcoming view', function() {
-		const h = harness(), target = h.matches[0];
-		const incoming = { ...structuredClone(target), match_order: 0 };
-		const route = h.routes.find(route => route.regex.test('t/default/upcoming'));
-		route.handler.match_edit({ val: { match__id: target._id, match: incoming } });
-		assert.strictEqual(target.match_order, 0);
-		assert.deepStrictEqual(h.matches.map(match => match._id), ['m2', 'm3', 'm1']);
+	it('opens the BUP page with the same tournament and hall filter for an old admin route', function() {
+		const h = harness();
+		let target;
+		h.context.URLSearchParams = URLSearchParams;
+		h.context.location = {search:'?location=Halle+A',replace:url => { target = new URL(url,'http://localhost'); }};
+		const path = 't/default/upcoming';
+		const route = h.routes.find(route => route.regex.test(path));
+		route.load(route.regex.exec(path));
+		assert.equal(target.pathname,'/bup/hall.html');
+		assert.deepStrictEqual(Object.fromEntries(target.searchParams),{location:'Halle A',tournament:'default',view:'upcoming'});
 	});
 });

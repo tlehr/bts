@@ -136,27 +136,7 @@ module.exports = async function({c,open,metrics,key,capture,check,previews}) {
  await wait(() => !document.querySelector('.settings-reset-dialog'));
  await verify('Changing area disposes the selector without interrupting shared services',() =>
   document===__resetDocument && btsSpeechService===__resetSpeech && __resetRequests.length===0 && __resetErrors.length===0);
- await run(() => {
-  const match=structuredClone(__resetSample);match._id='checkin-reset-card';
-  Object.assign(match.setup,{state:'preparation',now_on_court:false,court_id:null,location_id:curt.locations[0]._id,highlight:0,
-   teams:[{players:[{btp_id:901,name:'Player A',checked_in:true}]},{players:[{btp_id:902,name:'Player B',checked_in:true}]}],
-   umpire:{btp_id:903,name:'Umpire',checked_in:true},tabletoperators:[]});
-  delete match.team1_won;delete match.btp_winner;curt.matches=[match];
-  crouting.navigate_to('t/preview/self_check_in');
- });
- await wait(() => !!document.querySelector('.self_check_in_match'));
- await verify('The self-check-in starts with both players present',() =>
-  document.querySelectorAll('.self_check_in_chip[data-role=player].self_check_in_chip_ready').length===2);
- await run(() => {
-  const match=curt.matches[0],setup=structuredClone(match.setup);
-  for(const team of setup.teams)for(const player of team.players)player.checked_in=false;
-  crouting.on_change({ctype:'update_player_status',tournament_key:'preview',val:{match__id:match._id,setup,btp_winner:match.btp_winner}});
-  crouting.on_change({ctype:'player_checkin_reset',tournament_key:'preview',val:{changed_matches:1}});
- });
- await verify('Bulk reset immediately updates self-check-in cards while keeping the umpire present',() =>
-  document.querySelectorAll('.self_check_in_chip[data-role=player].self_check_in_chip_waiting').length===2 &&
-  document.querySelectorAll('.self_check_in_chip[data-role=umpire].self_check_in_chip_ready').length===1 &&
-  __resetErrors.length===0);
+ // The bulk reset on the BUP tablet is exercised against a real test database in test/browser/hall_pages.js.
  const fs=require('fs'),path=require('path');
  fs.writeFileSync(path.join(previews,'settings-reset-selection-verification.json'),JSON.stringify({
   date:new Date().toISOString(),scope:'Isolierter Browser mit simulierten Serverantworten. Kein Zugriff auf laufende BTS-/BTP-Turniere.',checks,errors:await run(() => __resetErrors),

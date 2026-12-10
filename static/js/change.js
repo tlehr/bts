@@ -1033,7 +1033,7 @@ var change = (function() {
 				ctournament.update_display(display_setting, {tablets:visible_tablet(display_setting), profiles:true});
 				return;
 			} else {
-				for (const field of ['court_id', 'displaysetting_id', 'online', 'hostname', 'panel_devicemode', 'client_ip', 'ip', 'battery', 'display_render_stats']) {
+				for (const field of ['court_id', 'hall_location_id', 'displaysetting_id', 'online', 'hostname', 'panel_devicemode', 'client_ip', 'ip', 'battery', 'display_render_stats']) {
 					if (Object.prototype.hasOwnProperty.call(display_setting, field)) d[field] = display_setting[field];
 				}
 				
