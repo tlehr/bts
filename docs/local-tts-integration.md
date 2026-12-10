@@ -1,6 +1,6 @@
 # Lokale Sprachausgabe im BTS
 
-Wortlaut, Reihenfolge und Stückelung der Turnierdurchsagen bearbeiten wir im [Arbeitsdokument zu den Durchsagen](durchsagen-arbeitsdokument.md).
+Wortlaut, Reihenfolge und Stückelung der Turnierdurchsagen bearbeiten wir im [Arbeitsdokument zu den Durchsagen](../../bts-arbeitsmaterial/bts/docs/durchsagen-arbeitsdokument.md).
 
 Die Ansageverwaltung läuft jetzt standardmäßig in einem eigenen Worker. Er
 übernimmt auch Audioabruf, WAV-Aufbereitung und direkte Auslieferung zum Browser;
@@ -237,7 +237,7 @@ Kindprozesse standardmäßig auf Nice 10 (`BTS_PROCESS_NICE`, 0 deaktiviert die
 Anpassung). Bei Konkurrenz um Rechenzeit erhält BTS damit Vorrang. Das ist
 keine CPU-Obergrenze. Die Einstellung verändert weder die Threadzahl noch
 Audio-Cache-Schlüssel; vorhandene Aufnahmen bleiben gültig. Sie wirkt beim
-nächsten Sprachserverstart. [Vergleichsmessung und Grenzen](../debug/performance_speech_contention_2026-10-24.md).
+nächsten Sprachserverstart. [Vergleichsmessung und Grenzen](../../bts-arbeitsmaterial/bts/debug/performance_speech_contention_2026-10-24.md).
 
 ## Lokale Bereitschaft einzelner Durchsagen
 

@@ -89,4 +89,4 @@ ebenfalls die vorhandene direkte Berechnung.
 Gezielte Prüfungen: `test/test_call_status.js`,
 `test/test_preparation_admin_reads.js`, `test/test_preparation_selection_reads.js`
 und `browser-check.js --shared-call-status-only` unter
-`docs/entwuerfe/admin-ui/umsetzung/`.
+`test/browser/admin-ui/`.

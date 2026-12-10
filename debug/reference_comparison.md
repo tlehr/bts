@@ -47,4 +47,4 @@ Die gueltige optimierte Langzeitmessung wurde behalten; nur der ungueltige
 Baseline-Lauf wurde mit korrigierter Geraetezuordnung wiederholt. Ein eigener
 30-Sekunden-Vergleich von altem und aktuellem Server erfasste jeweils alle
 70 Updates bei TV und Admin. Details und Werte im
-[Ergebnisbericht vom 11. Oktober](performance_results_2026-10-11.md).
+[Ergebnisbericht vom 11. Oktober](../../bts-arbeitsmaterial/bts/debug/performance_results_2026-10-11.md).

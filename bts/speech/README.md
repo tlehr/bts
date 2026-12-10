@@ -300,7 +300,7 @@ Der Trace `speech_resolve_result` nennt die Anzahl angefragter Teile,
 Kontextteile und fertiger Clips sowie gegebenenfalls einen Fehlergrund;
 Ansagetexte werden dabei nicht aufgezeichnet. Die Untersuchung und der
 Start-Reproduktionstest stehen in
-[Test 21](../../debug/performance_test21_2026-10-24.md).
+[Test 21](../../../bts-arbeitsmaterial/bts/debug/performance_test21_2026-10-24.md).
 
 Aufrufkandidaten werden im Sprachplan aus den aktuellen Turnierdaten berechnet,
 auch ohne geöffnete Spielübersicht. Dazu gehören alle Spiele mit vollständigen
@@ -334,7 +334,7 @@ Es gibt keine Verbindung zu einem laufenden BTS oder Sprachserver, keine
 Inferenz und keinen Zugriff auf echte Turnierdaten. Punktpersistenz, TV-Empfang,
 Browser und Hallenwiedergabe müssen zusätzlich im Livebetrieb bewertet werden.
 
-Der [Messlauf vom 19.10.2026](../../debug/performance_speech_worker_2026-10-19.json)
+Der [Messlauf vom 19.10.2026](../../../bts-arbeitsmaterial/bts/debug/performance_speech_worker_2026-10-19.json)
 mit Node v19.9.0 verglich den damaligen Worker-Thread mit dem Hauptthread:
 
 | Messgröße | Bisheriger Hauptthread | Worker |
@@ -372,4 +372,4 @@ NeDB-Dateiappend während synthetischer Cache-Persistenz und während eines
 belegten Pools. Jeder Append wird durch erneutes Laden geprüft. Der zweite
 Fall belegt die Trennung der Pools, aber keine Verursachung konkreter
 Live-Ausreißer durch Sprache. Siehe
-[Auswertung von Test 11](../../debug/performance_test11_2026-10-23.md).
+[Auswertung von Test 11](../../../bts-arbeitsmaterial/bts/debug/performance_test11_2026-10-23.md).

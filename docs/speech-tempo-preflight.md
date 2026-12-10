@@ -34,7 +34,7 @@ den Hinweis **Tempo prüfen**. Er ist kein Nachweis eines Aussprachefehlers.
 Gerade kurze Wörter, Zahlwörter und die beabsichtigte Betonung brauchen eine
 Hörprüfung. Es gibt keine automatische pauschale Beschleunigung.
 
-Der [Hörvergleich vom 24.10.2026](../debug/speech-tempo-2026-10-24/context-preflight/index.html)
+Der [Hörvergleich vom 24.10.2026](../../bts-arbeitsmaterial/bts/debug/speech-tempo-2026-10-24/context-preflight/index.html)
 enthält drei tatsächlich neu erzeugte Kontextproben. Bei „Spiel um Platz fünf
 und sechs“ verkürzt sich die Dauer bei gleichem Tempofaktor von 2,74 auf
 1,61 Sekunden. Diese einzelne Messung ersetzt keine Hörfreigabe für andere

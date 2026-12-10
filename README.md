@@ -7,6 +7,9 @@ Use [bup](https://github.com/phihag/bup/) at tournaments.
 
 Browser checks write screenshots and reports to a new temporary directory and print
 its path. Set `BTS_PREVIEWS_DIR` to keep a run in a directory of your choice.
+The separate local repository `bts-arbeitsmaterial` holds design drafts,
+checklists and archived results for BTS and BUP. Product code, runnable tests
+and maintained API and operating documentation belong in the product repositories.
 
 ## Docker installation
 

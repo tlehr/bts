@@ -281,7 +281,7 @@ Messintervalls geprüft. Größenangaben sind JSON-Schätzungen, keine Messung d
 internen Structured-Clone-Formats.
 
 Der erste archivierte Vergleich (`independent_background_offloads` in
-`../../debug/performance_runs.json`, acht Paare) ergab folgende Mediane nach
+`../../../bts-arbeitsmaterial/bts/debug/performance_runs.json`, acht Paare) ergab folgende Mediane nach
 Worker-Warmup:
 
 | Operation | Gesamtdauer direkt → Variante | Maximale Timer-Verspätung je Auftrag, Median |
@@ -343,4 +343,4 @@ Responsiveness-Schaltern; `BTS_SYNC_BATCH_WRITES=0`. Alle früheren Profile
 setzen die neuen Schalter explizit zurück, einschließlich vererbter Shell-Werte.
 `combined-responsive-prepared-writes` isoliert den ersten Schritt,
 `combined-responsive-cooperative-admin` ergänzt Kopieren/Encoding ohne Punktpriorität.
-Messungen und Grenzen: [isolierter Vergleich](../../debug/performance_isolated_sync_2026-10-11.md).
+Messungen und Grenzen: [isolierter Vergleich](../../../bts-arbeitsmaterial/bts/debug/performance_isolated_sync_2026-10-11.md).

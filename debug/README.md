@@ -2,13 +2,13 @@
 
 Für die Geschwindigkeit der eigentlichen Ansagen gibt es zusätzlich eine
 [offline Tempo-Prüfung](../docs/speech-tempo-preflight.md) mit Messwerten und
-Hörvergleich. Der [Bericht zu Test 28](performance_test28_2026-10-24.md) trennt
+Hörvergleich. Der [Bericht zu Test 28](../../bts-arbeitsmaterial/bts/debug/performance_test28_2026-10-24.md) trennt
 diese Audioeigenschaft von den gemessenen TV-/Admin-Empfangslatenzen.
-Der [Vergleich von Test 29 mit Test 28](performance_test29_2026-10-24.md)
+Der [Vergleich von Test 29 mit Test 28](../../bts-arbeitsmaterial/bts/debug/performance_test29_2026-10-24.md)
 untersucht die erneut höheren Latenzen anhand konkreter Warteketten.
-Der [Bericht zu Test 30](performance_test30_2026-10-24.md) zeigt die wieder
+Der [Bericht zu Test 30](../../bts-arbeitsmaterial/bts/debug/performance_test30_2026-10-24.md) zeigt die wieder
 gesunkenen Wartezeiten und untersucht den verbleibenden höchsten Ausreißer.
-Der [isolierte Sprachlastvergleich](performance_speech_contention_2026-10-24.md)
+Der [isolierte Sprachlastvergleich](../../bts-arbeitsmaterial/bts/debug/performance_speech_contention_2026-10-24.md)
 misst vier Varianten mit echter nativer Synthese und dokumentiert die
 CPU-Priorität als Schutzmaßnahme. [Aufruf und Grenzen](speech_load/README.md).
 
@@ -417,7 +417,7 @@ Validierung, Index-Hooks und Persistenz bleiben erhalten. Der Schalter
 `BTS_SCORE_DIRECT_WRITES=0` aktiviert den bisherigen Weg; das Performance-Profil
 nennt `score_direct_writes`. Ein isolierter Vergleich mit temporären Dateien ist
 mit `node debug/score_write_benchmark.js` reproduzierbar. Messung und Grenzen
-stehen in [der Auswertung von Test 13](performance_test13_2026-10-23.md).
+stehen in [der Auswertung von Test 13](../../bts-arbeitsmaterial/bts/debug/performance_test13_2026-10-23.md).
 
 Admin-Änderungen werden standardmäßig einmal in JSON und UTF-8 codiert und
 anschließend als gemeinsamer Buffer an die getrennten Outboxes übergeben. Ihre
@@ -426,7 +426,7 @@ reservierten Antworten und die Reihenfolge bleiben je Fenster erhalten.
 das Profil nennt `admin_broadcast_shared`, die Traces `admin_broadcast_encode`.
 `node debug/admin_broadcast_benchmark.js` vergleicht beide Varianten mit
 synthetischen Daten ohne Serverzugriff. Details und Messgrenzen stehen in
-[der Auswertung von Test 15](performance_test15_2026-10-23.md).
+[der Auswertung von Test 15](../../bts-arbeitsmaterial/bts/debug/performance_test15_2026-10-23.md).
 
 Datastore-Aufträge stellen den beim Einreihen erfassten Prioritätsbesitzer
 sowohl bei Ausführung als auch bei Callback-Zustellung wieder her. Auch ein
@@ -440,8 +440,8 @@ Arbeitsschritten die Ereignisschleife frei. Ältere Berichte verwenden
 der Vorbereitungsberechnung. Der Start-Trace nennt außerdem `input_documents`.
 Die gesamte Dauer der Vorbereitungsauskunft umfasst auch beabsichtigtes Prioritäts-Warten.
 Reproduktion, Tests und verbleibende Grenzen stehen in
-[der Auswertung von Test 17](performance_test17_2026-10-23.md) und
-[der Auswertung von Test 25](performance_test25_2026-10-24.md).
+[der Auswertung von Test 17](../../bts-arbeitsmaterial/bts/debug/performance_test17_2026-10-23.md) und
+[der Auswertung von Test 25](../../bts-arbeitsmaterial/bts/debug/performance_test25_2026-10-24.md).
 
 Punktabfragen können jetzt auch eine vollständig beobachtete Warteschlange aus
 reinen Lesern passieren. Frühere Writes und unbekannte oder TTL-fähige Aufgaben
@@ -450,7 +450,7 @@ bleiben Sperren; Punkte werden weiterhin vor ihrer Veröffentlichung gespeichert
 `score_readonly_reads` und die Kontextmessung `read_only_store`. Die Beobachtung
 erfasst dazu die Queue-Freigabe nach dem Datastore-Callback. Messungen,
 Funktionsprüfungen und Grenzen stehen in
-[der Auswertung von Test 19](performance_test19_2026-10-23.md).
+[der Auswertung von Test 19](../../bts-arbeitsmaterial/bts/debug/performance_test19_2026-10-23.md).
 
 Die erste Durchsage synchronisiert jetzt eine noch unbekannte Kontextversion,
 bevor sie ihre lokale Zusammensetzung erstellt. Fertige Kontext-Bausteine dürfen
@@ -458,7 +458,7 @@ nicht durch neue Einzeltext-Aufträge ersetzt werden, nur weil das Browserfenste
 noch Startmetadaten hält. Änderungen an einem Spiel ohne Feld aktualisieren
 außerdem gezielt die betroffenen V2-Anzeigen; V1-Pakete werden nur bei passenden
 Empfängern aufgebaut. Reproduktion, Zeitstempel und Prüfungen stehen in
-[der Auswertung von Test 21](performance_test21_2026-10-24.md).
+[der Auswertung von Test 21](../../bts-arbeitsmaterial/bts/debug/performance_test21_2026-10-24.md).
 
 Mit `BTS_SCORE_PRESS_TIMING=1` oder `BTS_BTP_SYNC_TIMING=1` beobachtet
 `bts/database_tasks.js` zusätzlich die Datastore-Aufgaben, ohne ihre Reihenfolge
@@ -528,7 +528,7 @@ Er prüft gleiche Decoder-Ergebnisse und misst die Verzögerung eines 2-ms-Timer
 während direkter bzw. ausgelagerter Decodierung. Die künstlichen Daten ersetzen
 den Live-Benchmark nicht; der erste Worker-Aufruf wird separat ausgewiesen.
 
-Ein synthetischer Vergleich mit 519 Spielen steht in `performance_runs.json`
+Ein synthetischer Vergleich mit 519 Spielen steht in [performance_runs.json](../../bts-arbeitsmaterial/bts/debug/performance_runs.json)
 unter `incremental_sync_plan`. Bei einer geänderten Spielvorbereitung sank die
 mittlere Sperrdauer von 103 auf 12 ms; acht abhängige Spiele wurden gesperrt.
 Die zusätzliche Planung erhöhte die gesamte Laufzeit von 113 auf 228 ms.
@@ -739,7 +739,7 @@ Score-Benachrichtigung; kein kompletter BUP-Punkt. Der Aufruf benutzt den echten
 manuellen Handler, keine Feldvergabe. Keine Browser-Frame-/Audio-Messung.
 
 Ergebnisse, Quellen und Einschränkungen stehen in
-[performance_isolated_sync_2026-10-11.md](performance_isolated_sync_2026-10-11.md).
+[performance_isolated_sync_2026-10-11.md](../../bts-arbeitsmaterial/bts/debug/performance_isolated_sync_2026-10-11.md).
 
 ## Alter und aktueller Server: Sync gegen echten Spielaufruf
 
@@ -754,7 +754,7 @@ freie Durchsage bis zum WebSocket-Empfang; Wartezeiten, konkrete Lock-Blocker,
 DB-Arbeit und vollständiges Leeren der Queues werden exportiert. Kein laufender
 Server erforderlich, keine Änderung am Live-Turnier. Details und Grenzen:
 [queue_responsiveness.md](queue_responsiveness.md); Messergebnisse:
-[performance_queue_2026-10-11.md](performance_queue_2026-10-11.md).
+[performance_queue_2026-10-11.md](../../bts-arbeitsmaterial/bts/debug/performance_queue_2026-10-11.md).
 
 ## Dateiarbeitspool der Sprachverwaltung
 
@@ -767,4 +767,4 @@ und kontrollierter Belegung eines libuv-Pools. Echte NeDB-Appends auf temporäre
 Dateien werden nach erneutem Laden überprüft. Keine Verbindung zu BTS, BTP oder
 Sprachserver. Der absichtlich begrenzte Pool belegt die Trennung; daraus folgt
 keine Zuordnung von Live-Ausreißern zur Sprachausgabe. Details:
-[performance_test11_2026-10-23.md](performance_test11_2026-10-23.md).
+[performance_test11_2026-10-23.md](../../bts-arbeitsmaterial/bts/debug/performance_test11_2026-10-23.md).

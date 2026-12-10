@@ -86,7 +86,7 @@ Der erste Bericht `data/listening-lab/c7035da814f2/report.json` enthält unverä
 
 ## Alle Durchsagen für ein Beispielspiel
 
-Der neue feste Hörsatz folgt dem [geplanten Aufbau im Arbeitsdokument](durchsagen-arbeitsdokument.md): vollständige Kontextaufnahmen erzeugen, daraus wiederkehrende Stücke ausschneiden und anschließend die Durchsagen montieren. Er verwendet Spiel 189 auf Feld 8 in Halle 2, Mädcheneinzel U19, Achtelfinale, Nina Keo Boun Khoune gegen LeandraGalowicz. Der Spielblock entspricht dem bisherigen Hörbeispiel mit „Spiel 189.“. Beispiel-Offizielle sind Alexandra Becker und Martin Hoffmann; die Bedienung bilden Lena Fischer und Tom Schneider.
+Der neue feste Hörsatz folgt dem [geplanten Aufbau im Arbeitsdokument](../../bts-arbeitsmaterial/bts/docs/durchsagen-arbeitsdokument.md): vollständige Kontextaufnahmen erzeugen, daraus wiederkehrende Stücke ausschneiden und anschließend die Durchsagen montieren. Er verwendet Spiel 189 auf Feld 8 in Halle 2, Mädcheneinzel U19, Achtelfinale, Nina Keo Boun Khoune gegen LeandraGalowicz. Der Spielblock entspricht dem bisherigen Hörbeispiel mit „Spiel 189.“. Beispiel-Offizielle sind Alexandra Becker und Martin Hoffmann; die Bedienung bilden Lena Fischer und Tom Schneider.
 
 Die Stimme ist der Hallensprecher mit den bisherigen Parametern 0,8 / 50 / 0,8, Seed 42 und Tempo 1,155. Alle Zahlen werden vor der Synthese durch die BTS-Funktion ausgeschrieben. Die Anzeige behält die Ziffern. Die bevorzugte vollständige Referenz und der vorhandene Spielblock werden wiederverwendet.
 
@@ -136,4 +136,4 @@ Der [aktuelle Vorher-Nachher-Vergleich](http://127.0.0.1:8082/) übernimmt die H
 
 Der [erste bearbeitete Vergleich](http://127.0.0.1:8081/) bereinigt eine geprüfte leise Störstelle vor „Nina“, berücksichtigt vorhandene Randstille und hält den D12-Spielblock zusammen. Zwei gezielte Modellaufnahmen ergänzen dort elf Vergleichsmontagen. Die frühere Modell-Klausel hat den alten D12-Wortlaut und wird im aktuellen Hörsatz nicht eingesetzt.
 
-Die [ausführliche Analyse](tts-audio-analyse.md) trennt Messbefunde, Nachbearbeitung, Modellversuche und noch offene Hörentscheidungen. Sie dokumentiert auch den unerwünscht mitgesprochenen Pausenmarker des zweiten Versuchs. Die vollständige experimentelle Quelle wird nicht als reguläre Durchsage verwendet; der daraus getestete Klausel-Ausschnitt endet vor dem Zusatzwort. Es gibt keine automatische Umstellung der produktiven Ansagen.
+Die [ausführliche Analyse](../../bts-arbeitsmaterial/bts/docs/tts-audio-analyse.md) trennt Messbefunde, Nachbearbeitung, Modellversuche und noch offene Hörentscheidungen. Sie dokumentiert auch den unerwünscht mitgesprochenen Pausenmarker des zweiten Versuchs. Die vollständige experimentelle Quelle wird nicht als reguläre Durchsage verwendet; der daraus getestete Klausel-Ausschnitt endet vor dem Zusatzwort. Es gibt keine automatische Umstellung der produktiven Ansagen.
