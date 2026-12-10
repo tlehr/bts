@@ -3,8 +3,6 @@
 const child_process = require('child_process');
 const path = require('path');
 
-const utils = require('./utils');
-
 var is_active = true;
 
 function report(obj) {
@@ -12,7 +10,7 @@ function report(obj) {
 		return;
 	}
 	const obj_json = JSON.stringify(obj);
-	const report_exe = path.join(utils.root_dir(), 'div', 'report_error.js');
+	const report_exe = path.join(__dirname, 'report_error.js');
 	child_process.spawn(
 		'node', [report_exe, obj_json],
 		{detached: true}
