@@ -6,7 +6,7 @@ const path = require('path');
 const utils = require('../bts/utils');
 const serror = require('../bts/serror');
 
-const mustache = require('../static/libs/mustache.min.js');
+const mustache = require('../static/vendor/mustache/mustache.min.js');
 
 function render_html(app, cb) {
 	const data = app.ticker_data || {};
