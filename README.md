@@ -140,8 +140,8 @@ und tatsächliche Audioausgabe gehören nicht zu diesen Messungen.
 
 # Helper scripts
 
-- `./fetch-btp.js` - Fetch data from BTP via TPNetwork protocol
-- `div/decode.js` - Decode VisualReality hex format
+- `./debug/btp/fetch-btp.js` - Fetch data from BTP via TPNetwork protocol
+- `./debug/btp/decode-packet.js HEX` - Decode a single gzip-compressed packet from a Wireshark hex dump, with or without a BTP length header.
 
 `npm run debug:benchmark-sequence` runs one ten-minute live comparison with
 light automatic preparation and staged compaction. Batch sync writes are

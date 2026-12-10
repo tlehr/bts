@@ -9,12 +9,12 @@ const fs = require('fs');
 const path = require('path');
 const TextDecoder = require('text-encoding').TextDecoder;
 
-const btp_conn = require('./bts/btp_conn.js');
-const btp_parse = require('./bts/btp_parse.js');
-const btp_proto = require('./bts/btp_proto.js');
-const btp_sync = require('./bts/btp_sync.js');
-const utils = require('./bts/utils.js');
-const {serialize_pretty} = require('./bts/xml_utils.js');
+const btp_conn = require('../../bts/btp_conn.js');
+const btp_parse = require('../../bts/btp_parse.js');
+const btp_proto = require('../../bts/btp_proto.js');
+const btp_sync = require('../../bts/btp_sync.js');
+const utils = require('../../bts/utils.js');
+const {serialize_pretty} = require('../../bts/xml_utils.js');
 
 async function _ensure_dir(path) {
 	if (await promisify(fs.exists)(path)) return;

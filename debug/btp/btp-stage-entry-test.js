@@ -6,9 +6,9 @@
 const argparse = require('argparse');
 const {promisify} = require('util');
 
-const btp_conn = require('./bts/btp_conn');
-const btp_proto = require('./bts/btp_proto');
-const database = require('./bts/database');
+const btp_conn = require('../../bts/btp_conn');
+const btp_proto = require('../../bts/btp_proto');
+const database = require('../../bts/database');
 
 function first(value) {
 	return Array.isArray(value) ? value[0] : value;

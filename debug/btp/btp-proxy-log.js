@@ -8,7 +8,7 @@ const net = require('net');
 const path = require('path');
 const {promisify} = require('util');
 
-const btp_proto = require('./bts/btp_proto');
+const btp_proto = require('../../bts/btp_proto');
 
 function parse_args(argv) {
 	const args = {
@@ -33,7 +33,7 @@ function parse_args(argv) {
 		else if (arg === '--out-dir') args.out_dir = next();
 		else if (arg === '--help' || arg === '-h') {
 			console.log([
-				'Usage: node btp-proxy-log.js [options]',
+				'Usage: node debug/btp/btp-proxy-log.js [options]',
 				'',
 				'Options:',
 				'  --listen-host HOST   Host to listen on (default: 0.0.0.0)',
