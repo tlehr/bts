@@ -41,15 +41,28 @@ stylelint:
 
 all: deps
 
-install-service:
+NODE_BINARY ?= node
+export NODE_BINARY
+
+# Render using the same rule for installation and offline verification.
+SYSTEMD_UNIT_DIR ?= /etc/systemd/system
+$(SYSTEMD_UNIT_DIR)/%.service: deploy/systemd/%.service.template FORCE
+	@set -e; temp=$$(mktemp "$@.XXXXXX"); trap 'rm -f "$$temp"' EXIT; \
+	"$$NODE_BINARY" deploy/systemd/render-unit.js "$<" > "$$temp"; \
+	chmod 644 "$$temp"; mv -f "$$temp" "$@"
+
+.PHONY: FORCE
+FORCE:
+
+install-service: $(SYSTEMD_UNIT_DIR)/bts.service
 	id -u bts >/dev/null 2>&1 || useradd -m --system bts
-	sed -e "s#BTS_ROOT_DIR#$$PWD#" div/bts.service.template > /etc/systemd/system/bts.service
+	systemctl daemon-reload
 	systemctl enable bts
 	systemctl start bts
 
-ticker-install-service:
+ticker-install-service: $(SYSTEMD_UNIT_DIR)/btsticker.service
 	id -u btsticker >/dev/null 2>&1 || useradd -m --system btsticker
-	sed -e "s#BTS_ROOT_DIR#$$PWD#" div/btsticker.service.template > /etc/systemd/system/btsticker.service
+	systemctl daemon-reload
 	systemctl enable btsticker
 	systemctl start btsticker
 	mkdir -p ticker_data

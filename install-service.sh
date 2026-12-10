@@ -44,27 +44,4 @@ fi
 
 # use node version that works
 nvm install 22.18.0
-node_path="$(which node)"
-
-# copy used node version into service template
-cat > "$HOME/bts/div/bts.service.template" <<EOF
-[Unit]
-Description=bts
-
-[Service]
-ExecStart=${node_path} BTS_ROOT_DIR/bts/bts.js
-Type=simple
-User=bts
-Group=bts
-WorkingDirectory=BTS_ROOT_DIR
-Restart=always
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-# install as service
-cd ~/bts
-sudo make install-service
-
-exit 0
+sudo make install-service NODE_BINARY="$(command -v node)"

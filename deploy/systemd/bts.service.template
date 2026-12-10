@@ -2,11 +2,11 @@
 Description=bts
 
 [Service]
-ExecStart=/usr/bin/env node BTS_ROOT_DIR/bts/bts.js
+ExecStart=/usr/bin/env "@NODE_BINARY@" bts/bts.js
 Type=simple
 User=bts
 Group=bts
-WorkingDirectory=BTS_ROOT_DIR
+WorkingDirectory=@BTS_ROOT@
 Restart=always
 
 [Install]

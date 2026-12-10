@@ -2,11 +2,11 @@
 Description=bts ticker
 
 [Service]
-ExecStart=/usr/bin/env node BTS_ROOT_DIR/ticker/ticker.js
+ExecStart=/usr/bin/env "@NODE_BINARY@" ticker/ticker.js
 Type=simple
 User=btsticker
 Group=btsticker
-WorkingDirectory=BTS_ROOT_DIR
+WorkingDirectory=@BTS_ROOT@
 Restart=always
 
 [Install]
