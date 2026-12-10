@@ -2,3 +2,4 @@ static/bup/*
 data
 node_modules
 .git/
+config.json

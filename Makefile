@@ -1,5 +1,3 @@
-BUPDEV=static/bup/dev
-
 default: all
 
 help:
@@ -42,15 +40,6 @@ stylelint:
 	@./node_modules/.bin/stylelint static/css/*.css
 
 all: deps
-	$(MAKE) bupdate
-	$(MAKE) install-bup-dev
-
-bupdate:
-	node div/bupdate.js static/bup/
-
-install-bup-dev:
-	if test -e ${BUPDEV} ; then cd ${BUPDEV} && git pull; fi
-	if test '!' -e ${BUPDEV} ; then git clone https://github.com/phihag/bup.git ${BUPDEV} && cd static/bup/dev && make download-libs; fi
 
 install-service:
 	id -u bts >/dev/null 2>&1 || useradd -m --system bts
@@ -66,4 +55,4 @@ ticker-install-service:
 	mkdir -p ticker_data
 	chmod a+rwx ticker_data
 
-.PHONY: default help deps dev test clean install-libs force-install-libs cleantestcache lint jshint eslint bupdate install-bup-dev ticker-dev ticker-run install-service ticker-install-service
+.PHONY: default all help deps dev test clean install-libs force-install-libs cleantestcache lint jshint eslint ticker-dev ticker-run install-service ticker-install-service

@@ -21,21 +21,16 @@ git fetch
 git switch feat/automaticCall
 make deps
 
-# Install BUP to home
-cd ~
-
-if [ ! -d "bup" ]; then
-    git clone https://github.com/tlehr/bup.git
+# Use the independently provisioned BUP checkout.
+if [ ! -e static/bup/dev ] && [ ! -L static/bup/dev ]; then
+    ln -s "$HOME/bup" static/bup/dev
+fi
+if [ ! -r static/bup/dev/bup.html ] || [ ! -r static/bup/dev/js/calc.js ]; then
+    echo "Provide a prepared BUP checkout at $PWD/static/bup/dev before installing the service." >&2
+    exit 1
 fi
 
-cd bup
-git fetch
-git switch feat/addTimerAfterCall
-make deps
-
-# Use Development BUP in BTS
-cd ~/bts || exit 1
-
+if [ ! -e config.json ]; then
 cat > config.json <<'EOF'
 {
   "port": 4000,
@@ -45,9 +40,7 @@ cat > config.json <<'EOF'
   "enable_https": false
 }
 EOF
-
-# Create symlink
-ln -s ~/bup/ ~/bts/static/bup/dev
+fi
 
 # use node version that works
 nvm install 22.18.0

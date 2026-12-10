@@ -5,10 +5,15 @@ Use [bup](https://github.com/phihag/bup/) at tournaments.
 
 ## Docker installation
 
-[Install docker](https://docs.docker.com/install/) and run
+Build the BTS image from this checkout. Mount a separately prepared BUP checkout
+read-only when starting the container. Run these commands from the BTS directory
+if BUP is in the sibling directory `../bup`.
 
 ```
-docker run -p 4000:4000 phihag/bts
+docker build -t bts-local .
+docker run -p 4000:4000 \
+  --mount "type=bind,source=$(realpath ../bup),target=/bts/static/bup/dev,readonly" \
+  bts-local
 ```
 
 For local speech, also publish the worker's audio port (`-p 4001:4001` with
@@ -17,9 +22,19 @@ See [local speech setup](docs/local-tts-integration.md).
 
 ## Manual installation
 
-To install, type
+BTS and BUP are updated independently. Prepare the desired version of BUP in
+its own checkout (run `make deps` there). BTS uses the checkout's `js/` modules
+on the server and serves its `bup.html` and browser assets under `/bup/`.
+For a new installation with sibling checkouts, run from the BTS directory:
 
+    ln -s ../../../bup static/bup/dev
     make
+
+The service installer uses an existing `static/bup/dev` or links it to
+`$HOME/bup`. For an existing installation using the former ZIP release, set
+`bup_location` to `static/bup/dev` and `bup_index` to `bup.html` in
+`config.json` after provisioning the checkout. Restart BTS after switching
+BUP versions so the server reloads the matching JavaScript modules.
 
 To start, type
 
