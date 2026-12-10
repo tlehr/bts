@@ -4,7 +4,7 @@
 module.exports = async function({c,check}) {
  const native = process.env.BTS_NATIVE_PRINT_CHECK === '1';
  let browser;
- if (native) browser = await require('../../../../static/bup/dev/node_modules/puppeteer').connect({browserWSEndpoint:c.browserEndpoint});
+ if (native) browser = await require('../../../static/bup/dev/node_modules/puppeteer').connect({browserWSEndpoint:c.browserEndpoint});
  async function verifyNativePreview() {
   const target = await browser.waitForTarget(target => target.url() === 'chrome://print/', {timeout:20000});
   const preview = await target.asPage();

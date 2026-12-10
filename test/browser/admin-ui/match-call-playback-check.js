@@ -2,15 +2,15 @@
 
 const assert=require('assert');
 const {promisify}=require('util');
-const admin=require('../../../../bts/admin');
-const protocol=require('../../../../bts/match_protocol');
-const {calls}=require('../../../../static/js/announcement_text');
+const admin=require('../../../bts/admin');
+const protocol=require('../../../bts/match_protocol');
+const {calls}=require('../../../static/js/announcement_text');
 
 // Exercise native server fanout/handlers, the real browser change dispatcher,
 // text builders and playback queue, then store/display the resulting receipt.
 // Only the audio device itself is a fixture; all data is isolated in memory.
 module.exports=async function({c,verify,capture}) {
- const db=await require('../../../../bts/database').init_test(),app={db},messages=[];
+ const db=await require('../../../bts/database').init_test(),app={db},messages=[];
  const viewer={sendmsg:message=>messages.push(structuredClone(message))};
  const request=(handler,values,peer={})=>new Promise((resolve,reject)=>handler(app,{...peer,respond:(_msg,error,response)=>error?reject(error):resolve(response)},values));
  const match=await c.evaluate('(()=>{const match=structuredClone(curt.matches.find(match=>match._id===\'match-44\'));Object.assign(match.setup,{umpire:{name:\'Hans Heinrich\'},service_judge:{name:\'Bertha Baller\'},tabletoperators:[{name:\'Theo Lang\'}]});return match})()');

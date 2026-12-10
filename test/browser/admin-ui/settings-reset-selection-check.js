@@ -1,6 +1,6 @@
 'use strict';
 /* eslint no-undef: off */
-module.exports = async function({c,open,metrics,key,capture,check}) {
+module.exports = async function({c,open,metrics,key,capture,check,previews}) {
  const run = fn => c.evaluate('(' + fn.toString() + ')()');
  const wait = fn => c.evaluate('(async()=>{for(let i=0;i<200;i++){if((' + fn.toString() + ')())return;await new Promise(resolve=>setTimeout(resolve,30));}throw new Error("Reset selection did not settle");})()');
  const checks = [], verify = async (name,fn) => {await check(name,'(' + fn.toString() + ')()');checks.push(name);};
@@ -158,7 +158,7 @@ module.exports = async function({c,open,metrics,key,capture,check}) {
   document.querySelectorAll('.self_check_in_chip[data-role=umpire].self_check_in_chip_ready').length===1 &&
   __resetErrors.length===0);
  const fs=require('fs'),path=require('path');
- fs.writeFileSync(path.join(__dirname,'settings-reset-selection-verification.json'),JSON.stringify({
+ fs.writeFileSync(path.join(previews,'settings-reset-selection-verification.json'),JSON.stringify({
   date:new Date().toISOString(),scope:'Isolierter Browser mit simulierten Serverantworten. Kein Zugriff auf laufende BTS-/BTP-Turniere.',checks,errors:await run(() => __resetErrors),
  },null,2)+'\n');
 };

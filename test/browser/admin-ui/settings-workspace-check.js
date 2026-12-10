@@ -212,7 +212,7 @@ module.exports = async function({c, check, click, open, metrics, previews, key, 
   ['Speech helpers','static/speech_helpers.html',null],
   ['Speech planning','docs/sprachgenerierung-reihenfolge.html','/static/css/speech_planning.css'],
  ]) {
-  let html=fs.readFileSync(path.join(__dirname,'../../../..',filename),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+  let html=fs.readFileSync(path.join(__dirname,'../../..',filename),'utf8').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
   if (stylesheet) html=html.replace('</head>','<link rel="stylesheet" href="'+stylesheet+'"></head>');
   for (const width of [1920,390]) {
    await metrics(width,900);

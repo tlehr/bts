@@ -3,6 +3,11 @@ bts - Badminton Tournament Software
 
 Use [bup](https://github.com/phihag/bup/) at tournaments.
 
+## Development artifacts
+
+Browser checks write screenshots and reports to a new temporary directory and print
+its path. Set `BTS_PREVIEWS_DIR` to keep a run in a directory of your choice.
+
 ## Docker installation
 
 Build the BTS image from this checkout. Mount a separately prepared BUP checkout
@@ -334,5 +339,5 @@ Isolierte Prüfungen ohne echte Turnierdaten:
 
 ```sh
 node_modules/.bin/mocha test/test_payment_cancel.js test/test_btp_participant_guard.js
-BTS_PREVIEWS_DIR=/tmp/bts-corrections-check node docs/entwuerfe/admin-ui/umsetzung/browser-check.js --corrections-only
+BTS_PREVIEWS_DIR=/tmp/bts-corrections-check node test/browser/admin-ui/browser-check.js --corrections-only
 ```

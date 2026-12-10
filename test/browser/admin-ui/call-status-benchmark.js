@@ -113,7 +113,7 @@ async function benchmark({c,open,afterSetup}) {
  const final=await c.evaluate('({rows_retained:__statusBench.rows.every(row=>row.isConnected),pending:btsAdminUpdates.stats(),errors:__statusErrors})');
  assert(final.rows_retained&&final.pending.pending===0&&final.pending.callbackErrors===0,'Rows retained and every task drained');
  assert(final.errors.length===0&&!c.events.some(event=>event.method==='Runtime.exceptionThrown'),'No native errors');
- const source=fs.readFileSync(require.resolve('../../../../static/js/ctournament.js'),'utf8');
+ const source=fs.readFileSync(require.resolve('../../../static/js/ctournament.js'),'utf8');
  const baseline=process.env.BTS_CALL_STATUS_BASELINE==='1';
  const report={baseline,scope:'Isolated headless Chrome at 1920x1080, 584 games / 558 upcoming / 15 active courts / two locations. Authoritative synthetic snapshots: 558 manual IDs and 64 diagnoses per location. Sequential fresh browsers; five warmup samples per phase. No BTS/BTP/remote device requests or writes. Unchanged means newer revision, identical selections. Single changes one game; burst sends eight different game changes in one task. Standard owned-work plus two-frame presentation receipt is unchanged. Browser CPU includes fixture cloning and independent correctness checks in both variants; refresh_work is the actual synchronous preparation-controls work.',rounds,initial,source_sha256:crypto.createHash('sha256').update(baseline?baselineSource(source):source).digest('hex'),phases,...final};
  if(process.env.BTS_CALL_STATUS_BENCHMARK_REPORT)fs.writeFileSync(process.env.BTS_CALL_STATUS_BENCHMARK_REPORT,JSON.stringify(report,null,2)+'\n');

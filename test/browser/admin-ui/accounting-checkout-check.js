@@ -148,7 +148,7 @@ module.exports=async function({c,open,check,click,metrics,app,capture}) {
  assert.equal((await entries()).length,0);
  await click('.checkout-book');await cashAmount('40');await click('.checkout-cash-confirm');await click('.checkout-cash-confirm');await wait('!document.querySelector(".accounting_checkout_dialog")');
  const cashPaid=(await entries()).find(entry=>entry.kind==='payment');assert.equal(cashPaid.amount,38);assert.equal(cashPaid.cash_received_cents,4000);assert.equal(cashPaid.cash_change_cents,200);
- assert.equal(require('../../../../bts/accounting_cash').snapshot(await app.db.tournaments.findOne_async({key:'preview'})).balance_cents,3800);
+ assert.equal(require('../../../bts/accounting_cash').snapshot(await app.db.tournaments.findOne_async({key:'preview'})).balance_cents,3800);
 
  await reset();await start();await addItem();await change('.checkout-method','cash');await toDocument();await click('.checkout-book');await cashAmount('50');await click('.checkout-cash-confirm');await c.evaluate('window.__cashLose=true');await click('.checkout-cash-confirm');await wait('!!document.querySelector(".checkout-retry")');
  assert.equal((await entries()).filter(entry=>entry.kind==='payment').length,1);await click('.checkout-retry');await wait('!document.querySelector(".accounting_checkout_dialog")');
@@ -339,7 +339,7 @@ module.exports=async function({c,open,check,click,metrics,app,capture}) {
  await finish();await wait('!document.querySelector(".accounting_checkout_dialog")');
  const mixed=await app.db.tournaments.findOne_async({key:'preview'}),mixedPayment=mixed.accounting_entries.find(e=>e.kind==='payment');
  assert.equal(mixedPayment.amount,60);assert.equal(mixed.accounting_entries.filter(e=>e.kind==='charge'&&e.checkout_request_id).length,2);
- const mixedView=require('../../../../bts/accounting_checkout').snapshot(mixed);
+ const mixedView=require('../../../bts/accounting_checkout').snapshot(mixed);
  assert.equal(mixedView.positions.find(p=>p.id==='local:club-open').open_cents,0);
  assert.equal(mixedView.positions.find(p=>p.id==='fee:901:901:main_draw').open_cents,0);
  assert.deepEqual(mixedView.positions.filter(p=>p.id.startsWith('local:checkout_')).map(p=>p.open_cents).sort((a,b)=>a-b),[0,500]);
@@ -377,7 +377,7 @@ module.exports=async function({c,open,check,click,metrics,app,capture}) {
  const billed=await app.db.tournaments.findOne_async({key:'preview'});assert.equal(billed.accounting_documents.length,1);assert.equal(billed.accounting_documents[0].document_type,'invoice');
  assert.equal(billed.accounting_documents[0].total,48);assert.equal(billed.accounting_documents[0].open_total,48);assert.equal(billed.accounting_documents[0].paid_total,0);
  assert.equal(billed.accounting_entries.length,1);assert.equal(billed.accounting_entries[0].kind,'charge');
- assert.equal(require('../../../../bts/accounting_cash').snapshot(billed).balance_cents,0);
+ assert.equal(require('../../../bts/accounting_cash').snapshot(billed).balance_cents,0);
  await check('Invoice is remembered in the existing documents menu without creating a payment','curt.accounting_documents.some(d=>d.document_type==="invoice"&&d.total===48)&&!curt.accounting_entries.some(e=>e.kind==="payment")');
  await start('club:club_Kassenverein');await payFee();await change('.checkout-method','invoice');await finish();
  await wait('document.querySelector(".checkout-status").textContent.includes("bereits auf Rechnung")');

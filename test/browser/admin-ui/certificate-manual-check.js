@@ -1,7 +1,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const {promisify} = require('util');
-const database = require('../../../../bts/database'), admin = require('../../../../bts/admin');
+const database = require('../../../bts/database'), admin = require('../../../bts/admin');
 
 module.exports = async function({c, verify, eventually, metrics, previews}) {
  await c.evaluate(String.raw`(()=>{

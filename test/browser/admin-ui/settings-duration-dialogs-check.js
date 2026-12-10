@@ -1,5 +1,5 @@
 'use strict';
-const defaults = require('../../../../bts/displaysettings_defaults');
+const defaults = require('../../../bts/displaysettings_defaults');
 
 module.exports = async function({c, verify, capture}) {
  await c.evaluate(String.raw`(()=>{

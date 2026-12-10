@@ -6,8 +6,12 @@ const os = require('os');
 const {spawn} = require('child_process');
 const WebSocket = require('ws');
 const assert = require('assert');
-const root=path.resolve(__dirname,'../../../..');
-const previews=process.env.BTS_PREVIEWS_DIR?path.resolve(process.env.BTS_PREVIEWS_DIR):__dirname;
+const root=path.resolve(__dirname,'../../..');
+const previews = process.env.BTS_PREVIEWS_DIR
+ ? path.resolve(process.env.BTS_PREVIEWS_DIR)
+ : fs.mkdtempSync(path.join(os.tmpdir(), 'bts-browser-check-'));
+process.env.BTS_PREVIEWS_DIR = previews;
+console.log('Browser-Prüfergebnisse:', previews);
 fs.mkdirSync(previews,{recursive:true});
 if(process.env.BTS_LAYOUT_DIAGNOSTICS==='1')fs.rmSync(path.join(previews,'layout-failure.json'),{force:true});
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
@@ -23,15 +27,15 @@ class CDP {
  try{
   if(process.argv.includes('--settings-advertisements-upload-only')||process.argv.includes('--settings-advertisements-library-only')||process.argv.some(arg=>['--accounting-only','--accounting-responsive-only','--accounting-expenses-only','--accounting-checkout-only'].includes(arg))) {
    advertisementDirectory=fs.mkdtempSync(path.join(os.tmpdir(),'bts-advertisement-browser-'));
-   advertisementUploadApp=require('express')();advertisementUploadApp.db=await require('../../../../bts/database').init_test();
+   advertisementUploadApp=require('express')();advertisementUploadApp.db=await require('../../../bts/database').init_test();
    await new Promise((resolve,reject)=>advertisementUploadApp.db.tournaments.insert({key:'preview'},error=>error?reject(error):resolve()));
-   require('../../../../bts/advertisement_assets').create({directory:advertisementDirectory}).register(advertisementUploadApp);
-   require('../../../../bts/accounting_deposits').register(advertisementUploadApp);
-   require('../../../../bts/accounting_cash').register(advertisementUploadApp);
-   require('../../../../bts/accounting_expenses').create({directory:path.join(advertisementDirectory,'receipts')}).register(advertisementUploadApp);
+   require('../../../bts/advertisement_assets').create({directory:advertisementDirectory}).register(advertisementUploadApp);
+   require('../../../bts/accounting_deposits').register(advertisementUploadApp);
+   require('../../../bts/accounting_cash').register(advertisementUploadApp);
+   require('../../../bts/accounting_expenses').create({directory:path.join(advertisementDirectory,'receipts')}).register(advertisementUploadApp);
   }
   const statusBenchmark=process.argv.includes('--call-status-benchmark-only');
-  const assetCache=!statusBenchmark&&process.env.BTS_STARTUP_VERSIONED!=='0'?require('../../../../bts/admin_asset_cache')(root):null;
+  const assetCache=!statusBenchmark&&process.env.BTS_STARTUP_VERSIONED!=='0'?require('../../../bts/admin_asset_cache')(root):null;
   server=http.createServer((req,res)=>{
    if(assetCache&&req.url.includes('bts_asset=')){assetCache.serve(req,res,error=>{res.writeHead(error?500:404);res.end();});return;}
 
@@ -41,7 +45,7 @@ class CDP {
      try {
       const message=JSON.parse(body),allowed=['registration_accounting_checkout_prepare','registration_accounting_checkout_preview','registration_accounting_checkout'];
       if(!allowed.includes(message.type)) throw new Error('Unsupported checkout test action');
-      require('../../../../bts/admin')['handle_'+message.type](advertisementUploadApp,{respond:(_message,error,response)=>{
+      require('../../../bts/admin')['handle_'+message.type](advertisementUploadApp,{respond:(_message,error,response)=>{
        res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({error,response}));
       }},message);
      } catch(error) {res.writeHead(400);res.end(JSON.stringify({error:{message:error.message}}));}
@@ -112,7 +116,7 @@ class CDP {
    socket.send(JSON.stringify(response));
   }));
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
-  const base='http://127.0.0.1:'+server.address().port+'/static/mockups/admin/';
+  const base='http://127.0.0.1:'+server.address().port+'/admin/t/preview/';
   profile=fs.mkdtempSync(path.join(os.tmpdir(),'bts-ui-preview-'));
   chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',[...(process.env.BTS_NATIVE_PRINT_CHECK==='1'?['--window-position=-10000,0']:['--headless']),'--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--mute-audio','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
   let stderr='';chrome.stderr.on('data',s=>stderr+=s);
@@ -133,7 +137,7 @@ class CDP {
   const metrics=async(width,height=1050)=>c.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
   async function open(width=1920,height=940,options={}){
    await metrics(width,height);const pageMarker=String(Date.now())+Math.random();await c.evaluate('window.__harnessPageMarker='+JSON.stringify(pageMarker));
-   if(options.reload)await c.call('Page.reload',{ignoreCache:false});else await c.call('Page.navigate',{url:base.replace('/static/mockups/admin/','/admin/t/preview/')});
+   if(options.reload)await c.call('Page.reload',{ignoreCache:false});else await c.call('Page.navigate',{url:base});
    try{await until(()=>c.evaluate(`window.__harnessPageMarker!==${JSON.stringify(pageMarker)}&&document.readyState==='complete'&&typeof ctournament!=='undefined'`));}catch(error){console.log(JSON.stringify(c.events.filter(event=>event.method==='Runtime.exceptionThrown'),null,2));throw error;}await delay(options.startup?0:100);
    if(process.env.BTS_STARTUP_NETWORK==='1'){await until(()=>c.evaluate('!!window.__startup?.ready'));await c.evaluate('__startup.ready');return;}
    if(options.beforeFixture)await options.beforeFixture();
@@ -702,7 +706,7 @@ class CDP {
    await require('./settings-maintenance-check')({c,open,metrics,key,capture:snap,check});return;
   }
   if(process.argv.includes('--settings-reset-selection-only')) {
-   await require('./settings-reset-selection-check')({c,open,metrics,key,capture:snap,check});return;
+   await require('./settings-reset-selection-check')({c,open,metrics,key,capture:snap,check,previews});return;
   }
   if(process.argv.includes('--settings-debug-only')) {
    await require('./settings-debug-check')({c,open,metrics,key,capture:snap,check});return;

@@ -2,7 +2,7 @@
 /* eslint-disable no-console -- Isolated queue publication and browser regression. */
 const assert=require('assert'),fs=require('fs'),path=require('path');
 module.exports=async function({c,open,metrics,previews}) {
- const {messages}=await require('../../../../test/test_tablet_queue_publication').assignmentMessages();
+ const {messages}=await require('../../../test/test_tablet_queue_publication').assignmentMessages();
  await c.call('Page.addScriptToEvaluateOnNewDocument',{source:'window.__queueErrors=[];window.addEventListener("error",event=>{if(event instanceof ErrorEvent)__queueErrors.push(event.message);});'});
  await open(1920,1080);
  await c.evaluate(`(()=>{

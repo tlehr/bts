@@ -1,6 +1,6 @@
 'use strict';
 /* eslint-disable no-console -- Isolated native browser regression report. */
-const assert=require('assert'),fs=require('fs'),path=require('path'),server=require('../../../../bts/admin_response/event_updates');
+const assert=require('assert'),fs=require('fs'),path=require('path'),server=require('../../../bts/admin_response/event_updates');
 module.exports=async function({c,open,previews}) {
  await open(1920,1080);
  const negotiated=await c.evaluate('(()=>{const original=window.send,requests=[];window.send=message=>requests.push(message);try{ctournament.switch_tournament(\'preview\',()=>{});return requests[0]?.events_delta===2;}finally{window.send=original;}})()');

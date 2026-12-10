@@ -1,6 +1,6 @@
 'use strict';
 /* eslint no-console: off */
-const defaults = require('../../../../bts/displaysettings_defaults');
+const defaults = require('../../../bts/displaysettings_defaults');
 
 module.exports = async function({c, open, metrics, check, capture}) {
  const run = fn => c.evaluate('(' + fn.toString() + ')()');

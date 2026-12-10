@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('fs'),path=require('path'),http=require('http'),assert=require('assert');
 const WebSocket=require('ws');
-const root=path.resolve(__dirname,'../../../..');
+const root=path.resolve(__dirname,'../../..');
 const clientRoot=process.env.BTS_TESTCLIENT_DIR||path.resolve(root,'../bts-testclient');
 const {BrowserAdminSocket}=require(path.join(clientRoot,'src/reception/browser_admin'));
 const ReceptionTransport=require(path.join(clientRoot,'src/reception/transport'));

@@ -2,9 +2,9 @@
 
 const assert = require('assert');
 const {Server} = require('ws');
-const database = require('../../../../bts/database');
-const feed = require('../../../../bts/registration_feed');
-const handler = require('../../../../bts/wshandler');
+const database = require('../../../bts/database');
+const feed = require('../../../bts/registration_feed');
+const handler = require('../../../bts/wshandler');
 
 async function fixture() {
 	const app = {db:await database.init_test()};
@@ -65,10 +65,10 @@ async function fixture() {
 		const stored = await app.db.tournaments.findOne_async({key:'preview'});
 		const notes = Object.entries(stored.registration_stage_comments['release:discipline']).filter(([,n])=>n.comment==='WLAN-Test');
 		assert.strictEqual(notes.length,1);
-		await new Promise((resolve,reject)=>require('../../../../bts/admin').handle_registration_stage_comment_read(app,
+		await new Promise((resolve,reject)=>require('../../../bts/admin').handle_registration_stage_comment_read(app,
 			{respond:(_msg,err)=>err?reject(err):resolve()},{tournament_key:'preview',key:'release:discipline',slot:notes[0][0],direction:'check_to_control'}));
 		await until(()=>c.evaluate("bupTests.every(f=>[...f.contentDocument.querySelectorAll('[data-bts-ui=comment]')].find(n=>n.textContent.includes('WLAN-Test')).querySelector('[data-icon=check]'))"));
-		await new Promise((resolve,reject)=>require('../../../../bts/admin').handle_registration_open_event(app,
+		await new Promise((resolve,reject)=>require('../../../bts/admin').handle_registration_open_event(app,
 			{respond:(_msg,err)=>err?reject(err):resolve()},{tournament_key:'preview',event_key:'release',is_open:false}));
 		await until(()=>c.evaluate("bupTests.every(f=>f.contentDocument.querySelector('.registration_empty')?.textContent.includes('keine Meldungen freigegeben'))"));
 		const closedWithoutLink = "bupTests.every(f=>f.contentDocument.querySelector('.registration_empty')?.textContent.includes('keine Meldungen freigegeben') && !f.contentDocument.querySelector('a[href*=registration_control]'))";
@@ -78,7 +78,7 @@ async function fixture() {
 		const stale = {type:'registration_action',rid:'stale',action:'player_status',key:'1:1',status:'present'};
 		await feed.handle_registration_action(app,clients.at(-1),stale);
 		assert(frames.some(m=>m.rid==='stale' && m.type==='error'));
-		await new Promise((resolve,reject)=>require('../../../../bts/admin').handle_registration_open_event(app,
+		await new Promise((resolve,reject)=>require('../../../bts/admin').handle_registration_open_event(app,
 			{respond:(_msg,err)=>err?reject(err):resolve()},{tournament_key:'preview',event_key:'release',is_open:true}));
 		await until(()=>c.evaluate("bupTests.every(f=>f.contentDocument.querySelectorAll('.registration_player_check').length===3 && f.contentDocument.body.textContent.includes('WLAN-Test'))"));
 		assert(frames.every(m=>m.rid==='stale' || ['registration_state','answer'].includes(m.type)));

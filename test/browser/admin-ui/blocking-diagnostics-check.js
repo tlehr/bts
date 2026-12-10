@@ -1,6 +1,6 @@
 'use strict';
 const assert=require('assert'),fs=require('fs'),path=require('path');
-const {BlockingCapture}=require('../../../../debug/testclient_bridge').load('reception/blocking_capture');
+const {BlockingCapture}=require('../../../debug/testclient_bridge').load('reception/blocking_capture');
 module.exports=async function({c,open,previews}) {
 	const capture=new BlockingCapture(c),checks=[];
 	const check=(name,value)=>{assert(value,name);checks.push(name);};

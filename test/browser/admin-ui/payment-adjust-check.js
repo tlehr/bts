@@ -1,8 +1,8 @@
 'use strict';
 const assert=require('assert');
-const database=require('../../../../bts/database');
-const adjust=require('../../../../bts/payment_adjust');
-const manager=require('../../../../bts/btp_manager');
+const database=require('../../../bts/database');
+const adjust=require('../../../bts/payment_adjust');
+const manager=require('../../../bts/btp_manager');
 module.exports=async function({c,open,check,click}) {
  const entry={id:'adjust-payment',kind:'payment',buyer_type:'player',buyer_id:'1',buyer_name:'Mia Becker',player_id:'1',player_name:'Mia Becker',amount:30,
   payment_allocations:[{target_type:'open',amount:30,position_ids:['local:adjust-one','local:adjust-two']}],

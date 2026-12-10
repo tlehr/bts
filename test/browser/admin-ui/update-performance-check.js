@@ -2,7 +2,7 @@
 const fs=require('fs'),path=require('path'),assert=require('assert');
 const cases=require('./update-performance-cases'),{assess,limits}=require('./update-performance-budget');
 function inventory() {
- const root=path.resolve(__dirname,'../../../..'),change=fs.readFileSync(path.join(root,'static/js/change.js'),'utf8');
+ const root=path.resolve(__dirname,'../../..'),change=fs.readFileSync(path.join(root,'static/js/change.js'),'utf8');
  const all=new Set([...change.matchAll(/case '([^']+)':/g)].map(match=>match[1]));
  const tournament=fs.readFileSync(path.join(root,'static/js/ctournament.js'),'utf8');
  const route=tournament.slice(tournament.indexOf("_route_single(/t\\/([a-z0-9]+)\\/$/"));
