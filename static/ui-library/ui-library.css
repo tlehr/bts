@@ -698,7 +698,7 @@ button.bts-ui-button[data-variant=header][data-size=inline] { width:22px; min-wi
 [data-bts-ui=inline-action][data-size=info][data-tone=neutral] { color:#6d7d80; }
 [data-bts-ui=inline-action][data-size=info][data-tone=error] { color:#8e352e; }
 
-[data-bts-ui=inline-action][data-size=confirm] { width:104px; height:24px; min-height:24px; gap:4px; margin:0; border:1px solid #296447; background:#327257; color:white; font:600 11px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; text-decoration:none; }
+[data-bts-ui=inline-action][data-size=confirm] { width:104px; height:var(--bts-ui-confirm-height,24px); min-height:var(--bts-ui-confirm-height,24px); gap:4px; margin:0; border:1px solid #296447; background:#327257; color:white; font:600 11px/1.2 -apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif; text-decoration:none; }
 [data-bts-ui=inline-action][data-size=confirm]:hover { background:#265f48; }
 
 [data-bts-ui=fieldset][data-variant=plain] { border:0 solid transparent; padding:0; background:transparent; }

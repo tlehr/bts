@@ -409,7 +409,7 @@ body.leitstand-view:has(> .match_edit_dialog>.ls-match-dialog) { overflow:hidden
 /* Resolve the score font's capital height once in CSS and inherit that length
    into smaller controls. Points and clock ticks need no geometry measurements. */
 @property --compact-score-height { syntax:"<length>"; inherits:true; initial-value:20px; }
-.leitstand[data-density="compact"] .match_table { font-size:var(--score-font-size); --officials-limit:clamp(160px,14cqi,220px); --compact-score-height:1cap; --compact-row-content:max(16px,var(--compact-score-height)); }
+.leitstand[data-density="compact"] .match_table { font-size:var(--score-font-size); --officials-limit:clamp(160px,14cqi,220px); --compact-score-height:1cap; --bts-ui-confirm-height:var(--compact-row-content); --compact-row-content:max(16px,var(--compact-score-height)); }
 .leitstand[data-density="compact"] .ls-planned-table { --compact-row-content:20px; }
 .leitstand[data-density="compact"] .match_table tbody>tr:is(.ls-match,.ls-empty)>td { height:max(24px,calc(var(--compact-row-content) + 4px)); padding-top:2px; padding-bottom:1px; line-height:var(--compact-row-content); }
 .leitstand[data-density="compact"] .match_table.ls-planned-table tbody>tr:is(.ls-match,.ls-empty)>td { height:auto; min-height:max(24px,calc(var(--compact-row-content) + 4px)); }
@@ -453,6 +453,7 @@ body.leitstand-view:has(> .match_edit_dialog>.ls-match-dialog) { overflow:hidden
 .leitstand[data-density="compact"] .umpire_and_tablet .name { min-width:0; padding-inline:0!important; overflow:hidden; text-overflow:ellipsis; }
 .leitstand[data-density="compact"] .match_table .ls-role-icon { width:min(18px,var(--compact-row-content)); min-width:0; height:var(--compact-row-content); min-height:0; }
 .leitstand[data-density="compact"] .match_table .ls-role-icon .ico { width:min(18px,var(--compact-row-content)); height:min(18px,var(--compact-row-content)); }
+.leitstand[data-density="compact"] .match_table .match_confirm_button { vertical-align:top; }
 .leitstand[data-density="compact"] .match_table :is(.ls-match-open,.ls-icon-action,.preparation_debug_icon),
 .leitstand[data-density="compact"] .match_table .call_td .btn { height:var(--compact-row-content); min-height:0; padding-block:0; vertical-align:top; }
 .leitstand[data-density="compact"] .match_table :is(.ls-match-open,.ls-icon-action,.preparation_debug_icon)>.ico { max-height:calc(var(--compact-row-content) - 2px); max-width:calc(var(--compact-row-content) - 2px); }
