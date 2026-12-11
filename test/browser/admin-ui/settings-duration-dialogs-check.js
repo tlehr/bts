@@ -29,7 +29,12 @@ module.exports = async function({c, verify, capture}) {
  const profile = {...defaults.build_default_tablet_setting({key:'preview'}), id:'duration-tablet', description:'Testprofil Zeitfelder', button_block_timeout:'100'};
  await c.evaluate(`curt.displaysettings.push(${JSON.stringify(profile)});crouting.navigate_to('t/preview/edit/s/duration-tablet')`);
  await c.evaluate('(async()=>{for(let i=0;i<100;i++){if(document.querySelector(\'.display_setting_edit_dialog\'))return;await new Promise(resolve=>setTimeout(resolve,20));}throw new Error(\'Display settings did not open\');})()');
- await verify('Tablet and network timings show minutes:seconds with contained arrows and their existing millisecond values', String.raw`document.querySelectorAll('.display_setting_edit_dialog .duration-input').length===3&&document.querySelector('.display_setting_edit_dialog [name="button_block_timeout"]').value==='0:00,1'&&document.querySelector('.display_setting_edit_dialog [name="network_timeout"]').value==='0:10'&&document.querySelector('.display_setting_edit_dialog [name="network_update_interval"]').value==='0:10'&&[...document.querySelectorAll('.display_setting_edit_dialog .duration-input')].every(__durationDialogArrowsFit)`);
+ await verify('Tablet and network timings show minutes:seconds with contained arrows and their existing millisecond values', String.raw`(()=>{
+  const fields = [...document.querySelectorAll('.display_setting_edit_dialog .duration-input')].filter(input => input.getClientRects().length);
+  const values = Object.fromEntries(fields.map(input => [input.name, input.value]));
+  return fields.length === 3 && values.button_block_timeout === '0:00,1' && values.network_timeout === '0:10' &&
+   values.network_update_interval === '0:10' && fields.every(__durationDialogArrowsFit);
+ })()`);
  await c.evaluate('document.querySelector(\'.display_setting_edit_dialog [name="network_timeout"]\').scrollIntoView({block:"center"})');
  await capture('einstellungen-zeitfelder-geraete',false,{preserveScroll:true});
  await c.evaluate(String.raw`(()=>{const form=document.querySelector('.display_setting_edit_dialog form');for(const [name,value]of [['button_block_timeout','0:00,25'],['network_timeout','1:05'],['network_update_interval','0:05']]){const input=form.querySelector('[name="'+name+'"]');input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));}form.requestSubmit();})()`);
