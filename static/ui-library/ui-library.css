@@ -1156,8 +1156,8 @@ button.bts-ui-button[data-variant=playback]:disabled { background:#f1f4f3; borde
 button.bts-ui-button[data-variant=playback].is-waiting { background:#fff4cd; border-color:#d6b958; color:#665018; }
 .bts-ui-playback-status > svg { display:none; width:13px; height:13px; }
 .bts-ui-playback-status > [data-icon=clock] { display:block; }
-[data-variant=playback]:is([data-speech-state=ready],[data-speech-state=browser],[data-speech-state=failed],[data-speech-state=audio_error],[data-speech-state=unavailable]) .bts-ui-playback-status > [data-icon=clock],
-button:disabled:not(.is-waiting) > .bts-ui-playback-status { display:none; }
+[data-variant=playback]:is([data-speech-state=ready],[data-speech-state=browser],[data-speech-state=failed],[data-speech-state=audio_error],[data-speech-state=unavailable]) .bts-ui-playback-status > [data-icon=clock] { display:none; }
+button:disabled:not(.is-waiting) > .bts-ui-playback-status { visibility:hidden; }
 [data-variant=playback]:is([data-speech-state=ready],[data-speech-state=browser]) .bts-ui-playback-status > [data-icon=check],
 [data-variant=playback]:is([data-speech-state=failed],[data-speech-state=audio_error],[data-speech-state=unavailable]) .bts-ui-playback-status > [data-icon=close] { display:block; }
 
