@@ -625,7 +625,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
                 'document.querySelector(\'.speech_queue\').appendChild(target); ' +
                 'target.scrollIntoView({block:\'center\'}); btsSpeechReadiness.trackText(target, () => [' + JSON.stringify(text) + ']); })()');
             await devtools.evaluate('btsSpeechReadiness.refresh(true)');
-            assert.strictEqual(await devtools.evaluate('document.getElementById(\'event-readiness-test\').dataset.speechState'), 'preparing');
+            await until(() => devtools.evaluate('document.getElementById(\'event-readiness-test\').dataset.speechState === \'preparing\''));
             await broker.step();
             await until(async () => {
                 if (broker.current) broker.current.entry.next_poll = 0;
@@ -938,12 +938,11 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         const original = { status: entries[0].status, retry_at: entries[0].retry_at };
         try {
             await devtools.evaluate('(() => { const root = document.createElement(\'div\'); root.id = \'stable-speech-icons\'; ' +
-                'document.body.appendChild(root); ' + JSON.stringify(entries.map(entry => entry.part)) + '.forEach((text, index) => {' +
+                'document.querySelector(\'.page-leitstand\').prepend(root); ' + JSON.stringify(entries.map(entry => entry.part)) + '.forEach((text, index) => {' +
                 'const button = document.createElement(\'button\'); button.id = \'stable-icon-\' + index; button.textContent = text; ' +
                 'root.appendChild(button); btsSpeechReadiness.trackText(button, () => [text]); }); root.scrollIntoView({block:\'center\'}); })()');
             await devtools.evaluate('btsSpeechReadiness.refresh(true)');
-            assert.deepStrictEqual(await devtools.evaluate('[...document.querySelectorAll(\'#stable-speech-icons button\')].map(b => b.dataset.speechState)'),
-                ['ready', 'ready']);
+            await until(() => devtools.evaluate('[...document.querySelectorAll("#stable-speech-icons button")].filter(button => button.dataset.speechState === "ready").length === 2'));
             await devtools.evaluate('window.__iconChanges = []; window.__iconObserver = new MutationObserver(records => ' +
                 'window.__iconChanges.push(...records.map(record => ({id:record.target.id, attribute:record.attributeName})))); ' +
                 'window.__iconObserver.observe(document.getElementById(\'stable-speech-icons\'), ' +
@@ -955,8 +954,12 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             assert.strictEqual(attachedState, 'ready', 'a rebuilt DOM node must be ready before insertion');
             await devtools.evaluate('btsSpeechReadiness.refresh(true)');
             assert.deepStrictEqual(await devtools.evaluate('window.__iconChanges'), []);
+            await devtools.evaluate('new Promise(resolve => { const observer = new IntersectionObserver(entries => {' +
+                'if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); resolve(true); } });' +
+                'observer.observe(document.getElementById("stable-icon-0")); })');
             entries[0].status = 'failed'; entries[0].retry_at = Date.now() + 60000;
             await devtools.evaluate('btsSpeechReadiness.refresh(true)');
+            await until(() => devtools.evaluate('document.getElementById("stable-icon-0").dataset.speechState === "failed"'));
             const changes = await devtools.evaluate('window.__iconChanges');
             assert(changes.length > 0);
             assert(changes.every(change => change.id === 'stable-icon-0'));

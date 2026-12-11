@@ -146,6 +146,8 @@ function createSpeechReadiness(context) {
 
     function paint(jobs, value, retainKnown = false) {
         for (const { element, item, parts, deferred } of jobs) {
+            // Keep the initial cached state until the browser reports the new node’s visibility.
+            if (deferred && context.pendingVisibility?.(element)) continue;
             const states = parts.map(text => {
                 const entry = cache.get(text);
                 return entry && (retainKnown || inspecting.has(text) || now() - entry.checked < 15000) ? entry.status : 'unknown';
@@ -294,9 +296,11 @@ var btsSpeechReadiness; // eslint-disable-line no-unused-vars -- shared browser 
 if (typeof module !== 'undefined' && module.exports) module.exports = createSpeechReadiness;
 else {
     const visibleControls = new WeakSet();
+    const pendingVisibility = new WeakSet();
     const visibility = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
         let entered = false;
         for (const entry of entries) {
+            pendingVisibility.delete(entry.target);
             if (entry.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0) {
                 if (!visibleControls.has(entry.target)) entered = true;
                 visibleControls.add(entry.target);
@@ -315,7 +319,8 @@ else {
             return rect.width > 0 && rect.height > 0 && rect.bottom >= 0 && rect.top <= window.innerHeight &&
                 window.getComputedStyle(element).visibility !== 'hidden';
         },
-        observe: element => visibility?.observe(element),
+        pendingVisibility: element => pendingVisibility.has(element),
+        observe: element => { if (visibility) { pendingVisibility.add(element); visibility.observe(element); } },
         unobserve: element => visibility?.unobserve(element),
         schedule: (callback, ms) => setTimeout(callback, ms),
     });
