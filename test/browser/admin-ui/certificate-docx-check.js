@@ -76,7 +76,7 @@ module.exports = async function({c, verify: check, eventually, click, metrics, p
  for (const [width,height] of [[1920,1080],[1024,768],[390,844],[320,568],[844,390]]) {
   await metrics(width,height);
   for (const designer of [false,true]) {
-   await c.evaluate(`__designPage().querySelectorAll('.certificate-workspace-tabs [role="tab"]')[${designer?1:0}].click();window.scrollTo(0,document.documentElement.scrollHeight)`);
+   await c.evaluate(`__designPage().querySelector('.certificate-workspace-tabs [id$="${designer ? 'design' : 'selection'}-tab"]').click();window.scrollTo(0,document.documentElement.scrollHeight)`);
    await verify('DOCX and all other output actions remain visible and reachable at '+width+'x'+height+(designer?' in the designer':' in selection'),String.raw`document.documentElement.scrollWidth<=innerWidth&&[...__designPage().querySelectorAll('.certificate-export-footer button:not([hidden])')].every(node=>{const r=node.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight+1;})`);
   }
  }
