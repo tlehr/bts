@@ -279,12 +279,26 @@ function announcementFingerprint(callArray) {
     return String(hash);
 }
 
+// Server-issued event IDs remain unique after a long announcement finishes.
+function recentAnnouncementEvents(claimKey) {
+    if (!createAnnouncementTexts.parseClaim(claimKey)) return null;
+    const key = 'bts_recent_announcement_events_' + curt.key;
+    const saved = JSON.parse(window.localStorage.getItem(key) || '[]');
+    return { key, ids: Array.isArray(saved) ? saved : [] };
+}
+
 function claimAnnouncementPlaybackSync(callArray, claimKey) {
     const now = Date.now();
     const key = `announcement_claim_${claimKey || announcementFingerprint(callArray)}`;
     try {
         if (!isAnnouncementLeader() && !refreshAnnouncementLeader()) {
             return false;
+        }
+        const recent = recentAnnouncementEvents(claimKey);
+        if (recent) {
+            if (recent.ids.includes(claimKey)) return false;
+            window.localStorage.setItem(recent.key, JSON.stringify([...recent.ids.slice(-127), claimKey]));
+            return true;
         }
         const raw = window.localStorage.getItem(key);
         if (raw) {
@@ -308,6 +322,11 @@ function claimAnnouncementPlaybackSync(callArray, claimKey) {
 function releaseAnnouncementPlaybackClaim(callArray, claimKey) {
     const key = `announcement_claim_${claimKey || announcementFingerprint(callArray)}`;
     try {
+        const recent = recentAnnouncementEvents(claimKey);
+        if (recent) {
+            window.localStorage.setItem(recent.key, JSON.stringify(recent.ids.filter(id => id !== claimKey)));
+            return;
+        }
         const raw = window.localStorage.getItem(key);
         if (!raw) {
             return;

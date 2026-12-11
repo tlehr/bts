@@ -95,6 +95,12 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         }
     }
 
+    async function enableHallAudio(kind) {
+        const name = 'enable_announcement_' + kind + '_default_h1';
+        await devtools.evaluate('new Promise((resolve, reject) => btsAudioDevices.setOwn(' +
+            JSON.stringify(name) + ', true, error => error ? reject(error) : resolve()))');
+    }
+
     async function openSpeechSettings() {
         await devtools.evaluate("crouting.navigate_to('t/default/edit/speech')");
         await until(() => devtools.evaluate('!!document.querySelector("#settings-panel-speech")?.getClientRects().length'));
@@ -275,8 +281,9 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
     it('plays two real start calls using two court clips and the same instruction without further generation', async function() {
         const before = fs.readFileSync(path.join(directory, 'received.jsonl'), 'utf8');
         const fallback = await devtools.evaluate('window.__browserSpeechCalls || 0');
-        await devtools.evaluate('window.__audioSources = []; localStorage.setItem(\'enable_announcement_calls_default_h1\', \'true\'); ' +
-            'for (const court_id of [\'default_4\', \'default_8\']) announceBeginnToPlay({...curt.matches[0].setup, court_id});');
+        await enableHallAudio('calls');
+        await devtools.evaluate('window.__audioSources = []; ' +
+            'for (const court_id of [\'default_4\', \'default_8\']) announceBeginnToPlay({...curt.matches[0].setup, court_id, _announcement_claim_key: \'start-test:\' + court_id});');
         await until(() => devtools.evaluate('window.__audioSources.length === 4 && !announcementPlaybackActive'));
         const sources = await devtools.evaluate('window.__audioSources.map(src => new URL(src).pathname)');
         const expected = app.speech.broker.views(['Auf Spielfeld 4', 'Bitte mit dem Spielen beginnen',
@@ -310,12 +317,12 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         await devtools.evaluate('(() => { const field = document.getElementById(\'custom_announcement\'); ' +
             'field.value = ' + JSON.stringify(text) + '; field.scrollIntoView(); ' +
             'field.dispatchEvent(new Event(\'input\', {bubbles:true})); })(); btsSpeechReadiness.refresh(true)');
-        const badge = 'document.getElementById(\'custom_announcement\').parentElement.querySelector(\'.local_speech_readiness\')';
+        const badge = 'document.getElementById(\'local_announce_btn\')';
         assert.strictEqual(await devtools.evaluate(badge + '.dataset.speechState'), 'missing');
         await until(() => [...app.speech.broker.entries.values()].some(entry => entry.text === text && entry.status === 'completed'));
         await devtools.evaluate('btsSpeechReadiness.refresh(true)');
         assert.strictEqual(await devtools.evaluate(badge + '.dataset.speechState'), 'ready');
-        assert((await devtools.evaluate(badge + '.textContent')).includes('Lokal bereit'));
+        assert((await devtools.evaluate(badge + '.title')).includes('Lokal bereit'));
         await devtools.evaluate('document.querySelector(\'.match_preparation_call_button\').scrollIntoView(); ' +
             'btsSpeechReadiness.refresh(true)');
         assert.strictEqual(await devtools.evaluate(
@@ -330,7 +337,9 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         await devtools.evaluate('(() => { const mode = document.querySelector(\'select[name=announcement_speech_mode]\'); ' +
             'mode.value = \'auto\'; mode.dispatchEvent(new Event(\'change\')); })()');
         await returnToTournament();
-        await devtools.evaluate('(() => { localStorage.setItem(\'enable_announcement_preparations_default_h1\', \'true\'); ' +
+        await enableHallAudio('preparations');
+        await until(() => devtools.evaluate('!!document.querySelector(".match_preparation_call_button")'));
+        await devtools.evaluate('(() => { ' +
             'window.__audioSources = []; window.__browserSpeechCalls = 0; ' +
             'const nativeSpeak = speechSynthesis.speak.bind(speechSynthesis); ' +
             'speechSynthesis.speak = words => { window.__browserSpeechCalls++; return nativeSpeak(words); }; ' +
@@ -376,9 +385,10 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
     });
 
     it('uses the real match-call WebSocket path and plays a repeated event only once', async function() {
-        await devtools.evaluate('localStorage.setItem(\'enable_announcement_calls_default_h1\', \'true\'); window.__audioSources = [];');
+        await enableHallAudio('calls');
+        await devtools.evaluate('window.__audioSources = [];');
         const match = await app.db.matches.findOne_async({ _id: 'match1' });
-        const event = { ...match, _announcement_ts: Date.now() };
+        const event = require('../bts/match_protocol').identify_announcement('match_called_on_court', { ...match, _announcement_ts: Date.now() });
         admin.notify_change(app, 'default', 'match_called_on_court', event);
         await until(() => devtools.evaluate('window.__audioSources.length >= 9'));
         await until(() => devtools.evaluate('announcementPlaybackActive === false'));
