@@ -611,7 +611,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
     });
 
     it('updates announcement readiness on a completion event without a manual refresh or periodic polling', async function() {
-        await openSpeechPlayback();
+        await returnToTournament();
         await until(() => !app.speech.broker.current && !app.speech.broker.stepping);
         app.speech.stop();
         const broker = app.speech.broker;
@@ -619,19 +619,18 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         const voice = await devtools.evaluate('btsSpeechService.settings().voice');
         broker.prepare([text], { voice }, 'default');
         try {
-            await click('.speech_queue h3');
-            await until(() => devtools.evaluate('btsSpeechService.settings().audio_ready'));
             await devtools.evaluate('(() => { const target = document.createElement(\'button\'); target.type = \'button\'; ' +
                 'target.textContent = \'Ansage prüfen\'; target.id = \'event-readiness-test\'; ' +
-                'document.querySelector(\'.speech_queue\').appendChild(target); ' +
+                'document.querySelector(\'.page-leitstand\').prepend(target); ' +
                 'target.scrollIntoView({block:\'center\'}); btsSpeechReadiness.trackText(target, () => [' + JSON.stringify(text) + ']); })()');
+            await click('#event-readiness-test');
+            await until(() => devtools.evaluate('btsSpeechService.settings().audio_ready'));
             await devtools.evaluate('btsSpeechReadiness.refresh(true)');
             await until(() => devtools.evaluate('document.getElementById(\'event-readiness-test\').dataset.speechState === \'preparing\''));
-            await broker.step();
             await until(async () => {
                 if (broker.current) broker.current.entry.next_poll = 0;
                 await broker.step();
-                return !broker.current;
+                return broker.views([text], { voice }, 'default')[0].status === 'completed';
             });
             await until(() => devtools.evaluate('document.getElementById(\'event-readiness-test\').dataset.speechState === \'ready\''), 2500);
         } finally {
