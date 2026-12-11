@@ -96,14 +96,19 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
     }
 
     async function openSpeechSettings() {
-        await devtools.evaluate('crouting.navigate_to(\'t/default/edit\')');
-        await until(() => devtools.evaluate('!!document.querySelector(\'.tournament_settings .local_speech_controls\')'));
-        await devtools.evaluate('document.querySelector(\'.speech_settings_layout\').scrollIntoView({block:\'start\'}); if(document.querySelector(\'.speech_queue_jobs\')) document.querySelector(\'.speech_queue_jobs\').open = true');
+        await devtools.evaluate("crouting.navigate_to('t/default/edit/speech')");
+        await until(() => devtools.evaluate('!!document.querySelector("#settings-panel-speech")?.getClientRects().length'));
     }
 
-    async function closeSpeechSettings() {
-        await devtools.evaluate('ctournament.ui_show()');
-        await until(() => devtools.evaluate('!document.querySelector(\'.local_speech_controls\')'));
+    async function openSpeechPlayback() {
+        await devtools.evaluate("crouting.navigate_to('t/default/speech-planning/playback')");
+        await until(() => devtools.evaluate('!!document.querySelector(".speech_queue_jobs")?.getClientRects().length'));
+        await devtools.evaluate('document.querySelector(".speech_queue_jobs").open = true');
+    }
+
+    async function returnToTournament() {
+        await devtools.evaluate("crouting.navigate_to('t/default/')");
+        await until(() => devtools.evaluate('!!document.querySelector(".page-leitstand")'));
     }
 
     before(async function() {
@@ -230,7 +235,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
     });
 
     it('renders usable controls and plays ready server audio in the native browser', async function() {
-        assert.strictEqual(await devtools.evaluate('!!document.querySelector(\'.local_speech_controls\')'), false,
+        assert.strictEqual(await devtools.evaluate('!!document.querySelector(\'select[name=announcement_speech_mode]\')'), false,
             'speech settings belong on the existing settings page');
         await devtools.evaluate('window.__audioSources = []; ' +
             'const nativePlay = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function() {' +
@@ -241,14 +246,10 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         await devtools.evaluate('(() => { const mode = document.querySelector(\'select[name="announcement_speech_mode"]\'); ' +
             'mode.value = \'server\'; mode.dispatchEvent(new Event(\'change\')); })()');
         await until(() => devtools.evaluate('btsSpeechService.settings().mode === \'server\''));
-        assert.strictEqual(await devtools.evaluate('[...document.querySelectorAll(\'.local_speech_controls button\')]' +
+        await openSpeechPlayback();
+        assert.strictEqual(await devtools.evaluate('[...document.querySelectorAll(\'.page-speech button\')]' +
             '.some(b => b.textContent === \'Audio aktivieren\')'), false);
-        const bounds = await devtools.evaluate('(() => { const button = [...document.querySelectorAll(\'.local_speech_controls button\')]' +
-            '.find(b => b.textContent === \'Cache-Status aktualisieren\'); button.scrollIntoView({block:\'center\'}); ' +
-            'const r = button.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()');
-        for (const type of ['mousePressed', 'mouseReleased']) {
-            await devtools.call('Input.dispatchMouseEvent', { type, x: bounds.x, y: bounds.y, button: 'left', clickCount: 1 });
-        }
+        await click('button[name="speech_refresh"]');
         await until(() => devtools.evaluate('btsSpeechService.settings().audio_ready'));
         await devtools.call('Page.captureScreenshot', { format: 'png' }).then(result =>
             fs.writeFileSync('/tmp/bts-speech-admin-menu.png', Buffer.from(result.data, 'base64')));
@@ -258,7 +259,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             fs.writeFileSync('/tmp/bts-speech-admin-menu-mobile.png', Buffer.from(result.data, 'base64')));
         await devtools.call('Emulation.setDeviceMetricsOverride',
             { width: 1280, height: 1100, deviceScaleFactor: 1, mobile: false });
-        await closeSpeechSettings();
+        await returnToTournament();
         assert.strictEqual(await devtools.evaluate('btsSpeechService.settings().audio_ready'), true,
             'an ordinary BTS click must automatically unlock audio without a dedicated activation button');
         const state = await devtools.evaluate('runAnnouncementSpeechCheck()');
@@ -326,9 +327,9 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
 
     it('uses the green preparation call audio directly in automatic mode despite a delayed resolve endpoint', async function() {
         await openSpeechSettings();
-        await devtools.evaluate('(() => { const mode = document.querySelector(\'.local_speech_controls select\'); ' +
+        await devtools.evaluate('(() => { const mode = document.querySelector(\'select[name=announcement_speech_mode]\'); ' +
             'mode.value = \'auto\'; mode.dispatchEvent(new Event(\'change\')); })()');
-        await closeSpeechSettings();
+        await returnToTournament();
         await devtools.evaluate('(() => { localStorage.setItem(\'enable_announcement_preparations_default_h1\', \'true\'); ' +
             'window.__audioSources = []; window.__browserSpeechCalls = 0; ' +
             'const nativeSpeak = speechSynthesis.speak.bind(speechSynthesis); ' +
@@ -412,9 +413,9 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         await rpc(client, { type: 'tournament_edit_prop', key: 'default', field: 'announcement_speech_mode', value: 'server' });
         await until(() => second.evaluate('btsSpeechService.settings().mode === \'server\''));
         await rpc(client, { type: 'tournament_edit_prop', key: 'default', field: 'announcement_speech_mode', value: 'auto' });
-        await devtools.evaluate('(() => { const voice = document.querySelectorAll(\'.local_speech_controls select\')[1]; ' +
+        await devtools.evaluate('(() => { const voice = document.querySelector(\'select[name=announcement_speech_voice]\'); ' +
             'voice.value = \'hallensprecher\'; voice.dispatchEvent(new Event(\'change\')); })()');
-        await closeSpeechSettings();
+        await returnToTournament();
         await until(() => second.evaluate('btsSpeechService.settings().voice === \'hallensprecher\' && btsSpeechService.settings().mode === \'auto\''));
         assert.strictEqual((await app.db.tournaments.findOne_async({ key: 'default' })).announcement_speech_voice, 'hallensprecher');
         await until(() => {
@@ -441,8 +442,8 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         assert(received.slice(receivedBefore).every(item => item.voice === 'hallensprecher'));
         assert.deepStrictEqual(dispatchViolations, []);
         await openSpeechSettings();
-        assert.strictEqual(await devtools.evaluate('document.querySelectorAll(\'.local_speech_controls select\')[1].value'), 'hallensprecher');
-        await closeSpeechSettings();
+        assert.strictEqual(await devtools.evaluate('document.querySelector(\'select[name=announcement_speech_voice]\').value'), 'hallensprecher');
+        await returnToTournament();
         await second.call('Page.reload');
         await until(() => second.evaluate('typeof btsSpeechService !== \'undefined\' && typeof curt !== \'undefined\' && !!curt?.speech && btsSpeechService.settings().voice === \'hallensprecher\''));
         socket.close();
@@ -494,18 +495,19 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             const loaded = await rpc(client, { type: 'tournament_get', key: 'default' });
             assert.strictEqual(loaded.tournament.speech.warm_other_voice, true, 'another client reads the same saved setting');
             await until(() => app.speech.broker.queue('default').items.some(item => item.spare));
+            await openSpeechPlayback();
             await until(() => devtools.evaluate('[...document.querySelectorAll(".speech_queue_meta")].some(el => el.textContent.includes("Andere Stimme · letzter Vorrat"))'));
             assert.strictEqual(await devtools.evaluate('btsSpeechService.settings().voice'), loaded.tournament.speech.voice);
-            await closeSpeechSettings();
+            await returnToTournament();
             await openSpeechSettings();
             await until(() => devtools.evaluate('!!document.querySelector(' + JSON.stringify(field) + ')'));
             assert.strictEqual(await devtools.evaluate('document.querySelector(' + JSON.stringify(field) + ').checked'), true);
             if (process.env.BTS_SPEECH_UI_SCREENSHOT) {
-                await devtools.evaluate('document.querySelector(".local_speech_controls").scrollIntoView({block:"start"})');
+                await devtools.evaluate('document.querySelector("[name=announcement_speech_warm_other_voice]").scrollIntoView({block:"start"})');
                 const screenshot = await devtools.call('Page.captureScreenshot', { format: 'png' });
                 fs.writeFileSync(process.env.BTS_SPEECH_UI_SCREENSHOT, Buffer.from(screenshot.data, 'base64'));
                 await devtools.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
-                await devtools.evaluate('document.querySelector(".local_speech_controls").scrollIntoView({block:"start"})');
+                await devtools.evaluate('document.querySelector("[name=announcement_speech_warm_other_voice]").scrollIntoView({block:"start"})');
                 const mobile = await devtools.call('Page.captureScreenshot', { format: 'png' });
                 fs.writeFileSync(process.env.BTS_SPEECH_UI_SCREENSHOT.replace(/\.png$/, '-mobile.png'), Buffer.from(mobile.data, 'base64'));
                 await devtools.call('Emulation.setDeviceMetricsOverride', { width: 1280, height: 1100, deviceScaleFactor: 1, mobile: false });
@@ -516,7 +518,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             assert(!app.speech.broker.queue('default').items.some(item => item.spare));
         } finally {
             await rpc(client, { type: 'tournament_edit_prop', key: 'default', field: 'announcement_speech_warm_other_voice', value: false });
-            await closeSpeechSettings();
+            await returnToTournament();
         }
     });
 
@@ -531,15 +533,14 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         await devtools.evaluate('window.__originalSpeechInterval = window.setInterval; ' +
             'window.setInterval = (callback, ms, ...args) => window.__originalSpeechInterval(callback, ms === 3000 ? 60000 : ms, ...args)');
         try {
-            await openSpeechSettings();
+            await openSpeechPlayback();
         } finally {
             await devtools.evaluate('window.setInterval = window.__originalSpeechInterval');
         }
         await until(() => !broker.current && !broker.stepping);
         app.speech.stop();
         const sources = await devtools.evaluate('window.__audioSources.length');
-        const refresh = () => devtools.evaluate('[...document.querySelectorAll(\'.local_speech_controls button\')]' +
-            '.find(button => button.textContent === \'Cache-Status aktualisieren\').click()');
+        const refresh = () => click('button[name="speech_refresh"]');
         const snapshot = () => devtools.evaluate('(() => { const progress = document.querySelector(\'.speech_queue_progress\'); ' +
             'return {ready:Number(progress.dataset.ready), total:Number(progress.dataset.needed), hidden:progress.parentElement.hidden, ' +
             'label:document.querySelector(\'.speech_queue_progress_label\').textContent, status:document.querySelector(\'.local_speech_status\').textContent}; })()');
@@ -593,13 +594,13 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             } finally { admin.handle_speech_queue = original; }
         } finally {
             client.off('message', receive);
-            await closeSpeechSettings();
+            await returnToTournament();
             app.speech.start();
         }
     });
 
     it('updates announcement readiness on a completion event without a manual refresh or periodic polling', async function() {
-        await openSpeechSettings();
+        await openSpeechPlayback();
         await until(() => !app.speech.broker.current && !app.speech.broker.stepping);
         app.speech.stop();
         const broker = app.speech.broker;
@@ -611,7 +612,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             await until(() => devtools.evaluate('btsSpeechService.settings().audio_ready'));
             await devtools.evaluate('(() => { const target = document.createElement(\'button\'); target.type = \'button\'; ' +
                 'target.textContent = \'Ansage prüfen\'; target.id = \'event-readiness-test\'; ' +
-                'document.querySelector(\'.local_speech_controls\').appendChild(target); ' +
+                'document.querySelector(\'.speech_queue\').appendChild(target); ' +
                 'target.scrollIntoView({block:\'center\'}); btsSpeechReadiness.trackText(target, () => [' + JSON.stringify(text) + ']); })()');
             await devtools.evaluate('btsSpeechReadiness.refresh(true)');
             assert.strictEqual(await devtools.evaluate('document.getElementById(\'event-readiness-test\').dataset.speechState'), 'preparing');
@@ -624,13 +625,13 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             await until(() => devtools.evaluate('document.getElementById(\'event-readiness-test\').dataset.speechState === \'ready\''), 2500);
         } finally {
             await devtools.evaluate('document.getElementById(\'event-readiness-test\')?.remove()');
-            await closeSpeechSettings();
+            await returnToTournament();
             app.speech.start();
         }
     });
 
-    it('shows the selected voice queue on the existing settings page and previews it without generating', async function() {
-        await openSpeechSettings();
+    it('shows the selected voice queue on the playback page and previews it without generating', async function() {
+        await openSpeechPlayback();
         await until(() => !app.speech.broker.current && !app.speech.broker.stepping);
         app.speech.stop();
         const broker = app.speech.broker;
@@ -689,13 +690,13 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
                 'new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
             await devtools.call('Page.captureScreenshot', { format: 'png' }).then(result =>
                 fs.writeFileSync('/tmp/bts-speech-queue-mobile.png', Buffer.from(result.data, 'base64')));
-            const width = await devtools.evaluate('(() => { const layout = document.querySelector(\'.speech_settings_layout\'); ' +
+            const width = await devtools.evaluate('(() => { const layout = document.querySelector(\'.page-speech\'); ' +
                 'return {content:layout.scrollWidth, available:layout.clientWidth}; })()');
             assert(width.content <= width.available, JSON.stringify(width));
             await devtools.evaluate('window.__audioSources = []');
             await click('.speech_queue_preview:not(:disabled)');
             await until(() => devtools.evaluate('window.__audioSources.length > 0 && !window.__lastAudio.paused'));
-            await closeSpeechSettings();
+            await returnToTournament();
             assert.strictEqual(await devtools.evaluate('window.__lastAudio.paused'), true,
                 'leaving the settings page must immediately stop its preview');
             const closedReads = reads;
@@ -719,19 +720,19 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         const original = admin.handle_speech_queue;
         admin.handle_speech_queue = (_app, ws, msg) => ws.respond(msg, null, { speech: response.speech, queue: response.queue });
         try {
-            await openSpeechSettings();
+            await openSpeechPlayback();
             await until(() => devtools.evaluate('document.querySelector(\'.speech_queue_failure\')?.textContent.includes(\'3 Fehlversuche\')'));
             const text = await devtools.evaluate('document.querySelector(\'.speech_queue_failure\').textContent');
             assert(text.includes('wiederholt') && text.includes('810 ms') && text.includes('Grenze 500 ms'));
             assert(text.includes('Keine weiteren automatischen Versuche'));
             await devtools.evaluate('window.__failureRow = document.querySelector(\'.speech_queue_row\'); document.querySelector(\'.speech_queue_failure details\').open = true');
             item.status = 'completed'; item.terminal_failure = false;
-            await devtools.evaluate('[...document.querySelectorAll(\'.local_speech_controls button\')].find(button => button.textContent === \'Cache-Status aktualisieren\').click()');
+            await click('button[name="speech_refresh"]');
             await until(() => devtools.evaluate('document.querySelector(\'.speech_queue_failure\').textContent.includes(\'inzwischen fertig\')'));
             assert(await devtools.evaluate('window.__failureRow === document.querySelector(\'.speech_queue_row\') && document.querySelector(\'.speech_queue_failure details\').open'));
         } finally {
             admin.handle_speech_queue = original;
-            await closeSpeechSettings();
+            await returnToTournament();
         }
     });
 
@@ -882,7 +883,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         const received = fs.readFileSync(path.join(directory, 'received.jsonl'), 'utf8');
         admin.handle_speech_queue = (_app, ws, msg) => ws.respond(msg, null, { speech: response.speech, queue: response.queue });
         try {
-            await openSpeechSettings();
+            await openSpeechPlayback();
             await until(() => devtools.evaluate('document.querySelector(\'.speech_queue_progress\')?.dataset.signature?.includes(\'"stock":1\')'));
             const summary = await devtools.evaluate('document.querySelector(\'.speech_queue_summary\').textContent');
             assert(summary.includes('Aktuell keine Aufträge benötigt.'));
@@ -898,8 +899,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             await devtools.evaluate('window.__coverageBar = document.querySelector(\'.speech_queue_progress\')');
             counts.prepared = 0; counts.generated = 2;
             Object.assign(response.queue.coverage.groups[0], counts);
-            await devtools.evaluate('[...document.querySelectorAll(\'.local_speech_controls button\')]' +
-                '.find(button => button.textContent === \'Cache-Status aktualisieren\').click()');
+            await click('button[name="speech_refresh"]');
             await until(async () => (await parts()).find(part => part.state === 'prepared').hidden);
             assert(Math.abs(parseFloat((await parts()).find(part => part.state === 'generated').width) - 200 / 7) < 0.001);
             const group = await devtools.evaluate('[...document.querySelectorAll(\'[data-coverage-group="D08"] .speech_coverage_segment\')]' +
@@ -910,7 +910,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             assert.strictEqual(fs.readFileSync(path.join(directory, 'received.jsonl'), 'utf8'), received);
         } finally {
             admin.handle_speech_queue = original;
-            await closeSpeechSettings();
+            await returnToTournament();
         }
     });
 
@@ -1864,20 +1864,19 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         fresh.prepare([text], { voice, prefetch: true }, 'default'); await fresh.refresh(); await fresh.step();
         app.speech.broker = fresh;
         try {
-            await openSpeechSettings();
+            await openSpeechPlayback();
             const inventory = () => devtools.evaluate('document.querySelector(\'.speech_queue_cache_status\').textContent');
             await until(async () => (await inventory()).includes('Dauerhaft im BTS-Cache: 1 '));
             const stored = await inventory();
             assert(stored.includes('alle Turniere und Stimmen'));
             fresh.reconcile_prefetch('default', [], { voice });
             assert(!fresh.queue('default').items.some(item => item.key === entry.key));
-            await devtools.evaluate('[...document.querySelectorAll(\'.local_speech_controls button\')]' +
-                '.find(button => button.textContent === \'Cache-Status aktualisieren\').click()');
+            await click('button[name="speech_refresh"]');
             await until(() => devtools.evaluate('!document.querySelector(' +
                 JSON.stringify('.speech_queue_row[data-key="' + entry.key + '"]') + ')'));
             assert.strictEqual(await inventory(), stored, 'removing a finished job must not reduce the saved inventory');
             fresh.prepare([text], { voice }, 'default');
-            await closeSpeechSettings();
+            await returnToTournament();
             await devtools.call('Emulation.setDeviceMetricsOverride',
                 { width: 1280, height: 1100, deviceScaleFactor: 1, mobile: false });
             await devtools.evaluate('(() => { const target = document.createElement(\'button\'); target.type = \'button\'; ' +
