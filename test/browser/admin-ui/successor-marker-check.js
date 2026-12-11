@@ -6,7 +6,7 @@ module.exports=async function({c,open,previews}) {
  await open(1920,1080);
  await c.evaluate(`(()=>{
   window.__demandQA={samples:[],receipts:[],blocked:[],serial:0};const qa=__demandQA;
-  qa.settle=()=>new Promise((resolve,reject)=>{let clear=0;const start=performance.now();const frame=()=>{if(performance.now()-start>4000)return reject(new Error('Demand UI did not settle'));clear=cleitstand.isUpdating()||ctournament.isUpdating()?0:clear+1;if(clear===3)resolve();else requestAnimationFrame(frame);};requestAnimationFrame(frame);});
+  qa.settle=courts=>new Promise((resolve,reject)=>{let clear=0;const start=performance.now();const frame=()=>{if(performance.now()-start>4000)return reject(new Error('Demand UI did not settle'));if(courts)qa.release(courts);clear=cleitstand.isUpdating()||ctournament.isUpdating()?0:clear+1;if(clear===3)resolve();else requestAnimationFrame(frame);};requestAnimationFrame(frame);});
   const match=structuredClone(curt.matches.find(match=>match._id==='match-44'));match.network_score=[[21,18],[9,7]];match.setup.needs_preparation_successor=false;match.setup.needs_preparation_successor_ts=null;
   crouting.on_change({ctype:'match_edit',tournament_key:curt.key,val:{match__id:match._id,match}});
  })()`);
@@ -27,21 +27,21 @@ module.exports=async function({c,open,previews}) {
   check('The successor marker and point change in the same native score handler',enabled.green&&enabled.score==='21:18 10:7'&&enabled.same&&enabled.neighbor);
   const visible=await c.evaluate(`new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const qa=__demandQA;resolve({blocked:qa.blocked.length,green:qa.row.classList.contains('preparation_demand_court'),paint:getComputedStyle(qa.row.querySelector('.call_td')).backgroundImage.includes('linear-gradient')});})))`);
   check('The green field is rendered while the separate server diagnosis is still unanswered',visible.blocked>0&&visible.green&&visible.paint);
-  await c.evaluate('__demandQA.release([]);__demandQA.settle()');
+  await c.evaluate('__demandQA.settle([])');
   check('A delayed negative diagnosis cannot remove the current positive point flag',await c.evaluate('__demandQA.row.classList.contains("preparation_demand_court")'));
   await c.evaluate('ctournament.request_location_preparation_selections()');
   const corrected=await c.evaluate('__demandQA.point(false,[9,7])');
   check('Correcting the threshold point clears green in the same handler',!corrected.green&&corrected.score==='21:18 9:7'&&corrected.same&&corrected.neighbor);
-  await c.evaluate('__demandQA.release(["CH_1"]);__demandQA.settle()');
+  await c.evaluate('__demandQA.settle(["CH_1"])');
   check('A delayed positive diagnosis cannot re-enable the corrected field',await c.evaluate('!__demandQA.row.classList.contains("preparation_demand_court")'));
   const repeated=await c.evaluate(`(async()=>{const qa=__demandQA,records=[],observer=new MutationObserver(changes=>records.push(...changes));observer.observe(qa.row,{attributes:true,subtree:true});const sample=await qa.point(false,[9,8]);observer.disconnect();return{...sample,markerWrites:records.filter(record=>record.target===qa.row&&(record.attributeName==='class'||record.attributeName==='data-preparation-demand-court')).length};})()`);
   check('A point with unchanged successor state makes no marker attribute changes',!repeated.green&&repeated.markerWrites===0&&repeated.same);
   const snapshot=await c.evaluate(`(async()=>{const qa=__demandQA,m=structuredClone(curt.matches.find(match=>match._id==='match-44'));m.setup.needs_preparation_successor=true;m.setup.needs_preparation_successor_ts=12345;return qa.receive('court_current_match',{match__id:m._id,match:m});})()`);
   check('A successor-only snapshot patches the marker without rebuilding names or scores',snapshot.green&&snapshot.same&&snapshot.score==='21:18 9:8');
-  await c.evaluate('__demandQA.release(["CH_1"]);__demandQA.settle()');
+  await c.evaluate('__demandQA.settle(["CH_1"])');
   const legacy=await c.evaluate(`(async()=>{const qa=__demandQA;const sample=await qa.receive('score',{match_id:'match-44',network_score:[[21,18],[8,7]],presses:[],now_on_court:true,court_id:'CH_1'});return{...sample,omitted:!('needs_preparation_successor'in curt.matches.find(match=>match._id==='match-44').setup)};})()`);
   check('Older score messages clear stale flags and retain diagnostic compatibility',legacy.omitted&&legacy.same&&legacy.score==='21:18 8:7');
-  await c.evaluate('__demandQA.release([]);__demandQA.settle()');
+  await c.evaluate('__demandQA.settle([])');
   await c.evaluate('btsAdminUpdates.whenSettled()');
   const receipts=await c.evaluate('__demandQA.receipts.map(({message,status,timings})=>({type:message.ctype,status,timings}))');
   check('All native messages receive successful presentation receipts after their UI work',receipts.length>=5&&receipts.every(receipt=>receipt.status==='presented'));
