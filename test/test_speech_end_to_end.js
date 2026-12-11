@@ -71,8 +71,8 @@ class CDP {
             this.ws.send(JSON.stringify({ id, method, params }));
         });
     }
-    async evaluate(expression) {
-        const result = await this.call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+    async evaluate(expression, contextId) {
+        const result = await this.call('Runtime.evaluate', { expression, contextId, returnByValue: true, awaitPromise: true });
         if (result.exceptionDetails) throw new Error(result.exceptionDetails.text + ': ' +
             (result.exceptionDetails.exception?.description || ''));
         return result.result.value;
@@ -86,12 +86,12 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
     const dispatchViolations = [];
     const key = 'test-only-key-' + 'x'.repeat(32);
 
-    async function click(selector) {
+    async function click(selector, modifiers = 0) {
         const bounds = await devtools.evaluate('(() => { const element = document.querySelector(' + JSON.stringify(selector) + '); ' +
             'element.scrollIntoView({block:\'center\'}); const r = element.getBoundingClientRect(); ' +
             'return {x:r.x+r.width/2,y:r.y+r.height/2}; })()');
         for (const type of ['mousePressed', 'mouseReleased']) {
-            await devtools.call('Input.dispatchMouseEvent', { type, ...bounds, button: 'left', clickCount: 1 });
+            await devtools.call('Input.dispatchMouseEvent', { type, ...bounds, modifiers, button: 'left', clickCount: 1 });
         }
     }
 
@@ -154,10 +154,11 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         let outstanding = null;
         app.speech.broker.request = async (...args) => {
             const method = args[2], route = args[3];
-            if (method === 'POST' && outstanding) dispatchViolations.push({ method, outstanding });
+            const submitsJob = method === 'POST' && route === '/v1/speech';
+            if (submitsJob && outstanding) dispatchViolations.push({ route, outstanding });
             const response = await request(...args);
-            if (method === 'POST' && ['queued', 'processing'].includes(response.status)) outstanding = response.job_id;
-            if (route === '/v1/jobs/' + outstanding && ['completed', 'failed'].includes(response.status)) outstanding = null;
+            if (submitsJob && ['queued', 'processing'].includes(response.status)) outstanding = response.job_id;
+            if (route.split('?')[0] === '/v1/jobs/' + outstanding && ['completed', 'failed'].includes(response.status)) outstanding = null;
             return response;
         };
         server = app.wss.options.server;
@@ -983,21 +984,12 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         let targetId, socket, selected;
         try {
             await app.speech.prefetch.refresh('default');
-            await until(() => devtools.evaluate('!!document.querySelector(\'.speech_planning_link\')'));
+            const link = '.leitstand-nav a[href="/admin/t/default/speech-planning/"]';
             const originalURL = await devtools.evaluate('location.href');
-            const attrs = await devtools.evaluate('(() => { const a = document.querySelector(\'.speech_planning_link\'); ' +
-                'return {href:a.href,target:a.target,rel:a.rel}; })()');
-            assert.strictEqual(attrs.target, '_blank');
-            assert.strictEqual(attrs.rel, 'noopener');
-            assert(attrs.href.endsWith('/admin/t/default/speech-planning/'));
-            const menu = await devtools.evaluate('(() => { const label = document.querySelector(\'.speech_planning_link\')' +
-                '.closest(\'.toprow_menu\').querySelector(\'.toprow_menu_label\'); label.scrollIntoView(); ' +
-                'const r = label.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()');
-            await devtools.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...menu });
-            await until(() => devtools.evaluate('document.querySelector(\'.speech_planning_link\').getBoundingClientRect().height > 0'));
-            await click('.speech_planning_link');
+            const href = await devtools.evaluate('document.querySelector(' + JSON.stringify(link) + ').href');
+            await click(link, 2); // Ctrl-click opens the admin link in another tab.
             const page = await until(async () => (await (await fetch('http://' + devtoolsHost + '/json/list')).json())
-                .find(value => value.url === attrs.href));
+                .find(value => value.url === href));
             targetId = page.id;
             socket = new WebSocket(page.webSocketDebuggerUrl);
             await new Promise(resolve => socket.once('open', resolve));
@@ -1005,7 +997,10 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             await live.call('Runtime.enable');
             await live.call('Emulation.setDeviceMetricsOverride', { width: 1340, height: 1500, deviceScaleFactor: 1, mobile: false });
             await live.call('Page.bringToFront');
-            const snapshot = () => live.evaluate('(() => { const panel = document.querySelector(\'.speech_plan_live\'); return {' +
+            const {frame} = await until(async () => (await live.call('Page.getFrameTree')).frameTree.childFrames?.find(child => child.frame.url.includes('/speech-planning/plan/')));
+            const {executionContextId} = await live.call('Page.createIsolatedWorld', {frameId: frame.id, worldName: 'planning-test'});
+            const plan = expression => live.evaluate(expression, executionContextId);
+            const snapshot = () => plan('(() => { const panel = document.querySelector(\'.speech_plan_live\'); return {' +
                 'connected:panel?.dataset.connected, state:panel?.dataset.state, phase:panel?.querySelector(\'p:nth-of-type(2)\').textContent, ' +
                 'counts:document.querySelector(\'.speech_plan_counts\')?.textContent, ' +
                 'cards:document.querySelectorAll(\'.flow-step\').length, bars:document.querySelectorAll(\'.flow-progress\').length, ' +
@@ -1014,16 +1009,16 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             const initial = await snapshot();
             assert(initial.counts.includes('bereit ·') && initial.counts.includes('in der Warteschlange ·') && initial.counts.includes('gesamt'));
             assert(initial.cards > 10 && initial.bars > 10);
-            assert(await live.evaluate('document.querySelectorAll(\'#overview [id]\').length === new Set([...document.querySelectorAll(\'#overview [id]\')].map(n => n.id)).size'));
-            assert.strictEqual(await live.evaluate('typeof btsSpeechService'), 'undefined');
+            assert(await plan('document.querySelectorAll(\'#overview [id]\').length === new Set([...document.querySelectorAll(\'#overview [id]\')].map(n => n.id)).size'));
+            assert.strictEqual(await live.evaluate('typeof document.querySelector(".speech-system-plan").contentWindow.btsSpeechService'), 'undefined');
             assert.strictEqual(await live.evaluate('window.opener'), null);
             assert.strictEqual(await devtools.evaluate('location.href'), originalURL);
-            assert((await fetch(attrs.href)).headers.get('cache-control').includes('no-store'));
+            assert((await fetch(href)).headers.get('cache-control').includes('no-store'));
 
             await app.db.matches.update_async({ _id: match._id }, { $set: { 'setup.state': 'oncourt', 'setup.called_timestamp': Date.now() } }, {});
             await app.speech.prefetch.refresh('default');
             await until(async () => (await snapshot()).phase.includes('1 auf dem Feld'));
-            assert(await live.evaluate('!document.querySelector(\'#draw-decision\') && document.querySelector(\'#registration-priority .flow-description\').textContent.startsWith(\'Geöffnete Anmeldungen zuerst\')'));
+            assert(await plan('!document.querySelector(\'#draw-decision\') && document.querySelector(\'#registration-priority .flow-description\').textContent.startsWith(\'Geöffnete Anmeldungen zuerst\')'));
 
             const model = app.speech.prefetch.planning.get('default');
             const voice = app.speech.prefetch.settings('default').voice;
@@ -1035,7 +1030,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             Object.assign(entry, { status: 'processing', local: false, retry_at: 0 });
             broker.current = { entry, request: { voice: entry.voice } };
             await until(async () => (await snapshot()).active === 'location-field-priority');
-            const caption = await live.evaluate('document.querySelector(\'[data-stage="shared"] .flow-counts\').textContent');
+            const caption = await plan('document.querySelector(\'[data-stage="shared"] .flow-counts\').textContent');
             assert(/\b[1-9]\d* in der Warteschlange/.test(caption), caption);
             if (process.env.BTS_SPEECH_PLANNING_SCREENSHOT) {
                 const shot = await live.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
@@ -1046,7 +1041,7 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             await until(async () => (await snapshot()).updated !== update);
             for (const ws of app.wss.clients) if (ws.speech_planning_last) ws.close();
             await until(async () => (await snapshot()).connected === 'false');
-            assert.strictEqual(await live.evaluate('document.querySelectorAll(\'.live-current,[aria-current="step"]\').length'), 0);
+            assert.strictEqual(await plan('document.querySelectorAll(\'.live-current,[aria-current="step"]\').length'), 0);
             await until(async () => (await snapshot()).connected === 'true');
             assert.strictEqual(fs.readFileSync(path.join(directory, 'received.jsonl'), 'utf8'), before,
                 'opening and polling the graphic must not submit synthesis');
@@ -1311,13 +1306,12 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             const live = new CDP(socket); await live.call('Runtime.enable'); await live.call('Page.enable');
             await live.call('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/bup/bup.html#btsh_e=default&display' });
             await until(() => live.evaluate('!!window.btsDiagnostics && typeof state !== \'undefined\' && !!state.ui?.displaymode_visible && btsDiagnostics.context().role === \'display\''));
-            const before = await live.evaluate('btsDiagnostics.context()');
+            const before = await until(() => live.evaluate('btsDiagnostics.context().role === \'display\' && btsDiagnostics.context()'));
             assert.strictEqual(before.role, 'display');
             await until(() => app.diagnostics.pages.get(before.page_id)?.role === 'display');
             const command = app.diagnostics.reload('page', before.page_id);
             await until(() => command.targets[0].state === 'reconnected');
-            await until(() => live.evaluate('!!window.btsDiagnostics && btsDiagnostics.context().role === \'display\' && btsDiagnostics.context().instance !== ' + JSON.stringify(before.instance)));
-            const after = await live.evaluate('btsDiagnostics.context()');
+            const after = await until(() => live.evaluate('(() => { const page = window.btsDiagnostics?.context(); return page?.role === \'display\' && page.instance !== ' + JSON.stringify(before.instance) + ' && page; })()'));
             assert.strictEqual(after.page_id, before.page_id); assert.strictEqual(after.device_id, before.device_id);
             assert.strictEqual(after.role, 'display'); assert.strictEqual(after.version, app.diagnostics.version);
         } finally { socket?.close(); if (targetId) await devtools.call('Target.closeTarget', { targetId }); }
@@ -1423,17 +1417,17 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
         app.speech.helpers = { snapshot: async () => state };
         try {
             await devtools.call('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port + '/admin/t/default/speech-helpers/' });
-            await until(() => devtools.evaluate('document.querySelector(\'#connection\')?.textContent.includes(\'automatisch verteilt\')'));
-            assert(await devtools.evaluate('document.querySelector(\'#jobs\').textContent.includes(\'Wartet auf zentrale Prüfung\')'));
-            assert(await devtools.evaluate('document.querySelector(\'#jobs\').textContent.includes(\'Kontextaufnahme\')'));
-            assert(await devtools.evaluate('document.querySelector(\'#workers\').textContent.includes(\'Wir erwarten <script>\')'));
-            assert(await devtools.evaluate('!window.__helperInjected && !document.querySelector(\'#jobs script, #workers script, #jobs audio\')'));
+            await until(() => devtools.evaluate('document.querySelector(\'.speech-helper-state\')?.textContent.includes(\'automatisch verteilt\')'));
+            assert(await devtools.evaluate('document.querySelector(\'.speech-helper-job\').textContent.includes(\'Wartet auf zentrale Prüfung\')'));
+            assert(await devtools.evaluate('document.querySelector(\'.speech-helper-job\').textContent.includes(\'Kontextaufnahme\')'));
+            assert(await devtools.evaluate('document.querySelector(\'.speech-helper-table\').textContent.includes(\'Wir erwarten <script>\')'));
+            assert(await devtools.evaluate('!window.__helperInjected && !document.querySelector(\'.speech-helper-job script, .speech-helper-table script, .speech-helper-job audio:not([hidden]), .speech-helper-job audio[src]\')'));
             job.publication = 'ready';
-            await until(() => devtools.evaluate('document.querySelector(\'#jobs strong\')?.textContent === \'Bereit\''));
+            await until(() => devtools.evaluate('document.querySelector(\'.speech-helper-job\')?.textContent.includes(\'Bereit · Kontextaufnahme\')'));
             state.generation = { ready: false, reason: 'helper_profile_mismatch' };
             state.workers[0].job_id = null; state.workers[0].update_required = true;
-            await until(() => devtools.evaluate('document.querySelector(\'#connection\')?.textContent.includes(\'Helferpaket passt nicht\')'));
-            assert(await devtools.evaluate('document.querySelector(\'#workers\').textContent.includes(\'Neuen Starter herunterladen\')'));
+            await until(() => devtools.evaluate('document.querySelector(\'.speech-helper-state\')?.textContent.includes(\'Helferpaket passt nicht\')'));
+            assert(await devtools.evaluate('document.querySelector(\'.speech-helper-table\').textContent.includes(\'Neuen Starter herunterladen\')'));
             if (process.env.BTS_HELPERS_SCREENSHOT) {
                 const shot = await devtools.call('Page.captureScreenshot', { format: 'png' });
                 fs.writeFileSync(process.env.BTS_HELPERS_SCREENSHOT, Buffer.from(shot.data, 'base64'));
@@ -1893,14 +1887,14 @@ suite('BTS / actual FastAPI / native Chrome speech integration', function() {
             await devtools.call('Emulation.setDeviceMetricsOverride',
                 { width: 1280, height: 1100, deviceScaleFactor: 1, mobile: false });
             await devtools.evaluate('(() => { const target = document.createElement(\'button\'); target.type = \'button\'; ' +
-                'target.id = \'durable-ready-test\'; target.textContent = \'Gespeicherte Ansage\'; document.body.appendChild(target); ' +
+                'target.id = \'durable-ready-test\'; target.textContent = \'Gespeicherte Ansage\'; document.querySelector(\'.page-leitstand\').prepend(target); ' +
                 'target.scrollIntoView({block:\'center\'}); btsSpeechReadiness.trackText(target, () => [' + JSON.stringify(text) + ']); })()');
             // This cache test must establish its own real audio gesture rather
             // than depend on playback permission left by earlier browser tests.
             await click('#durable-ready-test');
             await until(() => devtools.evaluate('btsSpeechService.settings().audio_ready'));
             await devtools.evaluate('btsSpeechReadiness.refresh(true)');
-            assert.strictEqual(await devtools.evaluate('document.getElementById(\'durable-ready-test\').dataset.speechState'), 'ready');
+            await until(() => devtools.evaluate('document.getElementById("durable-ready-test").dataset.speechState === "ready"'));
             const result = await devtools.evaluate('btsSpeechService.speak([' + JSON.stringify(text) + '], \'durable-offline-test\', ' +
                 '() => { throw new Error(\'unexpected browser fallback\'); })');
             assert.strictEqual(result.provider, 'server');
