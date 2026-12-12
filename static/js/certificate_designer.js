@@ -4,6 +4,15 @@
 // eslint-disable-next-line no-unused-vars -- Used by the certificate workspace.
 var btsCertificateDesigner = (() => {
  const labels = {name: 'Spielername', partner: 'Doppelpartner', paarung: 'Doppelpaar', veranstaltung_1: 'Veranstaltung – Zeile 1', veranstaltung_2: 'Veranstaltung – Zeile 2', disziplin: 'Disziplin', ak: 'Altersklasse', platz: 'Platzierung', ort: 'Ort', datum_heute: 'Datum – Heute', datum_letztes_spiel: 'Datum – des letzten Spiels'};
+ /**
+  * Generate an opaque field identifier when editing a template over HTTP or HTTPS.
+  * @returns {string} A field key with 128 random bits.
+  */
+ function newFieldId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return 'field-' + Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+ }
+
  function create({owner, tournamentKey, initial, getRecords, onChange, onStateChange}) {
   const doc = owner.ownerDocument, lifetime = new AbortController(), signal = lifetime.signal;
   let model = btsCertificateDesign.read(initial), kind = 'single', selected, disposed = false, loading = false, revision = 0, previewError = '', uploadError = '', inspectorError = '', areaError = '', backgroundSignature = '', drag = null, samplesSignature = '';
@@ -213,10 +222,10 @@ var btsCertificateDesigner = (() => {
   removeBackground.addEventListener('click', () => mutate('background-remove', () => {template().background = null;}), {signal});
   previewOnly.addEventListener('change', () => mutate('background-preview-only-' + kind, () => {template().backgroundPreviewOnly = previewOnly.checked;}), {signal});
   add.addEventListener('click', () => mutate('add-' + Date.now(), () => {
-   const id = 'field-' + crypto.randomUUID(), area = btsCertificateDesign.printArea(template()), field = {id, text: '{name}', x: Math.min(15, area.width / 10), y: Math.min(20, area.height / 10), width: Math.max(4, area.width - Math.min(30, area.width / 5)), height: 16, size: 22, bold: false, font: 'sans', align: 'center', color: '#213235'};constrain(field);template().fields.push(field);selected = id;
+   const id = newFieldId(), area = btsCertificateDesign.printArea(template()), field = {id, text: '{name}', x: Math.min(15, area.width / 10), y: Math.min(20, area.height / 10), width: Math.max(4, area.width - Math.min(30, area.width / 5)), height: 16, size: 22, bold: false, font: 'sans', align: 'center', color: '#213235'};constrain(field);template().fields.push(field);selected = id;
   }), {signal});
   duplicate.addEventListener('click', () => {
-   if (duplicateReason()) return;const id = 'field-' + crypto.randomUUID();
+   if (duplicateReason()) return;const id = newFieldId();
    mutate('duplicate-' + id, () => {const field = btsCertificateDesign.clone(currentField());field.id = id;field.y += 20;template().fields.push(field);selected = id;});
   }, {signal});
   fullWidth.addEventListener('click', () => mutate('full-width-' + selected, () => {const field = currentField();if (field) {field.x = 0;field.width = btsCertificateDesign.printArea(template()).width;}}), {signal});

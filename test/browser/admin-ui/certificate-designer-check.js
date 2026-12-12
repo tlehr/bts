@@ -8,6 +8,11 @@ module.exports = async function({c, check, click, open, metrics, previews}) {
  }
  const eventually = expression => c.evaluate('(async()=>{for(let i=0;i<400;i++){if(' + expression + ')return;await new Promise(resolve=>setTimeout(resolve,25));}throw new Error("Designer did not settle: " + ' + JSON.stringify(expression) + ' + " | " + document.querySelector(".certificate-design-status")?.textContent);})()');
  await open(1920,1080);
+ if (process.argv.some(flag => ['--certificate-designer-only', '--certificate-docx-only'].includes(flag))) {
+  const tls = process.argv.includes('--https');
+  await verify('The designer runs with the expected LAN browser security context',
+   `location.hostname === 'halle.test' && location.protocol === '${tls ? 'https:' : 'http:'}' && window.isSecureContext === ${tls}`);
+ }
  await c.evaluate(String.raw`(()=>{
   window.__designFiles=[];window.__designCommands=[];window.__designPending=[];window.__designUploads=[];window.__designAssets=new Map();window.__designPrints=[];
   window.__designPage=()=>document.querySelector('.page-certificates');
@@ -23,8 +28,11 @@ module.exports = async function({c, check, click, open, metrics, previews}) {
    if(url==='/h/preview/certificates/background'&&options.method==='POST') {
     __designUploads.push({size:options.body.size,type:options.body.type});
     if(window.__designUploadFailure)return new Response(JSON.stringify({message:'Simulierter Uploadfehler'}),{status:503,headers:{'Content-Type':'application/json'}});
-    const data=new Uint8Array(await options.body.arrayBuffer()),hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',data))].map(byte=>byte.toString(16).padStart(2,'0')).join('');
-    const ext=options.body.type==='application/pdf'?'pdf':options.body.type==='image/png'?'png':'jpg',id=hash+'.'+ext;
+    // The real upload endpoint assigns the asset ID on the server. Reuse an ID for identical fixture bytes.
+    const data=new Uint8Array(await options.body.arrayBuffer());
+    const previous=[...__designAssets].find(([,asset])=>asset.mime===options.body.type&&asset.data.length===data.length&&data.every((byte,i)=>asset.data[i]===byte));
+    const hash=String(__designAssets.size+1).padStart(64,'0');
+    const ext=options.body.type==='application/pdf'?'pdf':options.body.type==='image/png'?'png':'jpg',id=previous ? previous[0] : hash+'.'+ext;
     __designAssets.set(id,{data,mime:options.body.type});
     if(window.__designHoldUpload)await new Promise(resolve=>{window.__designReleaseUpload=resolve;});
     return new Response(JSON.stringify({background:{id,mime:options.body.type,name:decodeURIComponent(options.headers['X-File-Name'])}}),{headers:{'Content-Type':'application/json'}});

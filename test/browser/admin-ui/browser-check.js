@@ -36,7 +36,12 @@ class CDP {
   }
   const statusBenchmark=process.argv.includes('--call-status-benchmark-only');
   const assetCache=!statusBenchmark&&process.env.BTS_STARTUP_VERSIONED!=='0'?require('../../../bts/admin_asset_cache')(root):null;
-  server=http.createServer((req,res)=>{
+  const protocol = process.argv.includes('--https') ? 'https' : 'http';
+  const origin = process.argv.some(flag => ['--certificate-designer-only', '--certificate-docx-only'].includes(flag))
+   ? require('./test-origin')(protocol)
+   : {url:'http://127.0.0.1', chromeArgs:[], server:http.createServer()};
+  server=origin.server;
+  server.on('request',(req,res)=>{
    if(assetCache&&req.url.includes('bts_asset=')){assetCache.serve(req,res,error=>{res.writeHead(error?500:404);res.end();});return;}
 
    const url=new URL(req.url,'http://localhost');
@@ -116,9 +121,9 @@ class CDP {
    socket.send(JSON.stringify(response));
   }));
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
-  const base='http://127.0.0.1:'+server.address().port+'/admin/t/preview/';
+  const base=origin.url+':'+server.address().port+'/admin/t/preview/';
   profile=fs.mkdtempSync(path.join(os.tmpdir(),'bts-ui-preview-'));
-  chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',[...(process.env.BTS_NATIVE_PRINT_CHECK==='1'?['--window-position=-10000,0']:['--headless']),'--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--mute-audio','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
+  chrome=spawn(process.env.CHROME_BIN||'/usr/bin/google-chrome',[...origin.chromeArgs,...(process.env.BTS_NATIVE_PRINT_CHECK==='1'?['--window-position=-10000,0']:['--headless']),'--no-first-run','--no-default-browser-check','--no-sandbox','--disable-dev-shm-usage','--mute-audio','--disable-background-networking','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','pipe']});
   let stderr='';chrome.stderr.on('data',s=>stderr+=s);
   const endpoint=await until(()=>/DevTools listening on (ws:\/\/[^\s]+)/.exec(stderr)?.[1]);
   if(process.env.BTS_NATIVE_PRINT_CHECK==='1') await fetch('http://'+new URL(endpoint).host+'/json/new?about:blank',{method:'PUT'});
