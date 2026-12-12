@@ -85,7 +85,7 @@ var btsDisplaySettings = (() => {
   function createEntry(id) {
    const root = doc.createElement('article');root.className = 'settings-display-profile';root.dataset.displaysettingId = id;root.dataset.btsUi = 'media-row';
    const mark = btsUI.preview(root,{variant:'device',className:'settings-display-mark'});mark.setAttribute('aria-hidden', 'true');mark.inert = true;mark.dataset.previewState = 'loading';
-   const info = el(root, 'div', 'settings-display-profile-info'), name = el(info, 'h3'), mode = el(info, 'p');
+   const info = el(root, 'div', 'settings-display-profile-info bts-ui-media-info'), name = el(info, 'h3'), mode = el(info, 'p');
    const meta = el(info, 'div', 'settings-display-meta'), standard = btsUI.badge(meta,'Standardprofil',{className:'settings-display-default',tone:'success'}), used = el(meta, 'span');
    const actions = btsUI.toolbar(root,'settings-display-actions','compact');
    const edit = cleitstand.actionButton(actions, 'Bearbeiten', 'edit', () => onEdit(id), {compact:true});
